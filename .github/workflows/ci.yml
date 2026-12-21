@@ -5,6 +5,7 @@ on:
   pull_request:
 
 jobs:
+  # REL-1: lint, typecheck, unit and integration tests, and a build on every OS.
   check:
     strategy:
       fail-fast: false
@@ -21,8 +22,73 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm format:check
       - run: pnpm test
+      # Both editions, then ED-1: no capture-window code in the Uniqueizer bundle.
       - run: pnpm build
+      - run: pnpm check:edition
       - name: Audit production dependencies
         if: matrix.os == 'ubuntu-latest'
         run: pnpm audit --prod --audit-level high
+
+  # E2E journeys against the built app (Linux needs a virtual display).
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: E2E
+        if: runner.os != 'Linux'
+        run: pnpm e2e
+      - name: E2E (virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results-${{ matrix.os }}
+          path: e2e/test-results
+
+  # Packaged smoke test: unsigned unpacked builds, SEC-7 fuses read back, the app starts.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        edition: [full, uniqueizer]
+    runs-on: ${{ matrix.os }}
+    env:
+      APP_EDITION: ${{ matrix.edition }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Package (unpacked, this architecture)
+        working-directory: apps/desktop
+        run: pnpm exec electron-vite build && pnpm exec electron-builder --config electron-builder.config.cjs --dir --publish never
+      - name: Fuses
+        working-directory: apps/desktop
+        run: node scripts/verify-fuses.mjs ${{ matrix.edition }}
+      - name: Start the packaged app
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a node scripts/smoke-packaged.mjs ${{ matrix.edition }}
+          else
+            node scripts/smoke-packaged.mjs ${{ matrix.edition }}
+          fi

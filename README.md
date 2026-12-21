@@ -24,12 +24,15 @@ pnpm dev          # start the desktop app with HMR
 | Script                                        | What it does                                                                     |
 | --------------------------------------------- | -------------------------------------------------------------------------------- |
 | `pnpm dev`                                    | Run the desktop app in development mode                                          |
-| `pnpm build`                                  | Build main, preload and renderer bundles (`apps/desktop/out`)                    |
+| `pnpm build`                                  | Build both editions (`apps/desktop/out` and `apps/desktop/out-uniqueizer`)       |
+| `pnpm build:uniqueizer`                       | Build the Uniqueizer edition only                                                |
+| `pnpm check:edition`                          | ED-1: check that capture code is absent from the Uniqueizer bundle               |
+| `pnpm dist` / `pnpm dist:uniqueizer`          | Unsigned installers for this OS in `apps/desktop/release/<edition>`              |
 | `pnpm lint`                                   | ESLint over the whole repo (zero warnings allowed)                               |
 | `pnpm typecheck`                              | `tsc` in every workspace package                                                 |
 | `pnpm test`                                   | Vitest unit and integration tests (all projects)                                 |
 | `pnpm test:coverage`                          | Tests with V8 coverage                                                           |
-| `pnpm e2e`                                    | Playwright tests against the built app (run `pnpm build` first)                  |
+| `pnpm e2e`                                    | Playwright tests against both built editions (run `pnpm build` first)            |
 | `pnpm --filter @scrapper/desktop db:generate` | Generate a new SQL migration after changing `apps/desktop/src/main/db/schema.ts` |
 
 ## Layout
@@ -44,7 +47,60 @@ e2e                  Playwright (_electron) tests
 
 ## Editions
 
-`APP_EDITION=full` (default) or `APP_EDITION=uniqueizer` at build time.
+`APP_EDITION=full` (default) or `APP_EDITION=uniqueizer` at build time. The Uniqueizer edition
+(`pnpm build:uniqueizer`, output in `apps/desktop/out-uniqueizer`) has no Capture screen, scrape
+channels, capture window, preview or Filters settings, and its own name (Uniqueizer), app ID
+(`com.scrapper.uniqueizer`), icon and update channel. `pnpm check:edition` fails if capture-only
+code reaches its bundle.
+
+## Packaging and releases
+
+Packaging uses electron-builder with `apps/desktop/electron-builder.config.cjs`. In `apps/desktop`:
+
+| Script                                       | What it does                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm dist` / `pnpm dist:uniqueizer`         | Build and package installers for this OS (unsigned unless signing variables are set)                                     |
+| `pnpm dist:dir` / `pnpm dist:uniqueizer:dir` | Unpacked app only (faster; for checks)                                                                                   |
+| `pnpm verify:fuses <full                     | uniqueizer                                                                                                               | path>` | Read the Electron fuses back from a packaged app (SEC-7)                           |
+| `pnpm smoke:packaged <full                   | uniqueizer                                                                                                               | path>` | Start the packaged app on a temporary profile and check it comes up without errors |
+| `pnpm verify:update`                         | Windows: build 2.0.0 and 2.0.1 against a local feed and check that 2.0.0 downloads and verifies 2.0.1 (installs nothing) |
+| `pnpm icons`                                 | Re-render `build/icon.png` and `build/uniqueizer/icon.png` from their SVGs                                               |
+
+Targets: Windows NSIS (per-user, x64 + arm64), macOS dmg + zip (x64 + arm64, hardened runtime,
+notarised), Linux deb + AppImage (x64). The Linux package name stays `scrapper` so 2.0.0 upgrades
+the old package. On Windows the installer finds an old 1.x installation and offers to uninstall it
+first.
+
+**Release workflow.** Pushing a tag `vX.Y.Z` that matches `apps/desktop/package.json` runs
+`.github/workflows/release.yml`: both editions are built, signed, notarised and uploaded to a
+**draft** GitHub release on every OS, then their fuses are checked and the packaged app is started.
+Review the draft and publish it; installed apps then update from it (Full from `latest*.yml`,
+Uniqueizer from `uniqueizer*.yml`).
+
+Repository secrets (never commit them; unsigned builds are for local development only):
+
+| Secret                                                     | Used for                                                               |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`                     | Windows Authenticode certificate (base64 .pfx or URL) and its password |
+| `CSC_LINK`, `CSC_KEY_PASSWORD`                             | macOS Developer ID Application certificate (.p12) and its password     |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarisation with an Apple ID, or…                                     |
+| `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`    | …notarisation with an App Store Connect API key                        |
+
+`GH_TOKEN` is the workflow's own `GITHUB_TOKEN`. The repository variable `LINUX_MAINTAINER`
+(`Name <email>`) sets the deb maintainer.
+
+Build-time variables: `APP_EDITION`; the update feed `UPDATE_PROVIDER` + `UPDATE_OWNER` +
+`UPDATE_REPO` (GitHub) or `UPDATE_FEED_URL` (a generic HTTPS folder); without either, the build
+has no update feed and the app reports that updates are unavailable. `RELEASE=true` makes signing
+mandatory. `BUILD_VERSION` and `BUILD_OUTPUT` override the version and output folder (used by
+`verify:update`).
+
+**Auto-update** (REL-4) runs only in installed release builds: a check at start-up and every 6 hours,
+a background download, a dot on the sidebar while an update is available, and an "Update ready —
+Restart to install" toast; Settings → About also offers Restart to install.
+
+**Release notes for 2.0.0 on macOS** must tell users of 1.x to delete the old app
+(`com.timonpx.scrapper`) themselves: it has a different bundle ID, so 2.0 installs beside it.
 
 ## Status
 
@@ -60,6 +116,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 7 — Interactive capture (capture window: a `BaseWindow` with a toolbar view and a page view in an in-memory `capture:<jobId>` partition with the settings' user agent and proxy, denied permissions and downloads; back/forward/reload/stop and an editable address bar; snapshots with Ctrl/Cmd+B in either view, thumbnails, duplicate detection, the 50-snapshot and document-size limits, computed styles; Finish & process, Discard and the close dialogs; built-in error page; snapshots mirrored live on the job detail with Focus capture window); E2E journey 4, I-11/I-12 through the real window, proxy and discard
 - [x] Phase 8 — Uniqueize UI (Uniqueize screen: drop zone that accepts files dropped anywhere on the screen, browse, file table with live validation and status pills, Duplicate rows that leave after 3 s, Remove invalid and Clear all; Save to that follows the first file's folder until changed; Overwrite / Add number; naming preview; transforms grouped as Structure, Assets, Style, Content, Links and Experimental (only when text rewrite is enabled); presets with Save as preset; Ctrl/Cmd+Enter); "Uniqueize output" on finished captures pre-fills the pages and job folder with a "Files from capture" banner and links the jobs; E2E journey 6
 - [x] Phase 9 — History, settings, presets, filters, preview (History: debounced search, Type/Status/Date filters, shift-click and Space selection, row actions, re-run, delete with the files to the trash, Load more; Retry failed assets on partial captures, which recomputes the summary and status; re-run with a missing folder opens the form pre-filled; Settings: General, Network with proxy Test connection, Filters editor with live selector validation and Reset to defaults per list, Capture and Uniqueize defaults, Presets with rename, edit drawer and default, Experimental with Send test request, About with update check, logs, licences and settings export plus an import that is previewed before it is applied; all edits auto-save after 400 ms and never save invalid values; offline preview window with blocked-request counter, page picker, open in browser and reveal); E2E journeys 7–10, retry through the app; I-18 green
+- [x] Phase 10 — Packaging and release (electron-builder for NSIS / dmg + zip / deb + AppImage with fuses read back after packaging, signing and notarisation from CI secrets, legacy 1.x uninstall prompt on Windows; Uniqueizer edition build with its own name, ID, icon and update channel and a bundle check; electron-updater with start-up and 6-hourly checks, background download, sidebar dot and Restart to install; tag-triggered draft release workflow; packaged-app smoke test; update 2.0.0 → 2.0.1 verified locally against a generic feed; "Interrupted" status for jobs cut off by a crash); E2E journeys 11–12
 
 ## Screenshot baselines
 

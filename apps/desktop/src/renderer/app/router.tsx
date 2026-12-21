@@ -44,8 +44,10 @@ const captureRoute = createRoute({
     // ED-1: the Capture route does not exist in the Uniqueizer edition.
     if (!IS_FULL) throw redirect({ to: '/uniqueize' });
   },
+  // ED-1: the IS_FULL guard lets the Uniqueizer build drop the Capture screen entirely.
   component: function CaptureRoute() {
     const { mode, rerun } = captureRoute.useSearch();
+    if (!IS_FULL) return null;
     // Remount when the mode in the URL changes (palette: New interactive capture).
     return (
       <CaptureScreen

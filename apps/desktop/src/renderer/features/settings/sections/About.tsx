@@ -8,6 +8,8 @@ import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
 import { PRODUCT_NAME } from '../../../lib/edition';
 import { keys, useAppInfo } from '../../../lib/queries';
+import { useUi } from '../../../lib/store';
+import { installUpdate } from '../../../app/events';
 import { SettingsGroup } from '../fields';
 
 /** Licences of the main bundled packages (from their package.json). */
@@ -38,6 +40,7 @@ type ImportPreview = { path: string; presets: number; filters: number; sections:
 
 export function AboutSection() {
   const info = useAppInfo();
+  const updateState = useUi((s) => s.update);
   const qc = useQueryClient();
   const [update, setUpdate] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -116,9 +119,15 @@ export function AboutSection() {
           <Skeleton className="h-16" />
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button icon={<RefreshCw />} loading={checking} onClick={() => void check()}>
-            Check for updates
-          </Button>
+          {updateState.status === 'ready' ? (
+            <Button variant="primary" icon={<RefreshCw />} onClick={() => void installUpdate()}>
+              Restart to install {updateState.version ?? ''}
+            </Button>
+          ) : (
+            <Button icon={<RefreshCw />} loading={checking} onClick={() => void check()}>
+              Check for updates
+            </Button>
+          )}
           <span role="status" className="text-body text-muted">
             {update}
           </span>

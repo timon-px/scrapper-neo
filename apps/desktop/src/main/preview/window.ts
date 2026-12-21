@@ -10,7 +10,7 @@ import {
   type Session,
   type WebContents,
 } from 'electron';
-import { hardenAppWebContents, isPreviewToolbarUrl } from '../security';
+import { hardenAppWebContents, isPreviewToolbarUrl, rendererDevUrl } from '../security';
 import { previewRequest } from './policy';
 
 export const PREVIEW_TOOLBAR_HEIGHT = 40;
@@ -43,7 +43,7 @@ export interface PreviewWindowHandle {
 }
 
 function toolbarEntry(): { url?: string; file?: string } {
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  const devUrl = rendererDevUrl();
   return devUrl
     ? { url: `${devUrl}/preview/index.html` }
     : { file: join(__dirname, '../renderer/preview/index.html') };

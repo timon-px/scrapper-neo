@@ -13,6 +13,7 @@ import {
 import type { CaptureController } from '../capture/controller';
 import type { PreviewController } from '../preview/controller';
 import { fail } from '../errors';
+import { UPDATES_UNAVAILABLE, type UpdateService } from '../updates';
 import type { JobService } from '../jobs/service';
 import type { JobRepository } from '../jobs/repository';
 import type { FilterService } from '../services/filters';
@@ -72,6 +73,8 @@ export interface HandlerServices {
   capture?: Pick<CaptureController, 'focus' | 'state'>;
   /** The offline preview (Full edition). */
   preview?: Pick<PreviewController, 'open'>;
+  /** REL-4 auto-update; absent when the build has no update feed. */
+  updates?: Pick<UpdateService, 'check' | 'install'>;
   /** Overrides the proxy-test target (development builds only; E2E has no internet). */
   proxyTestUrl?: string;
 }
@@ -273,15 +276,18 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('jobs.captureState', ({ id }): CaptureState | null =>
         s.capture ? s.capture.state(id) : null,
       )
-      // Later phases: retry and preview (9), updates (10).
       .handle('jobs.retryFailedAssets', async ({ id }) => ({
         job: await s.jobs.retryFailedAssets(id),
       }))
       .handle('preview.open', ({ jobId, ordinal }) =>
         s.preview ? s.preview.open(jobId, ordinal) : fail('UNSUPPORTED', NOT_YET),
       )
-      .handle('updates.check', () => fail('UNSUPPORTED', NOT_YET))
-      .handle('updates.install', () => fail('UNSUPPORTED', NOT_YET))
+      .handle('updates.check', () =>
+        s.updates ? s.updates.check() : fail('UNSUPPORTED', UPDATES_UNAVAILABLE),
+      )
+      .handle('updates.install', () =>
+        s.updates ? s.updates.install() : fail('UNSUPPORTED', UPDATES_UNAVAILABLE),
+      )
   );
 }
 

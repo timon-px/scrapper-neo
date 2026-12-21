@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { WindowBounds } from '@scrapper/contracts';
 import { BrowserWindow, nativeTheme, screen } from 'electron';
-import { hardenAppWebContents } from './security';
+import { hardenAppWebContents, rendererDevUrl } from './security';
 
 const BG_LIGHT = '#F7F7F9';
 const BG_DARK = '#0C0C10';
@@ -85,7 +85,7 @@ export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
     });
   }
 
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  const devUrl = rendererDevUrl();
   if (devUrl) {
     void win.loadURL(`${devUrl}/app/index.html`);
   } else {

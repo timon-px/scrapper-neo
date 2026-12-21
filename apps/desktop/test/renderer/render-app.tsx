@@ -16,7 +16,13 @@ export function renderApp(
 ) {
   const api = installFakeApi(opts);
   prepare?.(api);
-  useUi.setState({ paletteOpen: false, shortcutsOpen: false, narrowExpanded: false, progress: {} });
+  useUi.setState({
+    paletteOpen: false,
+    shortcutsOpen: false,
+    narrowExpanded: false,
+    progress: {},
+    update: { status: 'idle' },
+  });
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   const utils = render(<App queryClient={createQueryClient()} router={router} />);
   return { api, router, ...utils };

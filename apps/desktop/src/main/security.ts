@@ -9,9 +9,17 @@ const DEV_CSP =
   "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self' 'unsafe-inline'; connect-src 'self' ws: http://localhost:*; font-src 'self'";
 
+/**
+ * The electron-vite dev server URL. Packaged builds ignore the variable: otherwise anyone who can
+ * set an environment variable could load a remote page with the app's IPC privileges.
+ */
+export function rendererDevUrl(): string | undefined {
+  return app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL || undefined;
+}
+
 /** True for a page of the local renderer bundle `entry` (`app`, `capture` or `preview`). */
 function isBundleUrl(url: string, entry: 'app' | 'capture' | 'preview'): boolean {
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  const devUrl = rendererDevUrl();
   if (devUrl && url.startsWith(`${devUrl}/${entry}/`)) return true;
   return url.startsWith('file://') && url.includes(`/renderer/${entry}/`);
 }
@@ -32,7 +40,7 @@ export function isPreviewToolbarUrl(url: string): boolean {
 
 /** Applies the renderer CSP to the default session (app windows only). */
 export function installContentSecurityPolicy(): void {
-  const csp = app.isPackaged || !process.env.ELECTRON_RENDERER_URL ? PROD_CSP : DEV_CSP;
+  const csp = rendererDevUrl() ? DEV_CSP : PROD_CSP;
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] },

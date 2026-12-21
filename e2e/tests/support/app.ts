@@ -9,6 +9,8 @@ import {
 } from '@playwright/test';
 
 export const appDir = resolve(import.meta.dirname, '../../../apps/desktop');
+/** The Uniqueizer edition's main bundle (`pnpm build:uniqueizer`). */
+export const uniqueizerEntry = resolve(appDir, 'out-uniqueizer/main/index.js');
 
 export interface ApiResult<T> {
   ok: boolean;
@@ -44,13 +46,13 @@ export interface Launched {
 
 /** Launches the app on a temp profile with the notice accepted and `work` as the output folder. */
 export async function launch(
-  opts: { env?: Record<string, string>; profile?: string; work?: string } = {},
+  opts: { env?: Record<string, string>; profile?: string; work?: string; entry?: string } = {},
 ): Promise<Launched> {
   const profile = opts.profile ?? (await mkdtemp(join(tmpdir(), 'scrapper-e2e-')));
   const work = opts.work ?? (await mkdtemp(join(tmpdir(), 'scrapper-e2e-out-')));
   const start = async () => {
     const app = await electron.launch({
-      args: [appDir, `--user-data-dir=${profile}`],
+      args: [opts.entry ?? appDir, `--user-data-dir=${profile}`],
       env: { ...(process.env as Record<string, string>), ...opts.env },
     });
     const page = await app.firstWindow();

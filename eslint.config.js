@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/out/**',
+      '**/out-uniqueizer/**',
       '**/release/**',
       '**/coverage/**',
       'project-analysis/**',

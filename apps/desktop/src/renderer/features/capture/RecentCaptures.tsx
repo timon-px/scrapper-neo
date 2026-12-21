@@ -43,7 +43,7 @@ export function RecentCaptures() {
               key={job.id}
               className="group relative flex h-11 items-center gap-3 px-3 hover:bg-surface-2"
             >
-              <StatusPill status={job.status} />
+              <StatusPill status={job.status} errorCode={job.error?.code} />
               <Link
                 to="/jobs/$jobId"
                 params={{ jobId: job.id }}

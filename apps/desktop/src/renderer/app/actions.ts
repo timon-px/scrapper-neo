@@ -2,6 +2,8 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCallback } from 'react';
 import { notify } from '../components/ui/toast';
 import { ApiError, call } from '../lib/api';
+import { showUpdateReady } from './events';
+import { useUi } from '../lib/store';
 import { useSettings, useUpdateSettings } from '../lib/queries';
 import { useResolvedTheme } from '../lib/theme';
 
@@ -32,8 +34,13 @@ export function useAppActions() {
 
   const checkForUpdates = useCallback(async () => {
     try {
+      const current = useUi.getState().update;
+      if (current.status === 'ready') return showUpdateReady(current);
       const r = await call('updates.check');
-      if (r.available) notify.info(`Version ${r.version ?? ''} is available`.trim());
+      if (r.available)
+        notify.info(`Version ${r.version ?? ''} is available`.trim(), {
+          description: 'It downloads in the background.',
+        });
       else notify.success("You're up to date");
     } catch (e) {
       notify.info(e instanceof ApiError ? e.message : "Couldn't check for updates.");

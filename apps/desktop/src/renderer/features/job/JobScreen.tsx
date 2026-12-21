@@ -248,7 +248,7 @@ function Header({
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <h1 className="truncate text-display text-fg">{job.title}</h1>
-            <StatusPill status={job.status} />
+            <StatusPill status={job.status} errorCode={job.error?.code} />
           </div>
           <p className="tabular mt-0.5 text-body text-muted">{jobMeta(job)}</p>
         </div>

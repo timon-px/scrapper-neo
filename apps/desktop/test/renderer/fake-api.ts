@@ -108,6 +108,8 @@ export function installFakeApi(
           .slice(0, f.limit ?? 50);
         return { items, total: items.length };
       }
+      case 'updates.check':
+        return { available: false };
       case 'presets.list':
         return api.presets;
       case 'validate.url': {

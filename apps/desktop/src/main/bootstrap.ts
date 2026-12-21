@@ -34,6 +34,7 @@ import { isAppUrl } from './security';
 import { FilterService } from './services/filters';
 import { PresetService } from './services/presets';
 import { SettingsService } from './services/settings';
+import { UpdateService, type Updater } from './updates';
 
 const edition = import.meta.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
 
@@ -56,6 +57,22 @@ function broadcast<E extends keyof AppEvents>(event: E, payload: AppEvents[E]): 
 }
 
 /** Moves the database (and its WAL files) aside as a timestamped backup. */
+/**
+ * REL-4: electron-updater, only in packaged builds whose electron-builder config had a publish
+ * feed (it writes app-update.yml next to the app).
+ */
+async function loadUpdater(): Promise<Updater | null> {
+  if (!app.isPackaged || !existsSync(join(process.resourcesPath, 'app-update.yml'))) return null;
+  // electron-updater is CommonJS with a lazy `autoUpdater` getter: read it from module.exports.
+  const mod = await import('electron-updater');
+  const autoUpdater = (mod.default ?? mod).autoUpdater;
+  if (!autoUpdater) throw new Error('electron-updater did not provide autoUpdater');
+  autoUpdater.logger = log;
+  // Releases ship full NSIS installers, never the web installer.
+  if ('disableWebInstaller' in autoUpdater) autoUpdater.disableWebInstaller = true;
+  return autoUpdater as unknown as Updater;
+}
+
 function backupDatabase(file: string): void {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   for (const suffix of ['', '-wal', '-shm']) {
@@ -113,7 +130,7 @@ export async function bootstrap(): Promise<AppCore> {
   const logsDir = join(userData, 'logs');
   mkdirSync(logsDir, { recursive: true });
   setupLogging(logsDir, false);
-  log.info(`Scrapper ${app.getVersion()} (${edition}) starting`);
+  log.info(`${app.getName()} ${app.getVersion()} (${edition}) starting`);
 
   const dbFile = join(userData, 'scrapper.db');
   let db: DbHandle;
@@ -264,6 +281,20 @@ export async function bootstrap(): Promise<AppCore> {
         })
       : undefined;
 
+  const updates = new UpdateService({
+    updater: await loadUpdater().catch((e: unknown) => {
+      log.warn('Auto-update is unavailable', e);
+      return null;
+    }),
+    emit: (state) => broadcast('updates.state', state),
+    log: (level, message) => log[level](message),
+    beforeInstall: () => {
+      capture?.closeAll();
+      preview?.closeAll();
+    },
+  });
+  updates.start();
+
   const router = newRouter(
     (id) => capture?.isToolbar(id) ?? false,
     (id) => preview?.isToolbar(id) ?? false,
@@ -282,6 +313,7 @@ export async function bootstrap(): Promise<AppCore> {
     onSecretsChanged: () => redactor.setSecrets(settings.secretValues()),
     ...(capture ? { capture } : {}),
     ...(preview ? { preview } : {}),
+    ...(updates.enabled ? { updates } : {}),
     // Development builds only: lets E2E point the proxy test at a local fixture.
     ...(!app.isPackaged && process.env.SCRAPPER_PROXY_TEST_URL
       ? { proxyTestUrl: process.env.SCRAPPER_PROXY_TEST_URL }
@@ -295,6 +327,7 @@ export async function bootstrap(): Promise<AppCore> {
     router,
     startupError: null,
     dispose: () => {
+      updates.stop();
       detach();
       host.dispose();
       db.close();

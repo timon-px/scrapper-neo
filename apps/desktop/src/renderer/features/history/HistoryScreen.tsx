@@ -492,7 +492,7 @@ function HistoryRow({
         />
       </Td>
       <Td>
-        <StatusPill status={job.status} />
+        <StatusPill status={job.status} errorCode={job.error?.code} />
       </Td>
       <Td>
         <span className="block truncate font-medium text-fg">{job.title}</span>

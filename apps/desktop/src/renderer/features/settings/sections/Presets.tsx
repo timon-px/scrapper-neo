@@ -271,7 +271,7 @@ function EditDrawer({
     >
       <form id="edit-preset" onSubmit={(e) => void save(e)} className="flex flex-col gap-5">
         {error ? <p className="text-small text-danger">{error}</p> : null}
-        {preset && options && preset.type === 'scrape' ? (
+        {IS_FULL && preset && options && preset.type === 'scrape' ? (
           <ScrapeOptionFields
             options={options as ScrapeOptions}
             placeholderError={placeholderError}

@@ -1,4 +1,4 @@
-import type { JobDTO, JobLog, Settings } from '@scrapper/contracts';
+import type { JobDTO, JobLog, Settings, UpdateState } from '@scrapper/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { notify } from '../components/ui/toast';
@@ -30,6 +30,23 @@ export async function openPreview(jobId: string, ordinal = 0): Promise<void> {
   } catch (e) {
     notify.error(e instanceof ApiError ? e.message : "The preview couldn't be opened.");
   }
+}
+
+export async function installUpdate(): Promise<void> {
+  try {
+    await call('updates.install');
+  } catch (e) {
+    notify.error(e instanceof ApiError ? e.message : "The update couldn't be installed.");
+  }
+}
+
+/** REL-4: "Update ready — Restart to install". */
+export function showUpdateReady(u: UpdateState): void {
+  notify.success('Update ready', {
+    id: 'update-ready',
+    ...(u.version ? { description: `Version ${u.version} has been downloaded.` } : {}),
+    action: { label: 'Restart to install', onClick: () => void installUpdate() },
+  });
 }
 
 /** Finished captures with saved pages can be previewed. */
@@ -125,7 +142,11 @@ export function useAppEvents(deps: EventDeps): void {
       }),
       subscribe('capture.state', (s) => qc.setQueryData(keys.captureState(s.jobId), s)),
       subscribe('settings.changed', (s) => qc.setQueryData(keys.settings, s)),
-      subscribe('updates.state', (u) => setUpdate(u)),
+      subscribe('updates.state', (u) => {
+        const was = useUi.getState().update.status;
+        setUpdate(u);
+        if (u.status === 'ready' && was !== 'ready') showUpdateReady(u);
+      }),
       subscribe('app.openJob', ({ id }) => openJob(id)),
     ];
     return () => offs.forEach((off) => off());

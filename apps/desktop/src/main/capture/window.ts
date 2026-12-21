@@ -12,8 +12,11 @@ import {
   type Session,
   type WebContents,
 } from 'electron';
-import { hardenAppWebContents, isCaptureToolbarUrl } from '../security';
+import { hardenAppWebContents, isCaptureToolbarUrl, rendererDevUrl } from '../security';
 import { CaptureSession } from './session';
+
+/** ED-1: only builds that contain the capture window have this string (Uniqueizer bundle check). */
+export const CAPTURE_WINDOW_MARKER = 'scrapper.capture-window';
 
 export const TOOLBAR_HEIGHT = 48;
 const DEFAULT_WIDTH = 1280;
@@ -102,7 +105,7 @@ code{font-family:ui-monospace,monospace}a{display:inline-block;margin-top:16px;c
 }
 
 function toolbarEntry(): { url?: string; file?: string } {
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  const devUrl = rendererDevUrl();
   return devUrl
     ? { url: `${devUrl}/capture/index.html` }
     : { file: join(__dirname, '../renderer/capture/index.html') };
@@ -213,7 +216,7 @@ export async function createCaptureWindow(
       await writeFile(join(opts.tmpDir, `snapshot-${seq}.json`), JSON.stringify(snapshot));
     },
     unpersist: (seq) => rm(join(opts.tmpDir, `snapshot-${seq}.json`), { force: true }),
-    onError: (message, e) => opts.log.warn(`[capture ${job.id}] ${message}`, e),
+    onError: (message, e) => opts.log.warn(`[${CAPTURE_WINDOW_MARKER} ${job.id}] ${message}`, e),
   });
 
   // ── page view (remote site) ──────────────────────────────────────────────

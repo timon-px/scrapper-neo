@@ -65,8 +65,23 @@ export const STATUS_META: Record<JobStatus, { label: string; tone: Tone; pulse?:
 };
 
 /** Status pill: the status is carried by text, not colour alone. */
-export function StatusPill({ status, className }: { status: JobStatus; className?: string }) {
-  const meta = STATUS_META[status];
+/** JOB-5: a failed job whose code is INTERRUPTED (the app closed mid-job) reads "Interrupted". */
+const INTERRUPTED_META: { label: string; tone: Tone; pulse?: boolean } = {
+  label: 'Interrupted',
+  tone: 'neutral',
+};
+
+export function StatusPill({
+  status,
+  errorCode,
+  className,
+}: {
+  status: JobStatus;
+  errorCode?: string | undefined;
+  className?: string;
+}) {
+  const meta =
+    status === 'failed' && errorCode === 'INTERRUPTED' ? INTERRUPTED_META : STATUS_META[status];
   return (
     <Badge tone={meta.tone} pulse={meta.pulse} className={className}>
       {meta.label}

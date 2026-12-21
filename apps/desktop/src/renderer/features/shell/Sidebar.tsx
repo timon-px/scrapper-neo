@@ -108,7 +108,7 @@ function Activity({ collapsed }: { collapsed: boolean }) {
                 {job.title}
               </Link>
               <div className="mt-1 flex items-center gap-2">
-                <StatusPill status={job.status} />
+                <StatusPill status={job.status} errorCode={job.error?.code} />
                 {job.status === 'running' ? (
                   <Progress
                     value={progress[job.id]?.ratio ?? 0}
