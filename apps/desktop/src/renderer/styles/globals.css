@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f9;
+  --text: #16161d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0c10;
+    --text: #ededf2;
+  }
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+.app-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}

@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+packages/engine/test/golden/** -text
+packages/engine/test/fixtures/** -text

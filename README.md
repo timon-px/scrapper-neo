@@ -1,0 +1,51 @@
+# Scrapper 2.0
+
+Cross-platform desktop app (Electron + TypeScript + React) with two tools:
+
+- **Capture** — save a web page (static or interactive) as a self-contained offline folder.
+- **Uniqueize** — write distinct copies of `.html` / `.htm` / `.php` files.
+
+Everything runs locally. The full specification is in [`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`](project-analysis/MASTER_DEVELOPMENT_PROMPT.md); gap-filling choices are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## Requirements
+
+- Node.js ≥ 22 (24 recommended)
+- pnpm (version pinned in `package.json#packageManager`)
+
+## Setup
+
+```sh
+pnpm install
+pnpm dev          # start the desktop app with HMR
+```
+
+## Scripts
+
+| Script               | What it does                                                    |
+| -------------------- | --------------------------------------------------------------- |
+| `pnpm dev`           | Run the desktop app in development mode                         |
+| `pnpm build`         | Build main, preload and renderer bundles (`apps/desktop/out`)   |
+| `pnpm lint`          | ESLint over the whole repo (zero warnings allowed)              |
+| `pnpm typecheck`     | `tsc` in every workspace package                                |
+| `pnpm test`          | Vitest unit and integration tests (all projects)                |
+| `pnpm test:coverage` | Tests with V8 coverage                                          |
+| `pnpm e2e`           | Playwright tests against the built app (run `pnpm build` first) |
+
+## Layout
+
+```
+packages/contracts   Zod schemas, IPC map, events, error codes (shared)
+packages/engine      UI-free capture and uniqueize engine (no electron/react imports)
+apps/desktop         Electron app: main, engine host, preloads, React renderer
+e2e                  Playwright (_electron) tests
+```
+
+## Editions
+
+`APP_EDITION=full` (default) or `APP_EDITION=uniqueizer` at build time.
+
+## Status
+
+Implementation follows the phases of PART 11 of the specification.
+
+- [x] Phase 0 — Scaffold

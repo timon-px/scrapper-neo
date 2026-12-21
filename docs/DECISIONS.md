@@ -1,0 +1,12 @@
+# Decisions
+
+Gap-filling decisions where the specification (`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`) is silent or cannot be followed literally.
+
+| Date       | Decision                                                                                                                              | Reason                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-21 | TypeScript pinned to 6.0.x instead of the latest 7.x                                                                                  | typescript-eslint 8.76 supports only TypeScript `<6.1`. 6.0 still satisfies the spec minimum (≥ 5.6). Revisit when typescript-eslint supports 7. |
+| 2026-12-21 | ESLint 9.x instead of 10.x                                                                                                            | eslint-plugin-jsx-a11y 6.10 declares peer support only up to ESLint 9.                                                                           |
+| 2026-12-21 | Workspace packages (`contracts`, `engine`) are consumed as TypeScript source and bundled by electron-vite (`externalizeDeps.exclude`) | No separate build step for internal packages; Vitest and Vite read TS directly.                                                                  |
+| 2026-12-21 | `apps/desktop` stays CommonJS for main/preload output; the preload is emitted as `.cjs`                                               | Sandboxed preloads must be CommonJS.                                                                                                             |
+| 2026-12-21 | Dev-only CSP relaxes `script-src` with `'unsafe-inline'` and allows `ws:`                                                             | The Vite dev server injects the React-refresh preamble and uses a websocket for HMR. Production builds use the exact CSP from the spec.          |
+| 2026-12-21 | pnpm `allowBuilds` approves `electron` and `esbuild` install scripts                                                                  | pnpm ≥ 10 blocks dependency build scripts by default; Electron needs its binary download.                                                        |

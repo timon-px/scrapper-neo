@@ -1,0 +1,10 @@
+node_modules
+dist
+out
+release
+coverage
+pnpm-lock.yaml
+project-analysis
+packages/engine/test/fixtures
+packages/engine/test/golden
+.idea

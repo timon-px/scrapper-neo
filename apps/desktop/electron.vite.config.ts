@@ -1,0 +1,43 @@
+import { resolve } from 'node:path';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'electron-vite';
+
+const edition = process.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
+const workspacePackages = ['@scrapper/contracts', '@scrapper/engine'];
+
+const define = {
+  'import.meta.env.APP_EDITION': JSON.stringify(edition),
+};
+
+export default defineConfig({
+  main: {
+    define,
+    build: {
+      externalizeDeps: { exclude: workspacePackages },
+      rollupOptions: {
+        input: { index: resolve(__dirname, 'src/main/index.ts') },
+      },
+    },
+  },
+  preload: {
+    define,
+    build: {
+      externalizeDeps: { exclude: workspacePackages },
+      rollupOptions: {
+        input: { app: resolve(__dirname, 'src/preload/app.ts') },
+        // Sandboxed preloads must be CommonJS.
+        output: { format: 'cjs', entryFileNames: '[name].cjs' },
+      },
+    },
+  },
+  renderer: {
+    root: resolve(__dirname, 'src/renderer'),
+    define,
+    plugins: [react()],
+    build: {
+      rollupOptions: {
+        input: { app: resolve(__dirname, 'src/renderer/app/index.html') },
+      },
+    },
+  },
+});
