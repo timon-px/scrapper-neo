@@ -1,0 +1,11 @@
+@import "a.css";
+@font-face {
+  font-family: "X";
+  src: url(../fonts/x.woff2) format("woff2"), url("../fonts/x.ttf") format("truetype");
+}
+body { background: #fff url(../img/body-bg.png) repeat-x; }
+.data { background: url(data:image/png;base64,AAAA); }
+.frag { filter: url(#svg-filter); }
+.cross { background: url({{CROSS}}/cross/css-bg.png); }
+/* untouched comment */
+.plain   {   color : blue  }

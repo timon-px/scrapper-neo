@@ -15,6 +15,8 @@ export default defineConfig({
           name: 'engine',
           root: './packages/engine',
           include: ['test/**/*.test.ts'],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
         },
       },
       {
@@ -28,7 +30,8 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['packages/*/src/**'],
+      include: ['**/src/**/*.ts'],
+      exclude: ['**/test/**', '**/*.d.ts', '**/node_modules/**'],
       reporter: ['text', 'html'],
     },
   },

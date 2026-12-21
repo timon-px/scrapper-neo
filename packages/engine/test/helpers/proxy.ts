@@ -25,10 +25,10 @@ function closeServer(server: Server | ReturnType<typeof createNetServer>, socket
  * HTTP proxy fixture: forwards absolute-form requests and tunnels CONNECT.
  * When `credentials` is set, requires `Proxy-Authorization: Basic …`.
  */
-export async function startHttpProxy(credentials?: {
-  username: string;
-  password: string;
-}): Promise<ProxyFixture> {
+export async function startHttpProxy(
+  credentials?: { username: string; password: string },
+  mapHost: (host: string) => string = (h) => h,
+): Promise<ProxyFixture> {
   const records: ProxyRecord[] = [];
   const sockets = new Set<Socket>();
   const expected = credentials
@@ -53,7 +53,7 @@ export async function startHttpProxy(credentials?: {
     delete headers['proxy-authorization'];
     const upstream = httpRequest(
       {
-        host: target.hostname,
+        host: mapHost(target.hostname),
         port: target.port,
         path: target.pathname + target.search,
         method: req.method,
@@ -85,7 +85,7 @@ export async function startHttpProxy(credentials?: {
       return;
     }
     const [host, port] = (req.url ?? '').split(':');
-    const upstream = connect(Number(port), host, () => {
+    const upstream = connect(Number(port), mapHost(host ?? ''), () => {
       clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       upstream.write(head);
       upstream.pipe(clientSocket);
@@ -109,10 +109,10 @@ export async function startHttpProxy(credentials?: {
 }
 
 /** Minimal SOCKS5 server (CONNECT only) with optional username/password auth (RFC 1929). */
-export async function startSocks5Proxy(credentials?: {
-  username: string;
-  password: string;
-}): Promise<ProxyFixture> {
+export async function startSocks5Proxy(
+  credentials?: { username: string; password: string },
+  mapHost: (host: string) => string = (h) => h,
+): Promise<ProxyFixture> {
   const records: ProxyRecord[] = [];
   const sockets = new Set<Socket>();
 
@@ -186,7 +186,7 @@ export async function startSocks5Proxy(credentials?: {
           target: `${host}:${port}`,
           ...(authUser ? { auth: authUser } : {}),
         });
-        const upstream = connect(port, host, () => {
+        const upstream = connect(port, mapHost(host), () => {
           client.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
           if (rest.length) upstream.write(rest);
           upstream.pipe(client);

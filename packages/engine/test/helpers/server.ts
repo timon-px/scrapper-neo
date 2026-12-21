@@ -36,6 +36,7 @@ export interface FixtureServer {
 /** A local HTTP server for tests; routes are matched on pathname (query ignored) or full path. */
 export async function startFixtureServer(
   routes: Record<string, Handler> = {},
+  fallback?: Handler,
 ): Promise<FixtureServer> {
   const table = new Map(Object.entries(routes));
   const counts = new Map<string, number>();
@@ -58,7 +59,7 @@ export async function startFixtureServer(
     const key = table.has(full) ? full : url.pathname;
     const hits = (counts.get(key) ?? 0) + 1;
     counts.set(key, hits);
-    const handler = table.get(key);
+    const handler = table.get(key) ?? fallback;
     if (!handler) {
       res.statusCode = 404;
       res.setHeader('content-type', 'text/plain');

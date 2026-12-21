@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/kitchen-sink/">
+<title>Kitchen sink</title>
+<link rel="stylesheet" href="css/main.css" integrity="sha384-abc" crossorigin="anonymous">
+<link rel="icon" href="favicon.ico">
+<link rel="preload" as="font" href="fonts/preload.woff2" crossorigin>
+<link rel="preload" as="script" href="js/app.js">
+<meta name="msapplication-TileImage" content="/kitchen-sink/img/tile.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta itemprop="image" content="img/meta.png">
+<style>
+  @import url("css/inline-import.css") screen;
+  .hero { background-image: url(img/hero.jpg); }
+</style>
+<script src="js/app.js" integrity="sha256-xyz" crossorigin="anonymous"></script>
+<script data-rocket-src="js/rocket.js"></script>
+<script type="module" src="js/module.js"></script>
+</head>
+<body>
+<div class="hero" style="color: red; background: url('img/bg.png') no-repeat">Hero</div>
+<img src="img/logo.png" srcset="img/logo.png 1x, img/logo@2x.png 2x" alt="logo">
+<img src="//{{CROSS_HOST}}/cross/remote.png" alt="protocol-relative">
+<img src="{{CROSS}}/cross/abs.png" alt="absolute">
+<img data-lazy-src="img/lazy.png" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="lazy">
+<img data-src="img/data-src.png" alt="data-src">
+<img data-srcset="img/ds-small.png 320w, img/ds-large.png 640w" alt="data-srcset">
+<picture>
+  <source srcset="img/pic.webp" type="image/webp">
+  <img src="img/pic.jpg" alt="picture">
+</picture>
+<video poster="img/poster.jpg" controls><source src="media/clip.mp4" type="video/mp4"><track src="media/subs.vtt" kind="subtitles"></video>
+<audio controls><source src="media/sound.mp3" type="audio/mpeg"></audio>
+<div class="set" style="background-image: image-set('img/set-1x.png' 1x, 'img/set-2x.png' 2x)"></div>
+<svg><use href="img/sprite.svg#icon"></use></svg>
+<img src="img/missing.png" alt="missing">
+<iframe src="https://video.example.test/embed/1"></iframe>
+<a href="https://example.com/out" target="_blank">External</a>
+<a href="#top">Top</a>
+<a href="page2.html">Relative</a>
+</body>
+</html>

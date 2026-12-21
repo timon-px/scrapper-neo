@@ -50,3 +50,9 @@ Implementation follows the phases of PART 11 of the specification.
 
 - [x] Phase 0 — Scaffold
 - [x] Phase 1 — Contracts and engine foundations (URL, names, atomic writes, NET client, fixture server, HTTP/SOCKS5 proxy fixtures)
+- [x] Phase 2 — Capture engine (charset, parse/serialise, filters, HTML+CSS discovery with recursive stylesheets, asset registry, downloads, rewrite, post-processing, save, progress, interactive documents with computed styles); integration scenarios I-1…I-14 green
+
+## Golden files
+
+Engine golden files live in `packages/engine/test/golden/**`. After an intended output change, run
+`pnpm test:update-golden` and review the diff before committing.
