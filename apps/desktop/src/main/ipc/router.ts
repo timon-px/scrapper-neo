@@ -86,7 +86,12 @@ export class IpcRouter {
   /** Renderer → main calls (`window.api.invoke`). */
   async dispatch(event: InvokeEvent, channel: unknown, input: unknown): Promise<Result<unknown>> {
     const frameUrl = event.senderFrame?.url;
-    if (!frameUrl || !this.opts.senders.isAppFrame(frameUrl)) {
+    if (
+      !frameUrl ||
+      !this.opts.senders.isAppFrame(frameUrl) ||
+      // The capture toolbar has its own, smaller channel set.
+      this.opts.senders.isCaptureToolbar(event.sender.id)
+    ) {
       return err('PERMISSION_DENIED', SENDER_REJECTED);
     }
     if (typeof channel !== 'string' || !Object.hasOwn(IpcInputs, channel)) {

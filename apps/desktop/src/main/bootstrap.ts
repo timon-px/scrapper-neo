@@ -5,14 +5,22 @@ import {
   defaultSettings,
   type AppEvents,
   type JobDTO,
+  type ScrapeInput,
   type StartupError,
 } from '@scrapper/contracts';
 import { isValidSelector, parseHtml } from '@scrapper/engine';
 import { app, BrowserWindow, ipcMain, nativeTheme, Notification, shell } from 'electron';
-import { AfterJob } from './after-job';
 import { ulid } from 'ulid';
+import { AfterJob } from './after-job';
+import { CaptureController } from './capture/controller';
+import { createCaptureWindow } from './capture/window';
 import { MigrationError, openDatabase, type DbHandle } from './db';
-import { PathGuard, registerFatalHandlers, registerHandlers } from './ipc/handlers';
+import {
+  PathGuard,
+  registerCaptureHandlers,
+  registerFatalHandlers,
+  registerHandlers,
+} from './ipc/handlers';
 import { IpcRouter } from './ipc/router';
 import { JobRepository } from './jobs/repository';
 import { JobService } from './jobs/service';
@@ -52,10 +60,10 @@ function backupDatabase(file: string): void {
   }
 }
 
-function newRouter(): IpcRouter {
+function newRouter(isCaptureToolbar: (id: number) => boolean = () => false): IpcRouter {
   return new IpcRouter({
     edition,
-    senders: { isAppFrame: isAppUrl, isCaptureToolbar: () => false },
+    senders: { isAppFrame: isAppUrl, isCaptureToolbar },
     onError: (channel, e) => log.error(`IPC ${channel} failed`, e),
   });
 }
@@ -146,6 +154,14 @@ export async function bootstrap(): Promise<AppCore> {
   );
   const tmpRoot = join(userData, 'tmp');
   const platform = electronPlatform(logsDir);
+  const showJob = (id: string) => {
+    const [win] = BrowserWindow.getAllWindows();
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    broadcast('app.openJob', { id });
+  };
   const afterJob = new AfterJob({
     afterJob: () => settings.getStored().general.afterJob,
     isFocused: () => BrowserWindow.getFocusedWindow() !== null,
@@ -158,19 +174,48 @@ export async function bootstrap(): Promise<AppCore> {
     openFolder: (dir) => {
       void shell.openPath(dir).then((e) => e && log.warn(`Opening the output folder failed: ${e}`));
     },
-    showJob: (id) => {
-      const [win] = BrowserWindow.getAllWindows();
-      if (!win) return;
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-      broadcast('app.openJob', { id });
-    },
+    showJob,
   });
   const emit = <E extends keyof AppEvents>(event: E, payload: AppEvents[E]) => {
     broadcast(event, payload);
     if (event === 'job.updated') afterJob.onJobUpdated(payload as JobDTO);
   };
+  // CAP: interactive capture windows (Full edition only).
+  const capture =
+    edition === 'full'
+      ? new CaptureController({
+          createWindow: (job, hooks) => {
+            const net = settings.engineNetSettings();
+            const { proxy } = net;
+            return createCaptureWindow({
+              job,
+              computedStyles: (job.input as ScrapeInput).options.computedStyles,
+              maxDocumentBytes: net.maxDocumentBytes,
+              userAgent: net.userAgent,
+              proxy:
+                proxy.enabled && proxy.host
+                  ? {
+                      protocol: proxy.protocol,
+                      host: proxy.host,
+                      port: proxy.port,
+                      ...(proxy.username ? { username: proxy.username } : {}),
+                      ...(proxy.password ? { password: proxy.password } : {}),
+                    }
+                  : null,
+              tmpDir: join(tmpRoot, job.id),
+              ...hooks,
+              log: { warn: (m, e) => log.warn(m, e) },
+            });
+          },
+          submit: (id, documents) => jobs.submitCapture(id, documents),
+          cancel: (id) => void jobs.cancel(id),
+          broadcast: (state) => broadcast('capture.state', state),
+          onFinished: showJob,
+          log: (m, e) => log.error(m, e),
+        })
+      : undefined;
+  app.on('before-quit', () => capture?.closeAll());
+
   const jobs = new JobService({
     repo,
     settings,
@@ -184,6 +229,7 @@ export async function bootstrap(): Promise<AppCore> {
     pathExists: platform.pathExists,
     engineLog,
     redact: (t) => redactor.redact(t),
+    ...(capture ? { capture } : {}),
   });
 
   // JOB-5 recovery and history retention, before any new job can start.
@@ -193,7 +239,8 @@ export async function bootstrap(): Promise<AppCore> {
   if (pruned) log.info(`Pruned ${pruned} old jobs from history`);
   host.start();
 
-  const router = newRouter();
+  const router = newRouter((id) => capture?.isToolbar(id) ?? false);
+  if (capture) registerCaptureHandlers(router, capture);
   registerHandlers(router, {
     settings,
     filters,
@@ -204,6 +251,7 @@ export async function bootstrap(): Promise<AppCore> {
     guard: new PathGuard(repo),
     isValidSelector: validSelector,
     onSecretsChanged: () => redactor.setSecrets(settings.secretValues()),
+    ...(capture ? { capture } : {}),
   });
   const detach = router.attach(ipcMain);
 

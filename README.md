@@ -38,6 +38,7 @@ pnpm dev          # start the desktop app with HMR
 packages/contracts   Zod schemas, IPC map, events, error codes (shared)
 packages/engine      UI-free capture and uniqueize engine (no electron/react imports)
 apps/desktop         Electron app: main, engine host, preloads, React renderer
+                     (renderer entries: app = main window, capture = capture-window toolbar)
 e2e                  Playwright (_electron) tests
 ```
 
@@ -56,6 +57,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 4 — Desktop core (SQLite + Drizzle schema and bundled migrations; settings, filters (seeded) and presets services; JobService with queue, state machine, persistence, throttled events and crash recovery; engine host in a utilityProcess; typed IPC router with sender checks; electron-log with redaction)
 - [x] Phase 5 — Design system and app shell (light/dark tokens with a WCAG contrast test, Inter and JetBrains Mono, `components/ui` on Radix + Tailwind 4, sidebar with rail and activity indicator, hash-history routing with per-route error boundaries, toasts, command palette, keyboard shortcuts and sheet, first-run notice, blocking start-up error screen, remembered window bounds); axe-clean shell in both themes; screenshot baselines
 - [x] Phase 6 — Capture UI (Capture screen with URL normalisation hint, inline validation, presets and global paste; recent captures; job detail with live stage progress, result summary, failure help, Pages/Files, Assets and Log tabs, cancel, re-run, delete, copy summary, open folder and reveal; after-job toasts and OS notifications); E2E journeys 1–3 and 5
+- [x] Phase 7 — Interactive capture (capture window: a `BaseWindow` with a toolbar view and a page view in an in-memory `capture:<jobId>` partition with the settings' user agent and proxy, denied permissions and downloads; back/forward/reload/stop and an editable address bar; snapshots with Ctrl/Cmd+B in either view, thumbnails, duplicate detection, the 50-snapshot and document-size limits, computed styles; Finish & process, Discard and the close dialogs; built-in error page; snapshots mirrored live on the job detail with Focus capture window); E2E journey 4, I-11/I-12 through the real window, proxy and discard
 
 ## Screenshot baselines
 

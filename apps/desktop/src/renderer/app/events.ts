@@ -105,6 +105,7 @@ export function useAppEvents(deps: EventDeps): void {
           );
         }
       }),
+      subscribe('capture.state', (s) => qc.setQueryData(keys.captureState(s.jobId), s)),
       subscribe('settings.changed', (s) => qc.setQueryData(keys.settings, s)),
       subscribe('updates.state', (u) => setUpdate(u)),
       subscribe('app.openJob', ({ id }) => openJob(id)),

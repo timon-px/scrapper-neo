@@ -2,6 +2,7 @@ import { DropdownMenu as M, Popover as P } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { Kbd } from './kbd';
+import { useLayer, useLayerState } from './layer';
 
 const panel =
   'z-50 min-w-44 rounded-md border border-border bg-surface p-1 shadow-e2 data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out';
@@ -25,8 +26,9 @@ export function DropdownMenu({
   items: ReadonlyArray<MenuItem | 'separator'>;
   align?: 'start' | 'end';
 }) {
+  const layer = useLayer();
   return (
-    <M.Root>
+    <M.Root onOpenChange={layer}>
       <M.Trigger asChild>{trigger}</M.Trigger>
       <M.Portal>
         <M.Content align={align} sideOffset={4} className={panel}>
@@ -76,8 +78,16 @@ export function Popover({
   className?: string;
   label: string;
 }) {
+  const layer = useLayer();
+  useLayerState(open ?? false);
   return (
-    <P.Root {...(open !== undefined ? { open } : {})} onOpenChange={onOpenChange}>
+    <P.Root
+      {...(open !== undefined ? { open } : {})}
+      onOpenChange={(next) => {
+        if (open === undefined) layer(next);
+        onOpenChange?.(next);
+      }}
+    >
       <P.Trigger asChild>{trigger}</P.Trigger>
       <P.Portal>
         <P.Content

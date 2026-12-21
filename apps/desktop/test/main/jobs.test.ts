@@ -467,6 +467,77 @@ describe('JobService with a scripted host', () => {
   });
 });
 
+describe('interactive capture (CAP-1, CAP-8)', () => {
+  function interactiveHarness() {
+    const opened: JobDTO[] = [];
+    const closed: string[] = [];
+    const removed: string[] = [];
+    const host = new FakeHost();
+    const h = createHarness({
+      host,
+      deps: {
+        capture: { open: (j) => void opened.push(j), close: (id) => void closed.push(id) },
+        removeTempDir: async (id) => void removed.push(id),
+      },
+    });
+    return { h, host, opened, closed, removed };
+  }
+  const input = () => ({
+    url: 'example.com/#/start',
+    mode: 'interactive' as const,
+    outputDir: dir,
+    options: { ...SCRAPE_OPTIONS, computedStyles: true },
+  });
+  const docs = [
+    {
+      ordinal: 0,
+      html: '<p>1</p>',
+      url: 'https://example.com/#/start',
+      styles: '',
+      unreadableStylesheets: [],
+    },
+    { ordinal: 1, html: '<p>2</p>', url: 'https://example.com/two' },
+  ];
+
+  it('awaits capture without taking a slot, then runs the snapshots as documents', async () => {
+    const { h, host, opened, removed } = interactiveHarness();
+    h.settings.update('general', { maxConcurrentJobs: 1 });
+    const job = await h.jobs.createScrape(input());
+    expect(job).toMatchObject({ status: 'awaiting_capture', mode: 'interactive' });
+    expect(opened.map((j) => j.id)).toEqual([job.id]);
+    // The fragment is kept (CAP-2).
+    expect((opened[0]!.input as { url: string }).url).toBe('https://example.com/#/start');
+
+    // A capture window does not take a slot: a static job still starts.
+    const other = await h.jobs.createScrape({
+      ...input(),
+      mode: 'static',
+      options: SCRAPE_OPTIONS,
+    });
+    expect(h.jobs.get(other.id).job.status).toBe('running');
+    host.finish(other.id);
+
+    expect(h.jobs.submitCapture(job.id, docs).status).toBe('running');
+    const run = host.runs.find((r) => r.jobId === job.id)!;
+    expect(run.job).toMatchObject({ type: 'scrape', documents: docs });
+    host.finish(job.id, 'succeeded', { outputDir: join(dir, 'x') });
+    expect(h.jobs.get(job.id).job.status).toBe('succeeded');
+    // The temp snapshot folder goes when the job finishes (static jobs have none).
+    await vi.waitFor(() => expect(removed).toEqual([job.id]));
+    expect((await failure(() => h.jobs.submitCapture(job.id, docs))).code).toBe('CONFLICT');
+    h.close();
+  });
+
+  it('cancelling an awaiting job closes its window and removes the temp folder', async () => {
+    const { h, closed, removed } = interactiveHarness();
+    const job = await h.jobs.createScrape(input());
+    expect(h.jobs.cancel(job.id).status).toBe('cancelled');
+    expect(closed).toEqual([job.id]);
+    await vi.waitFor(() => expect(removed).toEqual([job.id]));
+    h.close();
+  });
+});
+
 describe('crash recovery (JOB-5, JOB AC 3)', () => {
   it('marks unfinished jobs interrupted after a restart and removes their temp folders', async () => {
     const work = await tempDir();

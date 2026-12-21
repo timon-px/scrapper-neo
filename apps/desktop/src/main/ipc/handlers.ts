@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import type { AppInfo, StartupError } from '@scrapper/contracts';
+import type { AppInfo, CaptureState, StartupError } from '@scrapper/contracts';
 import { checkDirectory, isInside, normalizeUrl, validateHtmlFiles } from '@scrapper/engine';
+import type { CaptureController } from '../capture/controller';
 import { fail } from '../errors';
 import type { JobService } from '../jobs/service';
 import type { JobRepository } from '../jobs/repository';
@@ -57,6 +58,8 @@ export interface HandlerServices {
   isValidSelector: (selector: string) => boolean;
   /** Called after a secret changes (log redaction). */
   onSecretsChanged?: () => void;
+  /** Interactive capture (Full edition). */
+  capture?: Pick<CaptureController, 'focus' | 'state'>;
 }
 
 const NOT_YET = 'This feature is not available yet.';
@@ -205,13 +208,48 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('jobs.rerun', async ({ id }) => ({ job: await s.jobs.rerun(id) }))
       .handle('jobs.uniqueizeOutput', ({ id }) => s.jobs.uniqueizeOutput(id))
       .handle('jobs.delete', ({ ids, deleteFiles }) => s.jobs.delete(ids, deleteFiles))
-      // Later phases: interactive capture (7), retry and preview (9), updates (10).
+      .handle('jobs.focusCapture', ({ id }) =>
+        s.capture ? s.capture.focus(id) : fail('UNSUPPORTED', NOT_YET),
+      )
+      .handle('jobs.captureState', ({ id }): CaptureState | null =>
+        s.capture ? s.capture.state(id) : null,
+      )
+      // Later phases: retry and preview (9), updates (10).
       .handle('jobs.retryFailedAssets', () => fail('UNSUPPORTED', NOT_YET))
-      .handle('jobs.focusCapture', () => fail('UNSUPPORTED', NOT_YET))
       .handle('preview.open', () => fail('UNSUPPORTED', NOT_YET))
       .handle('updates.check', () => fail('UNSUPPORTED', NOT_YET))
       .handle('updates.install', () => fail('UNSUPPORTED', NOT_YET))
   );
+}
+
+/** Capture toolbar channels (PART 8 §2.3); the router has already checked the sender. */
+export function registerCaptureHandlers(
+  router: IpcRouter,
+  capture: Pick<CaptureController, 'forToolbar' | 'finish' | 'discard'>,
+): IpcRouter {
+  const win = (event: { sender: { id: number } }) => capture.forToolbar(event.sender.id);
+  return router
+    .handleCapture('capture.navigate', ({ url }, e) => {
+      const target = normalizeUrl(url);
+      if (!target.ok) {
+        fail('VALIDATION_ERROR', target.message, {
+          issues: [{ path: ['url'], message: target.detail }],
+        });
+      }
+      win(e).navigate(target.normalized);
+    })
+    .handleCapture('capture.back', (_i, e) => win(e).back())
+    .handleCapture('capture.forward', (_i, e) => win(e).forward())
+    .handleCapture('capture.reload', (_i, e) => win(e).reload())
+    .handleCapture('capture.stop', (_i, e) => win(e).stop())
+    .handleCapture('capture.snapshot', (_i, e) => win(e).session.snapshot())
+    .handleCapture('capture.removeSnapshot', ({ index }, e) => ({
+      snapshots: win(e).session.remove(index),
+    }))
+    .handleCapture('capture.finish', (_i, e) => capture.finish(win(e).session.jobId))
+    .handleCapture('capture.discard', (_i, e) => capture.discard(win(e).session.jobId))
+    .handleCapture('capture.getState', (_i, e) => win(e).session.state())
+    .handleCapture('capture.setOverlay', ({ open }, e) => win(e).setOverlay(open));
 }
 
 /** Drops keys whose value is `undefined` (exactOptionalPropertyTypes). */

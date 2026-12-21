@@ -21,6 +21,18 @@ export interface CaptureState {
   status: CaptureStatus;
 }
 
+/** CAP-9: snapshots per job. */
+export const MAX_SNAPSHOTS = 50;
+
+/** A short message for the capture toolbar (snapshot added, duplicate, failure). */
+export interface CaptureNotice {
+  jobId: string;
+  tone: 'success' | 'info' | 'error';
+  message: string;
+  /** A snapshot was added: the toolbar flashes the page view (CAP UI §4). */
+  captured?: boolean;
+}
+
 export interface UpdateState {
   status: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error';
   version?: string;
@@ -34,6 +46,10 @@ export interface AppEvents {
   /** Batched (≤ 4 per second per job). */
   'job.log': JobLog[];
   'capture.state': CaptureState;
+  /** Capture toolbar only. */
+  'capture.notice': CaptureNotice;
+  /** Capture toolbar only: the OS close button was pressed (CAP-8). */
+  'capture.closeRequested': { jobId: string; snapshots: number };
   'updates.state': UpdateState;
   'settings.changed': Settings;
   /** Ask the app window to show a job (OS notification click). */

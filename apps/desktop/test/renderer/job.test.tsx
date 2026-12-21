@@ -6,6 +6,7 @@ import { sortAssets } from '../../src/renderer/features/job/JobTabs';
 import { summaryText } from '../../src/renderer/features/job/JobScreen';
 import { whatYouCanTry } from '../../src/renderer/lib/error-help';
 import { useUi } from '../../src/renderer/lib/store';
+import { FakeFailure } from './fake-api';
 import { expectAxeClean, renderApp } from './render-app';
 
 const NOW = Date.now();
@@ -325,5 +326,90 @@ describe('helpers', () => {
       'Re-run the job.',
       'Use Copy details to share what happened.',
     ]);
+  });
+});
+
+describe('Job detail while awaiting capture (PART 9 §6.3.7)', () => {
+  const awaiting = () =>
+    job({
+      mode: 'interactive',
+      status: 'awaiting_capture',
+      title: 'spa.example',
+      outputDir: undefined,
+      summary: undefined,
+      startedAt: undefined,
+      finishedAt: undefined,
+    } as Partial<JobDTO>);
+  const snap = (index: number) => ({
+    index,
+    url: `https://spa.example/#/${index + 1}`,
+    title: `State ${index + 1}`,
+    thumbnailDataUrl: 'data:image/jpeg;base64,AAAA',
+  });
+  const captureState = (n: number) => ({
+    jobId: 'J1',
+    url: 'https://spa.example/',
+    title: 'SPA',
+    canGoBack: false,
+    canGoForward: false,
+    loading: false,
+    snapshots: Array.from({ length: n }, (_, i) => snap(i)),
+    status: 'ready' as const,
+  });
+
+  it('waits for the capture window with Focus and Discard (no confirmation at 0 snapshots)', async () => {
+    const { api } = renderApp('/jobs/J1', {}, (a) => {
+      a.jobs = [awaiting()];
+      a.handlers['jobs.captureState'] = () => captureState(0);
+    });
+    expect(
+      await screen.findByText('Waiting for you to capture pages in the capture window'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No snapshots yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Focus capture window' }));
+    expect(api.calls.find((c) => c.channel === 'jobs.focusCapture')?.input).toEqual({ id: 'J1' });
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.channel === 'jobs.cancel')?.input).toEqual({ id: 'J1' }),
+    );
+    await expectAxeClean();
+  });
+
+  it('mirrors the snapshot thumbnails live and confirms Discard when there are some', async () => {
+    const { api } = renderApp('/jobs/J1', {}, (a) => {
+      a.jobs = [awaiting()];
+      a.handlers['jobs.captureState'] = () => captureState(1);
+    });
+    expect(await screen.findByText('1 snapshot captured')).toBeInTheDocument();
+    act(() => api.emit('capture.state', captureState(3)));
+    expect(await screen.findByText('3 snapshots captured')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Snapshots' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(list).toHaveTextContent('State 3');
+    // Another job's capture state is ignored.
+    act(() => api.emit('capture.state', { ...captureState(5), jobId: 'J2' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText('3 snapshots captured')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discard this capture?' });
+    expect(dialog).toHaveTextContent('The 3 snapshots will be deleted and nothing is saved.');
+    await user.click(within(dialog).getByRole('button', { name: 'Keep capturing' }));
+    expect(api.calls.some((c) => c.channel === 'jobs.cancel')).toBe(false);
+  });
+
+  it('explains when the capture window is gone', async () => {
+    renderApp('/jobs/J1', {}, (a) => {
+      a.jobs = [awaiting()];
+      a.handlers['jobs.focusCapture'] = () => {
+        throw new FakeFailure('NOT_FOUND', 'The capture window is no longer open.');
+      };
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Focus capture window' }));
+    expect(await screen.findByText('The capture window is no longer open.')).toBeInTheDocument();
   });
 });

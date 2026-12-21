@@ -13,6 +13,7 @@ import { AppFailure } from '../../src/main/errors';
 import {
   PathGuard,
   registerFatalHandlers,
+  registerCaptureHandlers,
   registerHandlers,
   type Platform,
 } from '../../src/main/ipc/handlers';
@@ -214,7 +215,7 @@ describe('router guarantees for every channel', () => {
         ok: false,
         error: { code: 'PERMISSION_DENIED' },
       });
-      // Not registered until Phase 7.
+      // Not registered by registerHandlers: the capture window registers them.
       expect(await ipc.invokeCapture(toolbarEvent, channel)).toMatchObject({
         ok: false,
         error: { code: 'UNSUPPORTED' },
@@ -223,6 +224,152 @@ describe('router guarantees for every channel', () => {
     expect(await ipc.invokeCapture(toolbarEvent, 'capture.nope')).toMatchObject({
       ok: false,
       error: { code: 'VALIDATION_ERROR' },
+    });
+  });
+
+  it('the capture toolbar cannot call app channels, even from an app-like URL', async () => {
+    const disguised: InvokeEvent = { sender: { id: 42 }, senderFrame: { url: APP_URL } };
+    expect(await ipc.invoke(disguised, 'settings.get')).toMatchObject({
+      ok: false,
+      error: { code: 'PERMISSION_DENIED' },
+    });
+  });
+});
+
+describe('capture toolbar channels (CAP)', () => {
+  const calls: string[] = [];
+  const state = {
+    jobId: 'J1',
+    url: 'https://example.com/',
+    title: 'Example',
+    canGoBack: false,
+    canGoForward: false,
+    loading: false,
+    snapshots: [],
+    status: 'ready' as const,
+  };
+  const win = {
+    session: {
+      jobId: 'J1',
+      snapshot: async () => {
+        calls.push('snapshot');
+        return { snapshot: { index: 0, url: state.url, title: 'Example', thumbnailDataUrl: '' } };
+      },
+      remove: (index: number) => {
+        calls.push(`remove:${index}`);
+        return [];
+      },
+      state: () => state,
+    },
+    navigate: (url: string) => void calls.push(`navigate:${url}`),
+    back: () => void calls.push('back'),
+    forward: () => void calls.push('forward'),
+    reload: () => void calls.push('reload'),
+    stop: () => void calls.push('stop'),
+    setOverlay: (open: boolean) => void calls.push(`overlay:${open}`),
+  };
+
+  beforeEach(() => {
+    calls.length = 0;
+    const router = build();
+    registerCaptureHandlers(router, {
+      forToolbar: (id) => {
+        if (id !== 42) throw new AppFailure('PERMISSION_DENIED', 'no');
+        return win as never;
+      },
+      finish: async (jobId) => void calls.push(`finish:${jobId}`),
+      discard: (jobId) => void calls.push(`discard:${jobId}`),
+    });
+  });
+
+  const cap = async (channel: string, input?: unknown) => {
+    const r = await ipc.invokeCapture(toolbarEvent, channel, input);
+    if (!r.ok) throw new Error(`${channel}: ${r.error.code} ${r.error.message}`);
+    return r.data;
+  };
+
+  it('routes every channel to the sender window', async () => {
+    await cap('capture.navigate', { url: 'example.org/a' });
+    for (const c of ['back', 'forward', 'reload', 'stop', 'finish', 'discard'])
+      await cap(`capture.${c}`);
+    expect(await cap('capture.snapshot')).toMatchObject({ snapshot: { index: 0 } });
+    expect(await cap('capture.removeSnapshot', { index: 0 })).toEqual({ snapshots: [] });
+    expect(await cap('capture.getState')).toEqual(state);
+    await cap('capture.setOverlay', { open: true });
+    expect(calls).toEqual([
+      'navigate:https://example.org/a',
+      'back',
+      'forward',
+      'reload',
+      'stop',
+      'finish:J1',
+      'discard:J1',
+      'snapshot',
+      'remove:0',
+      'overlay:true',
+    ]);
+  });
+
+  it('validates inputs and the address (SCR-IN-1)', async () => {
+    expect(
+      await ipc.invokeCapture(toolbarEvent, 'capture.navigate', { url: 'ftp://x' }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR', details: { issues: [{ path: ['url'] }] } },
+    });
+    expect(
+      await ipc.invokeCapture(toolbarEvent, 'capture.removeSnapshot', { index: -1 }),
+    ).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    expect(await ipc.invokeCapture(toolbarEvent, 'capture.setOverlay', {})).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR' },
+    });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('job detail capture channels', () => {
+  it('without the capture window code: focus is unsupported and there is no state', async () => {
+    build();
+    expect((await error('jobs.focusCapture', { id: 'J1' })).code).toBe('UNSUPPORTED');
+    expect(await data('jobs.captureState', { id: 'J1' })).toBeNull();
+  });
+
+  it('focus and state go to the capture controller', async () => {
+    const focused: string[] = [];
+    const router = new IpcRouter({
+      edition: 'full',
+      senders: { isAppFrame: (u) => u === APP_URL, isCaptureToolbar: () => false },
+    });
+    build();
+    registerHandlers(router, {
+      settings: h.settings,
+      filters: h.filters,
+      presets: h.presets,
+      jobs: h.jobs,
+      repo: h.repo,
+      platform,
+      guard: new PathGuard(h.repo),
+      isValidSelector: () => true,
+      capture: {
+        focus: (id) => void focused.push(id),
+        state: (id) => (id === 'J1' ? ({ jobId: 'J1' } as never) : null),
+      },
+    });
+    const local = new FakeIpcMain();
+    router.attach(local);
+    expect(await local.invoke(appEvent, 'jobs.focusCapture', { id: 'J1' })).toEqual({
+      ok: true,
+      data: null,
+    });
+    expect(focused).toEqual(['J1']);
+    expect(await local.invoke(appEvent, 'jobs.captureState', { id: 'J1' })).toEqual({
+      ok: true,
+      data: { jobId: 'J1' },
+    });
+    expect(await local.invoke(appEvent, 'jobs.captureState', { id: 'J2' })).toEqual({
+      ok: true,
+      data: null,
     });
   });
 });
@@ -498,9 +645,7 @@ describe('channel behaviour with valid input', () => {
     expect(await data('jobs.rerun', { id: s.job.id })).toMatchObject({
       job: { parentJobId: s.job.id },
     });
-    for (const channel of ['jobs.retryFailedAssets', 'jobs.focusCapture'] as const) {
-      expect((await error(channel, { id: s.job.id })).code).toBe('UNSUPPORTED');
-    }
+    expect((await error('jobs.retryFailedAssets', { id: s.job.id })).code).toBe('UNSUPPORTED');
     expect((await error('preview.open', { jobId: s.job.id, ordinal: 0 })).code).toBe('UNSUPPORTED');
     expect((await error('updates.check')).code).toBe('UNSUPPORTED');
     expect((await error('updates.install')).code).toBe('UNSUPPORTED');

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CircleX,
   Copy,
+  ExternalLink,
   FileSearch,
   FolderOpen,
   MoreHorizontal,
@@ -29,7 +30,7 @@ import { openFolder } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { whatYouCanTry } from '../../lib/error-help';
 import { formatBytes, formatDuration, formatNumber, formatRelative } from '../../lib/format';
-import { keys, useJob } from '../../lib/queries';
+import { keys, useCaptureState, useJob } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { JobTabs } from './JobTabs';
@@ -217,14 +218,14 @@ function Header({
           <p className="tabular mt-0.5 text-body text-muted">{jobMeta(job)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {active ? (
+          {job.status === 'awaiting_capture' ? null : active ? (
             <Button
               icon={<Square />}
               className="text-danger"
               loading={busy === 'cancel'}
               onClick={requestCancel}
             >
-              {job.status === 'awaiting_capture' ? 'Discard' : 'Cancel'}
+              Cancel
             </Button>
           ) : (
             <>
@@ -374,24 +375,7 @@ function counterText(job: JobDTO, p: JobProgress | undefined): string | null {
 
 function ProgressCard({ job }: { job: JobDTO }) {
   const progress = useUi((s) => s.progress[job.id]);
-  if (job.status === 'awaiting_capture') {
-    return (
-      <Card padding="lg" className="flex items-center justify-between gap-4">
-        <p className="text-body text-fg">Waiting for you to capture pages in the capture window</p>
-        <Button
-          onClick={() =>
-            void call('jobs.focusCapture', { id: job.id }).catch((e: unknown) =>
-              notify.error(
-                e instanceof ApiError ? e.message : "The capture window couldn't be shown.",
-              ),
-            )
-          }
-        >
-          Focus capture window
-        </Button>
-      </Card>
-    );
-  }
+  if (job.status === 'awaiting_capture') return <AwaitingCard job={job} />;
   const stage = progress?.stage ?? 'queued';
   const stages = job.type === 'scrape' ? SCRAPE_STAGES : UNIQUEIZE_STAGES;
   const ratio = progress?.ratio;
@@ -415,6 +399,100 @@ function ProgressCard({ job }: { job: JobDTO }) {
         </span>
         {counters ? <span className="tabular shrink-0">{counters}</span> : null}
       </div>
+    </Card>
+  );
+}
+
+/** PART 9 §6.3.7: awaiting capture, with the capture window's snapshots mirrored live. */
+function AwaitingCard({ job }: { job: JobDTO }) {
+  const { data: capture } = useCaptureState(job.id, true);
+  const snapshots = capture?.snapshots ?? [];
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const n = snapshots.length;
+
+  const discard = async () => {
+    setBusy(true);
+    try {
+      await call('jobs.cancel', { id: job.id });
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The capture couldn't be discarded.");
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+  const focus = () =>
+    void call('jobs.focusCapture', { id: job.id }).catch((e: unknown) =>
+      notify.error(e instanceof ApiError ? e.message : "The capture window couldn't be shown."),
+    );
+
+  return (
+    <Card padding="lg" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-body text-fg">
+            Waiting for you to capture pages in the capture window
+          </p>
+          <p className="tabular mt-0.5 text-small text-muted" aria-live="polite">
+            {n === 0 ? 'No snapshots yet' : `${n} snapshot${n === 1 ? '' : 's'} captured`}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            icon={<Square />}
+            className="text-danger"
+            loading={busy}
+            onClick={() => (n > 0 ? setConfirm(true) : void discard())}
+          >
+            Discard
+          </Button>
+          <Button variant="primary" icon={<ExternalLink />} onClick={focus}>
+            Focus capture window
+          </Button>
+        </div>
+      </div>
+      {n > 0 ? (
+        <ul className="flex gap-3 overflow-x-auto pb-1" aria-label="Snapshots">
+          {snapshots.map((s) => (
+            <li key={`${s.index}-${s.url}`} className="flex w-[160px] shrink-0 flex-col gap-1">
+              <div className="relative h-[100px] w-[160px] overflow-hidden rounded-md border border-border bg-surface-2">
+                {s.thumbnailDataUrl ? (
+                  <img
+                    src={s.thumbnailDataUrl}
+                    alt=""
+                    className="size-full object-cover object-top"
+                    draggable={false}
+                  />
+                ) : null}
+                <span className="tabular absolute top-1 left-1 rounded-sm bg-fg/80 px-1.5 text-caption text-bg">
+                  {s.index + 1}
+                </span>
+              </div>
+              <p className="truncate text-small text-fg" title={s.title}>
+                {s.title || 'Untitled'}
+              </p>
+              <p className="truncate font-mono text-caption text-muted" title={s.url}>
+                {s.url}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Dialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Discard this capture?"
+        description={`The ${n} snapshot${n === 1 ? '' : 's'} will be deleted and nothing is saved.`}
+        footer={
+          <>
+            <Button onClick={() => setConfirm(false)}>Keep capturing</Button>
+            <Button variant="danger" loading={busy} onClick={() => void discard()}>
+              Discard
+            </Button>
+          </>
+        }
+      />
     </Card>
   );
 }

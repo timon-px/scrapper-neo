@@ -106,6 +106,8 @@ export const IpcInputs = {
   'jobs.uniqueizeOutput': z.object({ id: Id }),
   'jobs.delete': z.object({ ids: z.array(Id).min(1).max(1000), deleteFiles: z.boolean() }),
   'jobs.focusCapture': z.object({ id: Id }),
+  /** The live capture-window state of an awaiting interactive job (job detail mirror). */
+  'jobs.captureState': z.object({ id: Id }),
   'preview.open': z.object({ jobId: Id, ordinal: z.number().int().min(0) }),
   'updates.check': Empty,
   'updates.install': Empty,
@@ -123,6 +125,11 @@ export const CaptureIpcInputs = {
   'capture.finish': Empty,
   'capture.discard': Empty,
   'capture.getState': Empty,
+  /**
+   * The toolbar has a popover, menu or dialog open: main stretches the toolbar view over the page
+   * view while it is open (see docs/DECISIONS.md).
+   */
+  'capture.setOverlay': z.object({ open: z.boolean() }),
 } as const;
 
 export interface AppInfo {
@@ -207,6 +214,7 @@ export interface IpcOutputs {
   'jobs.uniqueizeOutput': { files: string[]; outputDir: string; title: string };
   'jobs.delete': { deleted: number; skipped: string[] };
   'jobs.focusCapture': void;
+  'jobs.captureState': CaptureState | null;
   'preview.open': void;
   'updates.check': { available: boolean; version?: string };
   'updates.install': void;
@@ -223,6 +231,7 @@ export interface CaptureIpcOutputs {
   'capture.finish': void;
   'capture.discard': void;
   'capture.getState': CaptureState;
+  'capture.setOverlay': void;
 }
 
 export type Channel = keyof typeof IpcInputs;
@@ -235,5 +244,6 @@ export const FULL_EDITION_CHANNELS: readonly Channel[] = [
   'jobs.createScrape',
   'jobs.retryFailedAssets',
   'jobs.focusCapture',
+  'jobs.captureState',
   'preview.open',
 ];

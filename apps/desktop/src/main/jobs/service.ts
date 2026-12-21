@@ -245,7 +245,17 @@ export class JobService {
     };
     const dto = this.deps.repo.toDTO(this.deps.repo.update(id, set)!);
     this.deps.emit('job.updated', dto);
-    if (FINISHED_STATUSES.includes(to)) this.deps.onFinished?.(dto);
+    if (FINISHED_STATUSES.includes(to)) {
+      // CAP-8: the temp snapshot directory goes when the job finishes or is cancelled.
+      if (row.mode === 'interactive') {
+        void this.deps
+          .removeTempDir?.(id)
+          .catch((e: unknown) =>
+            this.deps.engineLog?.('warn', id, `Removing the snapshot folder failed: ${String(e)}`),
+          );
+      }
+      this.deps.onFinished?.(dto);
+    }
     return dto;
   }
 

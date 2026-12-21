@@ -9,10 +9,21 @@ const DEV_CSP =
   "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self' 'unsafe-inline'; connect-src 'self' ws: http://localhost:*; font-src 'self'";
 
-export function isAppUrl(url: string): boolean {
+/** True for a page of the local renderer bundle `entry` (`app` or `capture`). */
+function isBundleUrl(url: string, entry: 'app' | 'capture'): boolean {
   const devUrl = process.env.ELECTRON_RENDERER_URL;
-  if (devUrl && url.startsWith(devUrl)) return true;
-  return url.startsWith('file://') && url.includes('/renderer/');
+  if (devUrl && url.startsWith(`${devUrl}/${entry}/`)) return true;
+  return url.startsWith('file://') && url.includes(`/renderer/${entry}/`);
+}
+
+/** The main window's renderer (app channels and events). */
+export function isAppUrl(url: string): boolean {
+  return isBundleUrl(url, 'app');
+}
+
+/** The capture window's toolbar (ARCH-4). */
+export function isCaptureToolbarUrl(url: string): boolean {
+  return isBundleUrl(url, 'capture');
 }
 
 /** Applies the renderer CSP to the default session (app windows only). */
@@ -26,9 +37,12 @@ export function installContentSecurityPolicy(): void {
 }
 
 /** Navigation guards for app-owned windows (security model §3). */
-export function hardenAppWebContents(contents: WebContents): void {
+export function hardenAppWebContents(
+  contents: WebContents,
+  isOwnUrl: (url: string) => boolean = isAppUrl,
+): void {
   contents.on('will-navigate', (event, url) => {
-    if (!isAppUrl(url)) event.preventDefault();
+    if (!isOwnUrl(url)) event.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);

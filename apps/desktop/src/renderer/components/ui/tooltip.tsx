@@ -1,6 +1,7 @@
 import { Tooltip as T } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
+import { useLayer } from './layer';
 
 /** 400 ms open delay, 0 close delay (PART 9 §4). Wrap the app once. */
 export function TooltipProvider({ children }: { children: ReactNode }) {
@@ -19,8 +20,9 @@ export interface TooltipProps {
 
 /** Inverted colours, 12 px text, max width 280. */
 export function Tooltip({ content, children, side = 'top' }: TooltipProps) {
+  const layer = useLayer();
   return (
-    <T.Root>
+    <T.Root onOpenChange={layer}>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
         <T.Content

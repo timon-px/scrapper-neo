@@ -208,3 +208,10 @@
     outline: 1px solid Highlight;
   }
 }
+
+/* ARCH-4: the capture toolbar view is transparent outside its bar (overlay mode). */
+html.capture-toolbar,
+html.capture-toolbar body {
+  background: transparent;
+  overflow: hidden;
+}

@@ -26,6 +26,8 @@ export const keys = {
   recentJobs: ['jobs', 'recent'] as const,
   job: (id: string) => ['jobs', 'detail', id] as const,
   presets: (type: string) => ['presets', type] as const,
+  /** Live capture-window state, kept fresh by `capture.state` events. */
+  captureState: (id: string) => ['capture', id] as const,
 };
 
 export const ACTIVE_STATUSES = ['queued', 'awaiting_capture', 'running'] as const;
@@ -98,6 +100,16 @@ export function useJobAssets(
     refetchInterval: live ? 1000 : false,
     queryFn: () => call('jobs.assets', { id, limit: 500, ...filter }),
     enabled,
+  });
+}
+
+/** The capture window's state while an interactive job awaits capture (job detail mirror). */
+export function useCaptureState(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.captureState(id),
+    queryFn: () => call('jobs.captureState', { id }),
+    enabled,
+    staleTime: Infinity,
   });
 }
 

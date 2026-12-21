@@ -3,6 +3,7 @@ import { Dialog as D } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { IconButton } from './icon-button';
+import { useLayerState } from './layer';
 
 export interface DialogProps {
   open: boolean;
@@ -38,6 +39,7 @@ export function Dialog({
   className,
   initialFocus,
 }: DialogProps) {
+  useLayerState(open);
   const prevent = (e: Event) => e.preventDefault();
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
