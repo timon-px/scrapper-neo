@@ -23,6 +23,24 @@ export async function openFolder(path: string | undefined): Promise<void> {
   }
 }
 
+/** PRV: opens the offline preview of a capture page. */
+export async function openPreview(jobId: string, ordinal = 0): Promise<void> {
+  try {
+    await call('preview.open', { jobId, ordinal });
+  } catch (e) {
+    notify.error(e instanceof ApiError ? e.message : "The preview couldn't be opened.");
+  }
+}
+
+/** Finished captures with saved pages can be previewed. */
+export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir'>): boolean {
+  return (
+    job.type === 'scrape' &&
+    (job.status === 'succeeded' || job.status === 'partial') &&
+    Boolean(job.outputDir)
+  );
+}
+
 /** JOB-6 renderer side: one toast per finished job, unless `afterJob` is `nothing`. */
 export function finishToast(job: JobDTO, deps: EventDeps): void {
   const what = job.type === 'scrape' ? 'Capture' : 'Uniqueize';

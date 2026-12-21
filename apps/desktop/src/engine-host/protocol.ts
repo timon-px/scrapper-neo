@@ -3,6 +3,7 @@ import type {
   DocInput,
   EngineEvent,
   FilterSnapshot,
+  JobAsset,
   JobAssetUpsert,
   JobSummary,
   ScrapeInput,
@@ -24,6 +25,14 @@ export type HostJob =
       input: UniqueizeInput;
       settings: EngineNetSettings;
       textRewrite?: TextRewriteConfig;
+    }
+  | {
+      /** HIS-4: re-download a finished capture's failed assets. */
+      type: 'scrape-retry';
+      outputDir: string;
+      assets: JobAsset[];
+      pages: Array<{ ordinal: number; path: string; url: string }>;
+      settings: EngineNetSettings;
     };
 
 export type MainToHost =

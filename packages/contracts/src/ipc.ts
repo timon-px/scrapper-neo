@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Edition } from './enums';
 import { AssetStatus, AssetType, JobStatus, JobType } from './enums';
-import type { CaptureState, SnapshotInfo } from './events';
+import type { CaptureState, PreviewState, SnapshotInfo } from './events';
 import { FilterList, FilterValue, type FilterRule } from './filters';
 import {
   ScrapeInput,
@@ -44,7 +44,15 @@ export const IpcInputs = {
   'settings.setSecret': z.object({ key: SecretKey, value: z.string().max(4096).nullable() }),
   'settings.reset': z.object({ section: SettingsSection }),
   'settings.export': Empty,
-  'settings.import': Empty,
+  /** SET: GET https://example.com through the saved proxy settings (10 s, no retries). */
+  'settings.testProxy': Empty,
+  /** SET Experimental: posts two sample strings to the saved text-rewrite endpoint. */
+  'settings.testTextRewrite': Empty,
+  /**
+   * SET import: without `path`, picks and validates a file and returns its counts (nothing
+   * is applied); with the `path` just previewed, merges it.
+   */
+  'settings.import': z.object({ path: z.string().min(1).optional() }).optional(),
   'filters.list': z.object({ list: FilterList.optional() }).optional(),
   'filters.create': z.object({
     list: FilterList,
@@ -112,6 +120,29 @@ export const IpcInputs = {
   'updates.check': Empty,
   'updates.install': Empty,
 } as const;
+
+/** Preview-toolbar channels; accepted only from a preview toolbar webContents (PRV). */
+export const PreviewIpcInputs = {
+  'preview.getState': Empty,
+  'preview.showPage': z.object({ ordinal: z.number().int().min(0) }),
+  'preview.openInBrowser': Empty,
+  'preview.reveal': Empty,
+  'preview.copyBlocked': Empty,
+  /** A popover is open: main stretches the toolbar view over the page (as in the capture window). */
+  'preview.setOverlay': z.object({ open: z.boolean() }),
+} as const;
+
+export interface PreviewIpcOutputs {
+  'preview.getState': PreviewState;
+  'preview.showPage': void;
+  'preview.openInBrowser': void;
+  'preview.reveal': void;
+  'preview.copyBlocked': void;
+  'preview.setOverlay': void;
+}
+
+export type PreviewChannel = keyof typeof PreviewIpcInputs;
+export type PreviewChannelInput<C extends PreviewChannel> = z.input<(typeof PreviewIpcInputs)[C]>;
 
 /** Capture-toolbar channels; accepted only from the capture toolbar webContents. */
 export const CaptureIpcInputs = {
@@ -192,7 +223,16 @@ export interface IpcOutputs {
   'settings.setSecret': void;
   'settings.reset': Settings;
   'settings.export': { path: string } | null;
-  'settings.import': { path: string; presets: number; filters: number } | null;
+  'settings.testProxy': { latencyMs: number; status: number };
+  'settings.testTextRewrite': { samples: string[]; texts: string[] };
+  'settings.import': {
+    path: string;
+    presets: number;
+    filters: number;
+    /** Settings sections in the file. */
+    sections: number;
+    applied: boolean;
+  } | null;
   'filters.list': FilterRule[];
   'filters.create': FilterRule;
   'filters.update': FilterRule;

@@ -1,4 +1,4 @@
-import type { Preset, ScrapeOptions } from '@scrapper/contracts';
+import type { Preset, ScrapeInput, ScrapeOptions } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -34,6 +34,7 @@ const URL_EMPTY = 'Enter a web address';
 const URL_ERROR = 'Enter a web address that starts with http:// or https://';
 const DIR_MISSING = "This folder doesn't exist";
 const DIR_READONLY = "Scrapper can't write to this folder";
+export const RERUN_DIR_GONE = 'The original output folder no longer exists — choose a new one';
 
 const MODE_HELP: Record<Mode, string> = {
   static: 'Download the page as the server sends it.',
@@ -48,7 +49,14 @@ function isTextTarget(t: EventTarget | null): boolean {
 }
 
 /** PART 9 §6.1 Capture screen. */
-export function CaptureScreen({ initialMode }: { initialMode?: Mode }) {
+export function CaptureScreen({
+  initialMode,
+  rerunJobId,
+}: {
+  initialMode?: Mode;
+  /** HIS-3: a job whose output folder is gone; its input pre-fills the form. */
+  rerunJobId?: string;
+}) {
   const settings = useSettings();
   const presets = usePresets('scrape');
   const navigate = useNavigate();
@@ -64,6 +72,7 @@ export function CaptureScreen({ initialMode }: { initialMode?: Mode }) {
   const [normalized, setNormalized] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [parentJobId, setParentJobId] = useState<string | undefined>();
 
   const urlRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
@@ -90,8 +99,31 @@ export function CaptureScreen({ initialMode }: { initialMode?: Mode }) {
   }
 
   useEffect(() => {
-    if (initialised) urlRef.current?.focus();
-  }, [initialised]);
+    if (initialised && !rerunJobId) urlRef.current?.focus();
+  }, [initialised, rerunJobId]);
+
+  // HIS-3: pre-fill from the job, with the folder error shown.
+  useEffect(() => {
+    if (!initialised || !rerunJobId) return;
+    let alive = true;
+    void call('jobs.get', { id: rerunJobId })
+      .then(({ job }) => {
+        if (!alive || job.type !== 'scrape') return;
+        const input = job.input as ScrapeInput;
+        setUrl(input.url);
+        setMode(input.mode);
+        setOptions(input.options);
+        setPresetId(undefined);
+        setOutputDir(input.outputDir);
+        setDirError(RERUN_DIR_GONE);
+        setParentJobId(job.id);
+        dirRef.current?.focus();
+      })
+      .catch(() => notify.error("The job couldn't be loaded."));
+    return () => {
+      alive = false;
+    };
+  }, [initialised, rerunJobId]);
 
   /** Returns the normalised URL, or null with the inline error shown. */
   const checkUrl = async (value: string, onBlur = false): Promise<string | null> => {
@@ -153,6 +185,7 @@ export function CaptureScreen({ initialMode }: { initialMode?: Mode }) {
         outputDir,
         options: { ...options, computedStyles: mode === 'interactive' && options.computedStyles },
         ...(presetId ? { presetId } : {}),
+        ...(parentJobId ? { parentJobId } : {}),
       });
       void qc.invalidateQueries({ queryKey: keys.jobs });
       void navigate({ to: '/jobs/$jobId', params: { jobId: job.id } });

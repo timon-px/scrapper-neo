@@ -9,6 +9,7 @@ import {
   type JobOutput,
   type JobProgress,
   type JobStatus,
+  type JobSummary,
   type LogLevel,
   type ScrapeInput,
   type UniqueizeInput,
@@ -78,6 +79,8 @@ export class JobService {
   private readonly running = new Set<string>();
   private readonly live = new Map<string, Live>();
   private readonly documents = new Map<string, DocInput[]>();
+  /** Jobs running a HIS-4 retry, with the summary they had before it. */
+  private readonly retrying = new Map<string, JobSummary>();
   private readonly now: () => number;
 
   constructor(private readonly deps: JobServiceDeps) {
@@ -394,6 +397,7 @@ export class JobService {
   }
 
   private finish(m: Extract<HostToMain, { kind: 'result' }>): void {
+    if (this.retrying.has(m.jobId)) return this.finishRetry(m);
     const live = this.live.get(m.jobId);
     live?.assets.flush();
     live?.logs.flush();
@@ -418,8 +422,55 @@ export class JobService {
     this.pump();
   }
 
+  /** HIS-4 step 3: the status and summary are recomputed from the asset table. */
+  private finishRetry(m: Extract<HostToMain, { kind: 'result' }>): void {
+    const before = this.retrying.get(m.jobId)!;
+    this.retrying.delete(m.jobId);
+    const live = this.live.get(m.jobId);
+    live?.assets.flush();
+    if (m.error && m.status === 'failed')
+      this.log(m.jobId, 'error', `Retry failed: ${m.error.message}`);
+    live?.logs.flush();
+    if (live) this.progress(m.jobId, { stage: 'done', ratio: 1 });
+    live?.progress.flush();
+    this.live.delete(m.jobId);
+    this.running.delete(m.jobId);
+    try {
+      const summary = retriedSummary(before, this.deps.repo.assetCounts(m.jobId), m.summary);
+      const partial =
+        (summary.assetsFailed ?? 0) > 0 ||
+        (summary.pagesFailed ?? 0) > 0 ||
+        (summary.httpStatus ?? 0) >= 400;
+      this.transition(m.jobId, partial ? 'partial' : 'succeeded', {
+        summaryJson: JSON.stringify(summary),
+        errorCode: null,
+        errorMessage: null,
+      });
+    } catch {
+      /* the job was deleted */
+    }
+    this.pump();
+  }
+
   private onHostCrash(reason: string): void {
     for (const id of [...this.running]) {
+      if (this.retrying.has(id)) {
+        const before = this.retrying.get(id)!;
+        this.retrying.delete(id);
+        const live = this.live.get(id);
+        live?.assets.flush();
+        live?.logs.flush();
+        live?.progress.cancel();
+        this.live.delete(id);
+        this.running.delete(id);
+        this.deps.engineLog?.('error', id, `Engine host crashed during a retry: ${reason}`);
+        try {
+          this.transition(id, 'partial', { summaryJson: JSON.stringify(before) });
+        } catch {
+          /* deleted */
+        }
+        continue;
+      }
       const live = this.live.get(id);
       live?.assets.flush();
       live?.logs.flush();
@@ -496,6 +547,46 @@ export class JobService {
           parentJobId: id,
           ...(presetId ? { presetId } : {}),
         });
+  }
+
+  /**
+   * HIS-4: re-downloads the failed assets of a partial capture with the current network settings.
+   * The job runs again (partial → running) and ends succeeded or partial.
+   */
+  async retryFailedAssets(id: string): Promise<JobDTO> {
+    const job = this.dto(id);
+    if (job.type !== 'scrape' || job.status !== 'partial' || !job.outputDir) {
+      fail('CONFLICT', 'Only a partly successful capture can retry its failed assets.');
+    }
+    const assets = this.deps.repo.allAssets(id);
+    if (!assets.some((a) => a.status === 'failed')) {
+      fail('CONFLICT', 'This capture has no failed assets.');
+    }
+    const exists = this.deps.pathExists ?? (async (p: string) => (await checkDirectory(p)).exists);
+    if (!(await exists(job.outputDir))) {
+      fail('FS_ERROR', 'The capture folder no longer exists.');
+    }
+    if (this.running.size >= this.deps.settings.getStored().general.maxConcurrentJobs) {
+      fail('CONFLICT', 'Wait for a running job to finish, then retry.');
+    }
+    const pages = this.deps.repo
+      .outputs(id)
+      .filter((o) => o.kind === 'page' && o.status === 'ok')
+      .map((o) => ({ ordinal: o.ordinal, path: o.path, url: o.source }));
+    this.retrying.set(id, job.summary ?? { durationMs: 0, warnings: [] });
+    const dto = this.transition(id, 'running');
+    this.running.add(id);
+    this.live.set(id, this.createLive(id));
+    this.log(id, 'info', 'Retrying failed assets');
+    this.progress(id, { stage: 'downloading', ratio: 0 });
+    this.deps.host.run(id, {
+      type: 'scrape-retry',
+      outputDir: job.outputDir,
+      assets,
+      pages,
+      settings: this.deps.settings.engineNetSettings(),
+    });
+    return dto;
   }
 
   /** HIS-5: prefill data for uniqueizing a capture's pages. */
@@ -580,6 +671,33 @@ export class JobService {
   get queuedJobIds(): string[] {
     return [...this.queue];
   }
+}
+
+const FAILED_WARNING = /^\d+ assets? couldn't be downloaded and still point to the web$/;
+
+/** The capture summary after a retry: asset counts from the table, bytes and time added. */
+export function retriedSummary(
+  before: JobSummary,
+  counts: { total: number; downloaded: number; failed: number; skipped: number },
+  retry: JobSummary,
+): JobSummary {
+  const warnings = before.warnings.filter((w) => !FAILED_WARNING.test(w));
+  if (counts.failed > 0) {
+    warnings.push(
+      `${counts.failed} asset${counts.failed === 1 ? '' : 's'} couldn't be downloaded and still point to the web`,
+    );
+  }
+  for (const w of retry.warnings) if (!warnings.includes(w)) warnings.push(w);
+  return {
+    ...before,
+    assetsTotal: counts.total,
+    assetsDownloaded: counts.downloaded,
+    assetsFailed: counts.failed,
+    assetsSkipped: counts.skipped,
+    bytes: (before.bytes ?? 0) + (retry.bytes ?? 0),
+    durationMs: before.durationMs + retry.durationMs,
+    warnings,
+  };
 }
 
 function cancelledError() {

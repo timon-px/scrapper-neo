@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JobDTO, JobLog, JobProgress, JobStatus } from '@scrapper/contracts';
 import { JOB_TRANSITIONS, canTransition } from '@scrapper/contracts';
@@ -9,7 +9,7 @@ import {
   type FixtureServer,
 } from '../../../../packages/engine/test/helpers/server';
 import { AppFailure } from '../../src/main/errors';
-import { CRASHED_MESSAGE, INTERRUPTED_MESSAGE } from '../../src/main/jobs/service';
+import { CRASHED_MESSAGE, INTERRUPTED_MESSAGE, retriedSummary } from '../../src/main/jobs/service';
 import { Batcher, Throttle } from '../../src/main/jobs/throttle';
 import {
   createHarness,
@@ -373,6 +373,135 @@ describe('JobService with a scripted host', () => {
     expect(e.message).toBe('The original output folder no longer exists — choose a new one');
   });
 
+  it('retries failed assets of a partial capture and recomputes the status (HIS-4)', async () => {
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    const asset = (url: string, status: 'downloaded' | 'failed') => ({
+      url,
+      type: 'image' as const,
+      status,
+      attempts: 1,
+      referencedBy: [0],
+      ...(status === 'downloaded' ? { localPath: 'assets/a.png' } : {}),
+    });
+    host.send({
+      kind: 'assets',
+      jobId: job.id,
+      assets: [asset('https://x/a.png', 'downloaded'), asset('https://x/b.png', 'failed')],
+    });
+    host.send({
+      kind: 'event',
+      jobId: job.id,
+      event: {
+        type: 'output',
+        output: {
+          kind: 'page',
+          ordinal: 0,
+          path: join(dir, 'index.html'),
+          source: 'https://x/',
+          status: 'ok',
+        },
+      },
+    });
+    host.finish(job.id, 'partial', {
+      outputDir: dir,
+      summary: {
+        durationMs: 10,
+        bytes: 100,
+        assetsTotal: 2,
+        assetsDownloaded: 1,
+        assetsFailed: 1,
+        warnings: ["1 asset couldn't be downloaded and still point to the web", 'Other'],
+      },
+    });
+    expect(h.jobs.get(job.id).job.status).toBe('partial');
+
+    const running = await h.jobs.retryFailedAssets(job.id);
+    expect(running.status).toBe('running');
+    const run = host.runs.at(-1)!;
+    expect(run.job).toMatchObject({
+      type: 'scrape-retry',
+      outputDir: dir,
+      pages: [{ ordinal: 0, path: join(dir, 'index.html'), url: 'https://x/' }],
+    });
+    expect((run.job as { assets: unknown[] }).assets).toHaveLength(2);
+    expect((await failure(() => h.jobs.retryFailedAssets(job.id))).code).toBe('CONFLICT');
+
+    host.send({
+      kind: 'assets',
+      jobId: job.id,
+      assets: [{ ...asset('https://x/b.png', 'downloaded'), localPath: 'assets/b.png' }],
+    });
+    host.finish(job.id, 'succeeded', {
+      summary: { durationMs: 7, bytes: 50, warnings: [] },
+    });
+    const done = h.jobs.get(job.id).job;
+    expect(done.status).toBe('succeeded');
+    expect(done.summary).toMatchObject({
+      assetsTotal: 2,
+      assetsDownloaded: 2,
+      assetsFailed: 0,
+      bytes: 150,
+      durationMs: 17,
+      warnings: ['Other'],
+    });
+    expect((await failure(() => h.jobs.retryFailedAssets(job.id))).code).toBe('CONFLICT');
+  });
+
+  it('keeps a retried capture partial when the engine fails or crashes', async () => {
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    host.send({
+      kind: 'assets',
+      jobId: job.id,
+      assets: [
+        { url: 'https://x/b.png', type: 'image', status: 'failed', attempts: 1, referencedBy: [0] },
+      ],
+    });
+    host.finish(job.id, 'partial', { outputDir: dir });
+    await h.jobs.retryFailedAssets(job.id);
+    host.finish(job.id, 'failed', { error: { code: 'FS_ERROR', message: 'disk full' } });
+    expect(h.jobs.get(job.id).job).toMatchObject({
+      status: 'partial',
+      summary: { assetsFailed: 1 },
+    });
+    expect(h.jobs.logs(job.id).items.map((l) => l.message)).toContain('Retry failed: disk full');
+    await h.jobs.retryFailedAssets(job.id);
+    host.crashNow();
+    expect(h.jobs.get(job.id).job.status).toBe('partial');
+  });
+
+  it('refuses to retry jobs that are not partial captures or whose folder is gone', async () => {
+    const u = await h.jobs.createUniqueize(uniqueizeInput());
+    host.finish(u.id);
+    expect((await failure(() => h.jobs.retryFailedAssets(u.id))).code).toBe('CONFLICT');
+    const s = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    host.send({
+      kind: 'assets',
+      jobId: s.id,
+      assets: [
+        { url: 'https://x/b.png', type: 'image', status: 'failed', attempts: 1, referencedBy: [0] },
+      ],
+    });
+    host.finish(s.id, 'partial', { outputDir: join(dir, 'gone-folder') });
+    expect((await failure(() => h.jobs.retryFailedAssets(s.id))).message).toBe(
+      'The capture folder no longer exists.',
+    );
+  });
+
   it('prefills "Uniqueize output" from a finished capture (HIS-5)', async () => {
     const job = await h.jobs.createScrape({
       url: 'example.com',
@@ -628,6 +757,41 @@ describe('end to end through the host runner and the real engine', () => {
     await rm(out, { recursive: true, force: true });
   });
 
+  it('retries a recovered asset through the real engine (I-18)', async () => {
+    const out = await tempDir();
+    const h = createHarness({ host: new InProcessHost() });
+    h.settings.update('network', { retries: 0 });
+    let up = false;
+    server.route(
+      '/flaky-page',
+      send('<!DOCTYPE html><html><body><img src="/flaky.png"></body></html>'),
+    );
+    server.route('/flaky.png', (_req, res) => {
+      res.writeHead(up ? 200 : 503, { 'content-type': 'image/png' });
+      res.end(up ? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]) : 'down');
+    });
+    const job = await h.jobs.createScrape({
+      url: server.url('/flaky-page'),
+      mode: 'static',
+      outputDir: out,
+      options: SCRAPE_OPTIONS,
+    });
+    await settle(h, job.id);
+    expect(h.jobs.get(job.id).job.status).toBe('partial');
+    up = true;
+    await h.jobs.retryFailedAssets(job.id);
+    await settle(h, job.id);
+    const got = h.jobs.get(job.id).job;
+    expect(got).toMatchObject({
+      status: 'succeeded',
+      summary: { assetsFailed: 0, assetsDownloaded: 1 },
+    });
+    const html = await readFile(join(got.outputDir!, 'index.html'), 'utf8');
+    expect(html).toContain('src="./assets/flaky.png"');
+    h.close();
+    await rm(out, { recursive: true, force: true });
+  });
+
   it('uniqueizes a file end to end', async () => {
     const out = await tempDir();
     const h = createHarness({ host: new InProcessHost() });
@@ -660,5 +824,31 @@ describe('end to end through the host runner and the real engine', () => {
     expect(await readdir(out)).toEqual([]);
     h.close();
     await rm(out, { recursive: true, force: true });
+  });
+});
+
+describe('retriedSummary (HIS-4)', () => {
+  it('takes the counts from the asset table and adds bytes and time', () => {
+    expect(
+      retriedSummary(
+        {
+          durationMs: 10,
+          bytes: 5,
+          pages: 2,
+          warnings: ["3 assets couldn't be downloaded and still point to the web"],
+        },
+        { total: 4, downloaded: 3, failed: 1, skipped: 0 },
+        { durationMs: 2, bytes: 1, warnings: ['New'] },
+      ),
+    ).toEqual({
+      durationMs: 12,
+      bytes: 6,
+      pages: 2,
+      assetsTotal: 4,
+      assetsDownloaded: 3,
+      assetsFailed: 1,
+      assetsSkipped: 0,
+      warnings: ["1 asset couldn't be downloaded and still point to the web", 'New'],
+    });
   });
 });

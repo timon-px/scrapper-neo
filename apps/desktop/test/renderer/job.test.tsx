@@ -236,6 +236,72 @@ describe('Job detail', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/J2'));
   });
 
+  it('opens the offline preview of a finished capture', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job()];
+    });
+    await user.click(await screen.findByRole('button', { name: 'Preview' }));
+    await waitFor(() =>
+      expect(api.calls).toContainEqual({
+        channel: 'preview.open',
+        input: { jobId: 'J1', ordinal: 0 },
+      }),
+    );
+  });
+
+  it('retries failed assets of a partial capture from the overflow menu (HIS-4)', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job({ status: 'partial' })];
+      fake.handlers['jobs.retryFailedAssets'] = () => ({ job: { ...job(), status: 'running' } });
+    });
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Retry failed assets' }));
+    await waitFor(() =>
+      expect(api.calls).toContainEqual({ channel: 'jobs.retryFailedAssets', input: { id: 'J1' } }),
+    );
+  });
+
+  it('offers no retry when nothing failed', async () => {
+    const user = userEvent.setup();
+    renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job({ summary: { ...job().summary!, assetsFailed: 0 } })];
+    });
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await screen.findByRole('menuitem', { name: 'Copy summary' });
+    expect(screen.queryByRole('menuitem', { name: 'Retry failed assets' })).toBeNull();
+  });
+
+  it('re-runs into a pre-filled capture form when the folder is gone (HIS-3)', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job()];
+      fake.handlers['jobs.rerun'] = () => {
+        throw new FakeFailure(
+          'VALIDATION_ERROR',
+          'The original output folder no longer exists — choose a new one',
+          { issues: [{ path: ['outputDir'], message: 'Missing' }] },
+        );
+      };
+    });
+    await user.click(await screen.findByRole('button', { name: 'Re-run' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/capture'));
+    expect(await screen.findByDisplayValue('https://shop.example/')).toBeInTheDocument();
+    expect(
+      await screen.findByText('The original output folder no longer exists — choose a new one'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Browse' }));
+    await user.click(screen.getByRole('button', { name: /^Start capture/ }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.channel === 'jobs.createScrape')?.input).toMatchObject({
+        url: 'https://shop.example/',
+        outputDir: 'D:\\Out',
+        parentJobId: 'J1',
+      }),
+    );
+  });
+
   it('deletes from the overflow menu', async () => {
     const user = userEvent.setup();
     const { api, router } = renderApp('/jobs/J1', {}, (fake) => {

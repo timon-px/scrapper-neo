@@ -1,12 +1,12 @@
 import type { JobDTO } from '@scrapper/contracts';
 import { Link } from '@tanstack/react-router';
-import { ChevronRight, FolderOpen } from 'lucide-react';
+import { ChevronRight, Eye, FolderOpen } from 'lucide-react';
 import { StatusPill } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
 import { Skeleton } from '../../components/ui/misc';
 import { formatNumber, formatRelative } from '../../lib/format';
 import { useRecentScrapes } from '../../lib/queries';
-import { openFolder } from '../../app/events';
+import { canPreview, openFolder, openPreview } from '../../app/events';
 
 function counts(job: JobDTO): string | null {
   const s = job.summary;
@@ -64,6 +64,14 @@ export function RecentCaptures() {
                     icon={<FolderOpen />}
                     size="sm"
                     onClick={() => void openFolder(job.outputDir)}
+                  />
+                ) : null}
+                {canPreview(job) ? (
+                  <IconButton
+                    label="Preview"
+                    icon={<Eye />}
+                    size="sm"
+                    onClick={() => void openPreview(job.id)}
                   />
                 ) : null}
                 <ChevronRight className="mx-1.5 size-4 text-subtle" aria-hidden />

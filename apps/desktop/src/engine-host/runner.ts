@@ -1,12 +1,22 @@
 import type { EngineEvent, EngineResult, JobAssetUpsert } from '@scrapper/contracts';
-import { runScrape, runUniqueize, toAppError, type NetDeps } from '@scrapper/engine';
+import {
+  retryFailedAssets,
+  runScrape,
+  runUniqueize,
+  toAppError,
+  type NetDeps,
+} from '@scrapper/engine';
 import { ASSET_BATCH_SIZE, ASSET_FLUSH_MS, type HostToMain, type MainToHost } from './protocol';
 
 export interface RunnerDeps {
   post: (message: HostToMain) => void;
   netDeps?: NetDeps;
   /** The engine entry points (replaced in tests). */
-  engine?: { runScrape: typeof runScrape; runUniqueize: typeof runUniqueize };
+  engine?: {
+    runScrape: typeof runScrape;
+    runUniqueize: typeof runUniqueize;
+    retryFailedAssets?: typeof retryFailedAssets;
+  };
 }
 
 /**
@@ -14,7 +24,7 @@ export interface RunnerDeps {
  * are batched (≤ 200 per message, flushed every 250 ms and before the result).
  */
 export function createEngineRunner(deps: RunnerDeps) {
-  const engine = deps.engine ?? { runScrape, runUniqueize };
+  const engine = { retryFailedAssets, ...(deps.engine ?? { runScrape, runUniqueize }) };
   const running = new Map<string, AbortController>();
 
   async function run(jobId: string, job: Extract<MainToHost, { kind: 'run' }>['job']) {
@@ -50,24 +60,34 @@ export function createEngineRunner(deps: RunnerDeps) {
     let result: EngineResult;
     try {
       result =
-        job.type === 'scrape'
-          ? await engine.runScrape(
+        job.type === 'scrape-retry'
+          ? await engine.retryFailedAssets(
               {
-                input: job.input,
-                documents: job.documents,
-                filters: job.filters,
+                jobDir: job.outputDir,
+                pages: job.pages,
+                assets: job.assets,
                 net: job.settings,
               },
               ctx,
             )
-          : await engine.runUniqueize(
-              {
-                input: job.input,
-                net: job.settings,
-                ...(job.textRewrite ? { textRewrite: job.textRewrite } : {}),
-              },
-              ctx,
-            );
+          : job.type === 'scrape'
+            ? await engine.runScrape(
+                {
+                  input: job.input,
+                  documents: job.documents,
+                  filters: job.filters,
+                  net: job.settings,
+                },
+                ctx,
+              )
+            : await engine.runUniqueize(
+                {
+                  input: job.input,
+                  net: job.settings,
+                  ...(job.textRewrite ? { textRewrite: job.textRewrite } : {}),
+                },
+                ctx,
+              );
     } catch (e) {
       const error = toAppError(e);
       result = {

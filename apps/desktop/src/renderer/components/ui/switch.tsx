@@ -11,6 +11,41 @@ export interface SwitchProps {
   className?: string;
 }
 
+const rootClass = cn(
+  'relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent',
+  'bg-border-strong transition-colors duration-[120ms] data-[state=checked]:bg-accent',
+  'disabled:cursor-not-allowed',
+);
+const thumbClass = cn(
+  'block size-3.5 translate-x-0.5 rounded-full bg-surface shadow-e1 transition-transform duration-[120ms] ease-enter',
+  'data-[state=checked]:translate-x-[15px] dark:bg-fg dark:data-[state=checked]:bg-on-accent',
+);
+
+/** The bare switch for lists, named by `aria-label` (filter rules). */
+export function ToggleSwitch({
+  checked,
+  onCheckedChange,
+  disabled,
+  ...aria
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
+  'aria-label': string;
+}) {
+  return (
+    <S.Root
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      disabled={disabled}
+      className={rootClass}
+      {...aria}
+    >
+      <S.Thumb className={thumbClass} />
+    </S.Root>
+  );
+}
+
 /** 32×18 switch with the label on the left and a muted description below. */
 export function Switch({
   checked,
@@ -41,18 +76,9 @@ export function Switch({
         onCheckedChange={onCheckedChange}
         disabled={disabled}
         aria-describedby={description ? `${id}-desc` : undefined}
-        className={cn(
-          'relative mt-0.5 inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent',
-          'bg-border-strong transition-colors duration-[120ms] data-[state=checked]:bg-accent',
-          'disabled:cursor-not-allowed',
-        )}
+        className={cn(rootClass, 'mt-0.5')}
       >
-        <S.Thumb
-          className={cn(
-            'block size-3.5 translate-x-0.5 rounded-full bg-surface shadow-e1 transition-transform duration-[120ms] ease-enter',
-            'data-[state=checked]:translate-x-[15px] dark:bg-fg dark:data-[state=checked]:bg-on-accent',
-          )}
-        />
+        <S.Thumb className={thumbClass} />
       </S.Root>
     </div>
   );

@@ -9,7 +9,7 @@ import {
   type StartupError,
 } from '@scrapper/contracts';
 import { isValidSelector, parseHtml } from '@scrapper/engine';
-import { app, BrowserWindow, ipcMain, nativeTheme, Notification, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, Notification, shell } from 'electron';
 import { ulid } from 'ulid';
 import { AfterJob } from './after-job';
 import { CaptureController } from './capture/controller';
@@ -20,6 +20,7 @@ import {
   registerCaptureHandlers,
   registerFatalHandlers,
   registerHandlers,
+  registerPreviewHandlers,
 } from './ipc/handlers';
 import { IpcRouter } from './ipc/router';
 import { JobRepository } from './jobs/repository';
@@ -27,6 +28,8 @@ import { JobService } from './jobs/service';
 import { UtilityEngineHost } from './jobs/utility-host';
 import { engineLog, log, redactor, setDebugLogging, setupLogging } from './logger';
 import { electronPlatform, safeStorageCipher } from './platform';
+import { PreviewController } from './preview/controller';
+import { createPreviewWindow } from './preview/window';
 import { isAppUrl } from './security';
 import { FilterService } from './services/filters';
 import { PresetService } from './services/presets';
@@ -60,10 +63,13 @@ function backupDatabase(file: string): void {
   }
 }
 
-function newRouter(isCaptureToolbar: (id: number) => boolean = () => false): IpcRouter {
+function newRouter(
+  isCaptureToolbar: (id: number) => boolean = () => false,
+  isPreviewToolbar: (id: number) => boolean = () => false,
+): IpcRouter {
   return new IpcRouter({
     edition,
-    senders: { isAppFrame: isAppUrl, isCaptureToolbar },
+    senders: { isAppFrame: isAppUrl, isCaptureToolbar, isPreviewToolbar },
     onError: (channel, e) => log.error(`IPC ${channel} failed`, e),
   });
 }
@@ -214,7 +220,10 @@ export async function bootstrap(): Promise<AppCore> {
           log: (m, e) => log.error(m, e),
         })
       : undefined;
-  app.on('before-quit', () => capture?.closeAll());
+  app.on('before-quit', () => {
+    capture?.closeAll();
+    preview?.closeAll();
+  });
 
   const jobs = new JobService({
     repo,
@@ -239,8 +248,28 @@ export async function bootstrap(): Promise<AppCore> {
   if (pruned) log.info(`Pruned ${pruned} old jobs from history`);
   host.start();
 
-  const router = newRouter((id) => capture?.isToolbar(id) ?? false);
+  // PRV: offline preview windows (Full edition only).
+  const preview =
+    edition === 'full'
+      ? new PreviewController({
+          get: (id) => jobs.get(id),
+          exists: platform.pathExists,
+          createWindow: createPreviewWindow,
+          openPath: async (p) => {
+            const error = await shell.openPath(p);
+            if (error) log.warn(`Opening the page failed: ${error}`);
+          },
+          showItemInFolder: (p) => shell.showItemInFolder(p),
+          copyText: (t) => clipboard.writeText(t),
+        })
+      : undefined;
+
+  const router = newRouter(
+    (id) => capture?.isToolbar(id) ?? false,
+    (id) => preview?.isToolbar(id) ?? false,
+  );
   if (capture) registerCaptureHandlers(router, capture);
+  if (preview) registerPreviewHandlers(router, preview);
   registerHandlers(router, {
     settings,
     filters,
@@ -252,6 +281,11 @@ export async function bootstrap(): Promise<AppCore> {
     isValidSelector: validSelector,
     onSecretsChanged: () => redactor.setSecrets(settings.secretValues()),
     ...(capture ? { capture } : {}),
+    ...(preview ? { preview } : {}),
+    // Development builds only: lets E2E point the proxy test at a local fixture.
+    ...(!app.isPackaged && process.env.SCRAPPER_PROXY_TEST_URL
+      ? { proxyTestUrl: process.env.SCRAPPER_PROXY_TEST_URL }
+      : {}),
   });
   const detach = router.attach(ipcMain);
 

@@ -32,6 +32,7 @@ export default defineConfig({
         input: {
           app: resolve(__dirname, 'src/preload/app.ts'),
           capture: resolve(__dirname, 'src/preload/capture.ts'),
+          preview: resolve(__dirname, 'src/preload/preview.ts'),
         },
         // Sandboxed preloads must be CommonJS.
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
@@ -48,6 +49,8 @@ export default defineConfig({
           app: resolve(__dirname, 'src/renderer/app/index.html'),
           // ARCH-4: the capture window's toolbar view.
           capture: resolve(__dirname, 'src/renderer/capture/index.html'),
+          // PRV: the preview window's top strip.
+          preview: resolve(__dirname, 'src/renderer/preview/index.html'),
         },
       },
     },

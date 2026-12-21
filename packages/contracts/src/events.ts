@@ -40,6 +40,19 @@ export interface UpdateState {
 }
 
 /** Main → renderer events (IPC §2.4). */
+/** PRV: the preview window state (preview toolbar only). */
+export interface PreviewState {
+  jobId: string;
+  /** The capture host. */
+  title: string;
+  pages: Array<{ ordinal: number; name: string }>;
+  ordinal: number;
+  /** The shown page's absolute path. */
+  path: string;
+  /** Distinct remote URLs the page tried to load (all were cancelled). */
+  blocked: string[];
+}
+
 export interface AppEvents {
   'job.updated': JobDTO;
   'job.progress': JobProgress;
@@ -50,6 +63,8 @@ export interface AppEvents {
   'capture.notice': CaptureNotice;
   /** Capture toolbar only: the OS close button was pressed (CAP-8). */
   'capture.closeRequested': { jobId: string; snapshots: number };
+  /** Preview toolbar only. */
+  'preview.state': PreviewState;
   'updates.state': UpdateState;
   'settings.changed': Settings;
   /** Ask the app window to show a job (OS notification click). */

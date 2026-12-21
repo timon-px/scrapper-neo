@@ -9,8 +9,8 @@ const DEV_CSP =
   "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self' 'unsafe-inline'; connect-src 'self' ws: http://localhost:*; font-src 'self'";
 
-/** True for a page of the local renderer bundle `entry` (`app` or `capture`). */
-function isBundleUrl(url: string, entry: 'app' | 'capture'): boolean {
+/** True for a page of the local renderer bundle `entry` (`app`, `capture` or `preview`). */
+function isBundleUrl(url: string, entry: 'app' | 'capture' | 'preview'): boolean {
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl && url.startsWith(`${devUrl}/${entry}/`)) return true;
   return url.startsWith('file://') && url.includes(`/renderer/${entry}/`);
@@ -24,6 +24,10 @@ export function isAppUrl(url: string): boolean {
 /** The capture window's toolbar (ARCH-4). */
 export function isCaptureToolbarUrl(url: string): boolean {
   return isBundleUrl(url, 'capture');
+}
+
+export function isPreviewToolbarUrl(url: string): boolean {
+  return isBundleUrl(url, 'preview');
 }
 
 /** Applies the renderer CSP to the default session (app windows only). */

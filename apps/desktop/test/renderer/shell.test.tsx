@@ -54,7 +54,7 @@ describe('app shell', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/uniqueize'));
     await user.keyboard('{Control>},{/Control}');
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/general'));
-    expect(await screen.findByText('General')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'General' })).toBeInTheDocument();
   });
 
   it('falls back to General for an unknown settings section', async () => {

@@ -203,9 +203,9 @@ export class SettingsService {
   }
 
   /** The text-rewrite config when Experimental → text rewrite is enabled. */
-  textRewriteConfig(): TextRewriteConfig | undefined {
+  textRewriteConfig(opts: { ignoreEnabled?: boolean } = {}): TextRewriteConfig | undefined {
     const tr = this.current.experimental.textRewrite;
-    if (!tr.enabled || !tr.endpoint) return undefined;
+    if ((!tr.enabled && !opts.ignoreEnabled) || !tr.endpoint) return undefined;
     const token = this.getSecret('textRewriteToken');
     return {
       endpoint: tr.endpoint,

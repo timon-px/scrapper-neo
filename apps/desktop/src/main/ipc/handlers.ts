@@ -1,7 +1,17 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import type { AppInfo, CaptureState, StartupError } from '@scrapper/contracts';
-import { checkDirectory, isInside, normalizeUrl, validateHtmlFiles } from '@scrapper/engine';
+import {
+  checkDirectory,
+  isInside,
+  normalizeUrl,
+  TEXT_REWRITE_SAMPLES,
+  testProxy,
+  testTextRewrite,
+  toAppError,
+  validateHtmlFiles,
+} from '@scrapper/engine';
 import type { CaptureController } from '../capture/controller';
+import type { PreviewController } from '../preview/controller';
 import { fail } from '../errors';
 import type { JobService } from '../jobs/service';
 import type { JobRepository } from '../jobs/repository';
@@ -60,11 +70,27 @@ export interface HandlerServices {
   onSecretsChanged?: () => void;
   /** Interactive capture (Full edition). */
   capture?: Pick<CaptureController, 'focus' | 'state'>;
+  /** The offline preview (Full edition). */
+  preview?: Pick<PreviewController, 'open'>;
+  /** Overrides the proxy-test target (development builds only; E2E has no internet). */
+  proxyTestUrl?: string;
+}
+
+/** Runs an engine call and maps an engine error to an app failure. */
+async function engineCall<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    const error = toAppError(e);
+    return fail(error.code, error.message);
+  }
 }
 
 const NOT_YET = 'This feature is not available yet.';
 
 export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRouter {
+  /** The file the last import preview read; only that file can be applied. */
+  let previewedImport: string | null = null;
   const guardedPath = async (path: string) => {
     if (!s.guard.isAllowed(path)) fail('PERMISSION_DENIED', "Scrapper can't open this location.");
     if (!(await s.platform.pathExists(path)))
@@ -142,8 +168,12 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
         return { path };
       })
-      .handle('settings.import', async () => {
-        const path = await s.platform.pickOpenJson();
+      .handle('settings.import', async (input) => {
+        const apply = input?.path;
+        if (apply && apply !== previewedImport) {
+          fail('VALIDATION_ERROR', 'Choose the file to import again.');
+        }
+        const path = apply ?? (await s.platform.pickOpenJson());
         if (!path) return null;
         let text: string;
         try {
@@ -152,10 +182,39 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
           fail('FS_ERROR', "This file couldn't be read.");
         }
         const data = parseImport(text);
+        const sections = Object.keys(data.settings).length;
+        if (!apply) {
+          previewedImport = path;
+          return {
+            path,
+            presets: data.presets.length,
+            filters: data.filters.custom.length + data.filters.disabledBuiltins.length,
+            sections,
+            applied: false,
+          };
+        }
+        previewedImport = null;
         s.settings.importSections(data.settings);
         const filters = s.filters.importRules(data.filters);
         const presets = s.presets.importPresets(data.presets);
-        return { path, presets, filters };
+        if (sections) s.jobs.settingsChanged();
+        s.onSecretsChanged?.();
+        return { path, presets, filters, sections, applied: true };
+      })
+      .handle('settings.testProxy', () =>
+        engineCall(() =>
+          testProxy(s.settings.engineNetSettings(), {
+            ...(s.proxyTestUrl ? { url: s.proxyTestUrl } : {}),
+          }),
+        ),
+      )
+      .handle('settings.testTextRewrite', async () => {
+        const config = s.settings.textRewriteConfig({ ignoreEnabled: true });
+        if (!config) fail('VALIDATION_ERROR', 'Enter the endpoint first.');
+        const { texts } = await engineCall(() =>
+          testTextRewrite(config, s.settings.engineNetSettings()),
+        );
+        return { samples: [...TEXT_REWRITE_SAMPLES], texts };
       })
       // filters
       .handle('filters.list', (input) => s.filters.list(input?.list))
@@ -215,8 +274,12 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         s.capture ? s.capture.state(id) : null,
       )
       // Later phases: retry and preview (9), updates (10).
-      .handle('jobs.retryFailedAssets', () => fail('UNSUPPORTED', NOT_YET))
-      .handle('preview.open', () => fail('UNSUPPORTED', NOT_YET))
+      .handle('jobs.retryFailedAssets', async ({ id }) => ({
+        job: await s.jobs.retryFailedAssets(id),
+      }))
+      .handle('preview.open', ({ jobId, ordinal }) =>
+        s.preview ? s.preview.open(jobId, ordinal) : fail('UNSUPPORTED', NOT_YET),
+      )
       .handle('updates.check', () => fail('UNSUPPORTED', NOT_YET))
       .handle('updates.install', () => fail('UNSUPPORTED', NOT_YET))
   );
@@ -250,6 +313,27 @@ export function registerCaptureHandlers(
     .handleCapture('capture.discard', (_i, e) => capture.discard(win(e).session.jobId))
     .handleCapture('capture.getState', (_i, e) => win(e).session.state())
     .handleCapture('capture.setOverlay', ({ open }, e) => win(e).setOverlay(open));
+}
+
+/** Preview toolbar channels (PRV); the router has already checked the sender. */
+export function registerPreviewHandlers(
+  router: IpcRouter,
+  preview: Pick<
+    PreviewController,
+    'state' | 'forToolbar' | 'openInBrowser' | 'reveal' | 'copyBlocked'
+  >,
+): IpcRouter {
+  return router
+    .handlePreview('preview.getState', (_i, e) => preview.state(e.sender.id))
+    .handlePreview('preview.showPage', ({ ordinal }, e) =>
+      preview.forToolbar(e.sender.id).show(ordinal),
+    )
+    .handlePreview('preview.openInBrowser', (_i, e) => preview.openInBrowser(e.sender.id))
+    .handlePreview('preview.reveal', (_i, e) => preview.reveal(e.sender.id))
+    .handlePreview('preview.copyBlocked', (_i, e) => preview.copyBlocked(e.sender.id))
+    .handlePreview('preview.setOverlay', ({ open }, e) =>
+      preview.forToolbar(e.sender.id).setOverlay(open),
+    );
 }
 
 /** Drops keys whose value is `undefined` (exactOptionalPropertyTypes). */

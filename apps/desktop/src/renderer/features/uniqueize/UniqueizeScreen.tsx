@@ -1,4 +1,4 @@
-import type { Preset, TransformFlags, UniqueizeOptions } from '@scrapper/contracts';
+import type { Preset, TransformFlags, UniqueizeInput, UniqueizeOptions } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -9,11 +9,10 @@ import {
   FolderOpen,
   Info,
   Shuffle,
-  TriangleAlert,
   Upload,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardHeader } from '../../components/ui/card';
@@ -23,7 +22,6 @@ import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Segmented } from '../../components/ui/segmented';
 import { Spinner } from '../../components/ui/spinner';
-import { Switch } from '../../components/ui/switch';
 import { PathText, TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
@@ -32,6 +30,7 @@ import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
 import { cn } from '../../lib/utils';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
+import { TransformGroups } from './TransformGroups';
 import {
   DUPLICATE_MS,
   MAX_FILES,
@@ -47,59 +46,19 @@ const DIR_READONLY = "Scrapper can't write to this folder";
 
 type Collision = UniqueizeOptions['onCollision'];
 
-interface TransformItem {
-  key: keyof TransformFlags;
-  label: string;
-  description?: ReactNode;
-}
-
-const GROUPS: ReadonlyArray<{ title: string; items: readonly TransformItem[] }> = [
-  {
-    title: 'Structure',
-    items: [
-      { key: 'dataAttr', label: 'Random data attribute' },
-      { key: 'classSalt', label: 'Salted class names' },
-      { key: 'hiddenDivs', label: 'Hidden filler blocks' },
-      { key: 'consoleMarker', label: 'Console marker script' },
-    ],
-  },
-  {
-    title: 'Assets',
-    items: [{ key: 'cacheBust', label: 'Cache-busting version on CSS/JS links' }],
-  },
-  { title: 'Style', items: [{ key: 'colorJitter', label: 'Colour micro-shift in inline styles' }] },
-  {
-    title: 'Content',
-    items: [
-      { key: 'ogMeta', label: 'Randomise OpenGraph meta' },
-      {
-        key: 'imgAlt',
-        label: 'Randomise image alt text',
-        description: 'Replaces alt text with random digits. Hurts accessibility and image search.',
-      },
-      {
-        key: 'homoglyphs',
-        label: 'Look-alike characters (Latin ↔ Cyrillic)',
-        description: (
-          <span className="inline-flex gap-1.5 text-warning">
-            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            <span>
-              Text looks the same but uses mixed alphabets. Screen readers, search engines and
-              copy-paste are affected. Running it twice restores the original text.
-            </span>
-          </span>
-        ),
-      },
-    ],
-  },
-];
-
 function isFileDrag(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
 
 /** PART 9 §6.4 Uniqueize screen. `fromJobId` pre-fills it from a capture (HIS-5). */
-export function UniqueizeScreen({ fromJobId }: { fromJobId?: string }) {
+export function UniqueizeScreen({
+  fromJobId,
+  rerunJobId,
+}: {
+  fromJobId?: string;
+  /** HIS-3: a job whose output folder is gone; its files and options pre-fill the form. */
+  rerunJobId?: string;
+}) {
   const settings = useSettings();
   const presets = usePresets('uniqueize');
   const navigate = useNavigate();
@@ -238,6 +197,28 @@ export function UniqueizeScreen({ fromJobId }: { fromJobId?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromJobId]);
 
+  // HIS-3: the files and options of a job whose output folder is gone.
+  useEffect(() => {
+    if (!initialised || !rerunJobId) return;
+    let alive = true;
+    void call('jobs.get', { id: rerunJobId })
+      .then(({ job }) => {
+        if (!alive || job.type !== 'uniqueize') return;
+        const input = job.input as UniqueizeInput;
+        setOptions(input.options);
+        setPresetId(undefined);
+        setOutputDir(input.outputDir);
+        setDirTouched(true);
+        setDirError('The original output folder no longer exists — choose a new one');
+        void addPaths(input.files);
+      })
+      .catch(() => notify.error("The job couldn't be loaded."));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialised, rerunJobId]);
+
   // UNQ-IO-5 (parity): the output folder follows the first file unless the user chose one.
   const firstFolder = rows.find((r) => r.state === 'ok')?.folder ?? rows[0]?.folder ?? '';
   const targetDir = dirTouched ? outputDir : firstFolder;
@@ -333,7 +314,7 @@ export function UniqueizeScreen({ fromJobId }: { fromJobId?: string }) {
           },
         },
         ...(presetId ? { presetId } : {}),
-        ...(fromJobId ? { parentJobId: fromJobId } : {}),
+        ...(fromJobId || rerunJobId ? { parentJobId: fromJobId ?? rerunJobId } : {}),
       });
       void qc.invalidateQueries({ queryKey: keys.jobs });
       void navigate({ to: '/jobs/$jobId', params: { jobId: job.id } });
@@ -506,48 +487,13 @@ export function UniqueizeScreen({ fromJobId }: { fromJobId?: string }) {
               }
             />
             {options ? (
-              <div className="grid grid-cols-1 gap-x-8 gap-y-6 min-[1000px]:grid-cols-2">
-                {GROUPS.map((g) => (
-                  <TransformGroup key={g.title} title={g.title}>
-                    {g.items.map((item) => (
-                      <Switch
-                        key={item.key}
-                        checked={options.transforms[item.key]}
-                        onCheckedChange={(v) => setTransform(item.key, v)}
-                        label={item.label}
-                        description={item.description}
-                      />
-                    ))}
-                  </TransformGroup>
-                ))}
-                <TransformGroup title="Links">
-                  <Switch
-                    checked={options.transforms.replaceLinks}
-                    onCheckedChange={(v) => setTransform('replaceLinks', v)}
-                    label="Replace links with placeholder"
-                  />
-                  {options.transforms.replaceLinks ? (
-                    <Field label="Placeholder" hideLabel>
-                      <Input
-                        mono
-                        className="max-w-60"
-                        value={options.linkPlaceholder}
-                        onChange={(e) => setOption('linkPlaceholder', e.target.value)}
-                      />
-                    </Field>
-                  ) : null}
-                </TransformGroup>
-                {textRewriteAvailable ? (
-                  <TransformGroup title="Experimental">
-                    <Switch
-                      checked={options.transforms.textRewrite}
-                      onCheckedChange={(v) => setTransform('textRewrite', v)}
-                      label="Rewrite text with external service"
-                      description="Sends the page text to the endpoint set in Settings → Experimental."
-                    />
-                  </TransformGroup>
-                ) : null}
-              </div>
+              <TransformGroups
+                transforms={options.transforms}
+                linkPlaceholder={options.linkPlaceholder}
+                textRewriteAvailable={textRewriteAvailable}
+                onTransform={setTransform}
+                onPlaceholder={(v) => setOption('linkPlaceholder', v)}
+              />
             ) : (
               <div className="grid gap-4">
                 <Skeleton className="h-10" />
@@ -585,15 +531,6 @@ export function UniqueizeScreen({ fromJobId }: { fromJobId?: string }) {
         />
       ) : null}
     </Page>
-  );
-}
-
-function TransformGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4" aria-label={title}>
-      <h3 className="text-caption tracking-wide text-muted uppercase">{title}</h3>
-      {children}
-    </section>
   );
 }
 

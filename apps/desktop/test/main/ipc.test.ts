@@ -482,11 +482,27 @@ describe('channel behaviour with valid input', () => {
     expect(await data('settings.export')).toEqual({ path: platform.jsonPath });
     const exported = await readFile(platform.jsonPath!, 'utf8');
     expect(exported).not.toContain('hunter22');
+    // Preview first (nothing applied), then apply the previewed file only.
     expect(await data('settings.import', {})).toEqual({
       path: platform.jsonPath,
       presets: 0,
       filters: 0,
+      sections: 6,
+      applied: false,
     });
+    expect((await error('settings.import', { path: join(dir, 'other.json') })).message).toBe(
+      'Choose the file to import again.',
+    );
+    expect(await data('settings.import', { path: platform.jsonPath })).toEqual({
+      path: platform.jsonPath,
+      presets: 0,
+      filters: 0,
+      sections: 6,
+      applied: true,
+    });
+    expect((await error('settings.import', { path: platform.jsonPath })).code).toBe(
+      'VALIDATION_ERROR',
+    );
     await writeFile(platform.jsonPath!, '{"schemaVersion":"x"}');
     expect((await error('settings.import')).code).toBe('VALIDATION_ERROR');
     platform.jsonPath = join(dir, 'missing.json');
@@ -645,10 +661,19 @@ describe('channel behaviour with valid input', () => {
     expect(await data('jobs.rerun', { id: s.job.id })).toMatchObject({
       job: { parentJobId: s.job.id },
     });
-    expect((await error('jobs.retryFailedAssets', { id: s.job.id })).code).toBe('UNSUPPORTED');
+    // A succeeded capture has nothing to retry; preview needs the preview service.
+    expect((await error('jobs.retryFailedAssets', { id: s.job.id })).code).toBe('CONFLICT');
     expect((await error('preview.open', { jobId: s.job.id, ordinal: 0 })).code).toBe('UNSUPPORTED');
     expect((await error('updates.check')).code).toBe('UNSUPPORTED');
     expect((await error('updates.install')).code).toBe('UNSUPPORTED');
+  });
+
+  it('settings.testProxy and settings.testTextRewrite report missing configuration', async () => {
+    expect(await error('settings.testProxy')).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'Enter the proxy host first.',
+    });
+    expect((await error('settings.testTextRewrite')).code).toBe('VALIDATION_ERROR');
   });
 
   it('maps AppFailure to its own code and message', () => {

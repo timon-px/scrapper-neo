@@ -8,12 +8,17 @@ import {
 } from '@tanstack/react-router';
 import { CaptureScreen } from '../features/capture/CaptureScreen';
 import { JobScreen } from '../features/job/JobScreen';
-import { HistoryScreen, SettingsScreen } from '../features/placeholders';
+import { HistoryScreen } from '../features/history/HistoryScreen';
+import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { UniqueizeScreen } from '../features/uniqueize/UniqueizeScreen';
 import { RouteError } from '../features/shell/errors';
 import { AppShell } from '../features/shell/AppShell';
 import { HOME_ROUTE, IS_FULL } from '../lib/edition';
-import { SETTINGS_SECTIONS, settingsLabel } from '../lib/nav';
+import { SETTINGS_SECTIONS } from '../lib/nav';
+
+function isJobId(v: unknown): v is string {
+  return typeof v === 'string' && /^[0-9A-Za-z]{1,64}$/.test(v);
+}
 
 const rootRoute = createRootRoute({
   component: AppShell,
@@ -31,16 +36,24 @@ const indexRoute = createRoute({
 const captureRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/capture',
-  validateSearch: (search: Record<string, unknown>): { mode?: 'interactive' } =>
-    search.mode === 'interactive' ? { mode: 'interactive' } : {},
+  validateSearch: (search: Record<string, unknown>): { mode?: 'interactive'; rerun?: string } => ({
+    ...(search.mode === 'interactive' ? { mode: 'interactive' as const } : {}),
+    ...(isJobId(search.rerun) ? { rerun: search.rerun } : {}),
+  }),
   beforeLoad: () => {
     // ED-1: the Capture route does not exist in the Uniqueizer edition.
     if (!IS_FULL) throw redirect({ to: '/uniqueize' });
   },
   component: function CaptureRoute() {
-    const { mode } = captureRoute.useSearch();
+    const { mode, rerun } = captureRoute.useSearch();
     // Remount when the mode in the URL changes (palette: New interactive capture).
-    return <CaptureScreen key={mode ?? 'default'} {...(mode ? { initialMode: mode } : {})} />;
+    return (
+      <CaptureScreen
+        key={`${mode ?? 'default'}:${rerun ?? ''}`}
+        {...(mode ? { initialMode: mode } : {})}
+        {...(rerun ? { rerunJobId: rerun } : {})}
+      />
+    );
   },
   errorComponent: RouteError,
 });
@@ -49,13 +62,20 @@ const uniqueizeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/uniqueize',
   // `from`: a capture job whose pages pre-fill the screen (HIS-5 "Uniqueize output").
-  validateSearch: (search: Record<string, unknown>): { from?: string } =>
-    typeof search.from === 'string' && /^[0-9A-Za-z]{1,64}$/.test(search.from)
-      ? { from: search.from }
-      : {},
+  // `rerun`: a job whose output folder is gone; the form opens pre-filled (HIS-3).
+  validateSearch: (search: Record<string, unknown>): { from?: string; rerun?: string } => ({
+    ...(isJobId(search.from) ? { from: search.from } : {}),
+    ...(isJobId(search.rerun) ? { rerun: search.rerun } : {}),
+  }),
   component: function UniqueizeRoute() {
-    const { from } = uniqueizeRoute.useSearch();
-    return <UniqueizeScreen key={from ?? 'new'} {...(from ? { fromJobId: from } : {})} />;
+    const { from, rerun } = uniqueizeRoute.useSearch();
+    return (
+      <UniqueizeScreen
+        key={`${from ?? ''}:${rerun ?? ''}`}
+        {...(from ? { fromJobId: from } : {})}
+        {...(rerun ? { rerunJobId: rerun } : {})}
+      />
+    );
   },
   errorComponent: RouteError,
 });
@@ -95,7 +115,7 @@ const settingsRoute = createRoute({
   },
   component: function SettingsRoute() {
     const { section } = settingsRoute.useParams();
-    return <SettingsScreen label={settingsLabel(section) ?? section} />;
+    return <SettingsScreen section={section} />;
   },
   errorComponent: RouteError,
 });

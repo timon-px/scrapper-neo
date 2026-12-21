@@ -320,6 +320,17 @@ export class JobRepository {
     };
   }
 
+  /** Every asset of a job (HIS-4 retry input). */
+  allAssets(jobId: string): JobAsset[] {
+    return this.db
+      .select()
+      .from(jobAssets)
+      .where(eq(jobAssets.jobId, jobId))
+      .orderBy(asc(jobAssets.url))
+      .all()
+      .map((r) => this.toAsset(r));
+  }
+
   assets(jobId: string, query: AssetQuery = {}) {
     const limit = query.limit ?? 200;
     const conds: SQL[] = [eq(jobAssets.jobId, jobId)];

@@ -4,6 +4,9 @@ import {
   FULL_EDITION_CHANNELS,
   IpcInputs,
   ok,
+  PreviewIpcInputs,
+  type PreviewChannel,
+  type PreviewIpcOutputs,
   type CaptureChannel,
   type CaptureIpcOutputs,
   type Channel,
@@ -30,6 +33,8 @@ export interface SenderPolicy {
   isAppFrame(url: string): boolean;
   /** webContents ids of open capture toolbars. */
   isCaptureToolbar(webContentsId: number): boolean;
+  /** webContents ids of open preview toolbars. */
+  isPreviewToolbar?(webContentsId: number): boolean;
 }
 
 export interface RouterOptions {
@@ -41,6 +46,7 @@ export interface RouterOptions {
 
 type Input<C extends Channel> = z.output<(typeof IpcInputs)[C]>;
 type CaptureInput<C extends CaptureChannel> = z.output<(typeof CaptureIpcInputs)[C]>;
+type PreviewInput<C extends PreviewChannel> = z.output<(typeof PreviewIpcInputs)[C]>;
 
 export type Handler<C extends Channel> = (
   input: Input<C>,
@@ -51,7 +57,13 @@ export type CaptureHandler<C extends CaptureChannel> = (
   event: InvokeEvent,
 ) => CaptureIpcOutputs[C] | Promise<CaptureIpcOutputs[C]>;
 
+export type PreviewHandler<C extends PreviewChannel> = (
+  input: PreviewInput<C>,
+  event: InvokeEvent,
+) => PreviewIpcOutputs[C] | Promise<PreviewIpcOutputs[C]>;
+
 export const APP_INVOKE_CHANNEL = 'api';
+export const PREVIEW_INVOKE_CHANNEL = 'preview-api';
 export const CAPTURE_INVOKE_CHANNEL = 'capture-api';
 
 const SENDER_REJECTED = 'This request is not allowed from this window.';
@@ -60,6 +72,7 @@ const SENDER_REJECTED = 'This request is not allowed from this window.';
 export class IpcRouter {
   private readonly app = new Map<string, Handler<Channel>>();
   private readonly capture = new Map<string, CaptureHandler<CaptureChannel>>();
+  private readonly preview = new Map<string, PreviewHandler<PreviewChannel>>();
 
   constructor(private readonly opts: RouterOptions) {}
 
@@ -72,6 +85,12 @@ export class IpcRouter {
   handleCapture<C extends CaptureChannel>(channel: C, handler: CaptureHandler<C>): this {
     if (this.opts.edition !== 'full') return this;
     this.capture.set(channel, handler as unknown as CaptureHandler<CaptureChannel>);
+    return this;
+  }
+
+  handlePreview<C extends PreviewChannel>(channel: C, handler: PreviewHandler<C>): this {
+    if (this.opts.edition !== 'full') return this;
+    this.preview.set(channel, handler as unknown as PreviewHandler<PreviewChannel>);
     return this;
   }
 
@@ -90,7 +109,8 @@ export class IpcRouter {
       !frameUrl ||
       !this.opts.senders.isAppFrame(frameUrl) ||
       // The capture toolbar has its own, smaller channel set.
-      this.opts.senders.isCaptureToolbar(event.sender.id)
+      this.opts.senders.isCaptureToolbar(event.sender.id) ||
+      this.opts.senders.isPreviewToolbar?.(event.sender.id)
     ) {
       return err('PERMISSION_DENIED', SENDER_REJECTED);
     }
@@ -119,6 +139,23 @@ export class IpcRouter {
     return this.run(channel, CaptureIpcInputs[channel as CaptureChannel], handler, input, event);
   }
 
+  /** Preview toolbar → main calls; only a preview toolbar's webContents may call them. */
+  async dispatchPreview(
+    event: InvokeEvent,
+    channel: unknown,
+    input: unknown,
+  ): Promise<Result<unknown>> {
+    if (!this.opts.senders.isPreviewToolbar?.(event.sender.id)) {
+      return err('PERMISSION_DENIED', SENDER_REJECTED);
+    }
+    if (typeof channel !== 'string' || !Object.hasOwn(PreviewIpcInputs, channel)) {
+      return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
+    }
+    const handler = this.preview.get(channel);
+    if (!handler) return err('UNSUPPORTED', 'This feature is not available in this edition.');
+    return this.run(channel, PreviewIpcInputs[channel as PreviewChannel], handler, input, event);
+  }
+
   private async run(
     channel: string,
     schema: z.ZodType,
@@ -142,13 +179,17 @@ export class IpcRouter {
     }
   }
 
-  /** Registers the two invoke channels on `ipcMain`. */
+  /** Registers the invoke channels on `ipcMain`. */
   attach(ipcMain: IpcMainLike): () => void {
     ipcMain.handle(APP_INVOKE_CHANNEL, (e, channel, input) => this.dispatch(e, channel, input));
     ipcMain.handle(CAPTURE_INVOKE_CHANNEL, (e, channel, input) =>
       this.dispatchCapture(e, channel, input),
     );
+    ipcMain.handle(PREVIEW_INVOKE_CHANNEL, (e, channel, input) =>
+      this.dispatchPreview(e, channel, input),
+    );
     return () => {
+      ipcMain.removeHandler(PREVIEW_INVOKE_CHANNEL);
       ipcMain.removeHandler(APP_INVOKE_CHANNEL);
       ipcMain.removeHandler(CAPTURE_INVOKE_CHANNEL);
     };

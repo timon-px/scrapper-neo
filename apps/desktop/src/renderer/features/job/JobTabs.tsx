@@ -1,5 +1,5 @@
 import type { AssetStatus, AssetType, JobAsset, JobDTO, JobOutput } from '@scrapper/contracts';
-import { FolderSearch, Search } from 'lucide-react';
+import { Eye, FolderSearch, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge, type Tone } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
@@ -9,6 +9,7 @@ import { Select } from '../../components/ui/select';
 import { Table, TBody, Td, Th, THead, Tr, PathText } from '../../components/ui/table';
 import { Tabs } from '../../components/ui/tabs';
 import { notify } from '../../components/ui/toast';
+import { canPreview, openPreview } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useJobAssets, useJobLogs } from '../../lib/queries';
@@ -32,7 +33,7 @@ export function JobTabs({ job, outputs }: { job: JobDTO; outputs: JobOutput[] })
       label: isScrape ? 'Pages' : 'Files',
       count: outputs.length,
       content: isScrape ? (
-        <PagesTable outputs={outputs} />
+        <PagesTable job={job} outputs={outputs} />
       ) : (
         <FilesTable job={job} outputs={outputs} />
       ),
@@ -64,7 +65,8 @@ function NoRows({ text }: { text: string }) {
   return <p className="py-8 text-center text-body text-muted">{text}</p>;
 }
 
-function PagesTable({ outputs }: { outputs: JobOutput[] }) {
+function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const preview = canPreview(job);
   if (!outputs.length) return <NoRows text="No pages yet." />;
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface">
@@ -76,7 +78,7 @@ function PagesTable({ outputs }: { outputs: JobOutput[] }) {
             <Th>Source URL</Th>
             <Th className="w-28">Status</Th>
             <Th className="w-24 text-right">Size</Th>
-            <Th className="w-14">
+            <Th className="w-20">
               <span className="sr-only">Actions</span>
             </Th>
           </tr>
@@ -99,12 +101,22 @@ function PagesTable({ outputs }: { outputs: JobOutput[] }) {
               </Td>
               <Td>
                 {o.status === 'ok' ? (
-                  <IconButton
-                    label={`Reveal ${baseName(o.path)}`}
-                    icon={<FolderSearch />}
-                    size="sm"
-                    onClick={() => reveal(o.path)}
-                  />
+                  <span className="flex items-center">
+                    {preview ? (
+                      <IconButton
+                        label={`Preview ${baseName(o.path)}`}
+                        icon={<Eye />}
+                        size="sm"
+                        onClick={() => void openPreview(job.id, o.ordinal)}
+                      />
+                    ) : null}
+                    <IconButton
+                      label={`Reveal ${baseName(o.path)}`}
+                      icon={<FolderSearch />}
+                      size="sm"
+                      onClick={() => reveal(o.path)}
+                    />
+                  </span>
                 ) : null}
               </Td>
             </Tr>

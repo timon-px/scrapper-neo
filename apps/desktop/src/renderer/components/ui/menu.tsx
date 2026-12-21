@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { DropdownMenu as M, Popover as P } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
@@ -14,7 +15,18 @@ export interface MenuItem {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** Renders a checkbox item (`menuitemcheckbox`) with a check mark when true. */
+  checked?: boolean;
+  /** Keeps the menu open after selecting (multi-select filters). */
+  keepOpen?: boolean;
 }
+
+const itemClass = (danger?: boolean) =>
+  cn(
+    'flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-body outline-none [&_svg]:size-4',
+    'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
+    danger ? 'text-danger' : 'text-fg',
+  );
 
 /** Dropdown menu: shadow-2, radius-md, 4 px padding, 32 px items. */
 export function DropdownMenu({
@@ -35,16 +47,30 @@ export function DropdownMenu({
           {items.map((item, i) =>
             item === 'separator' ? (
               <M.Separator key={`sep-${i}`} className="my-1 h-px bg-border" />
+            ) : item.checked !== undefined ? (
+              <M.CheckboxItem
+                key={item.label}
+                checked={item.checked}
+                disabled={item.disabled}
+                onSelect={(e) => {
+                  if (item.keepOpen) e.preventDefault();
+                  item.onSelect();
+                }}
+                className={itemClass(item.danger)}
+              >
+                <span className="flex size-4 items-center justify-center">
+                  <M.ItemIndicator>
+                    <Check aria-hidden />
+                  </M.ItemIndicator>
+                </span>
+                <span className="flex-1">{item.label}</span>
+              </M.CheckboxItem>
             ) : (
               <M.Item
                 key={item.label}
                 disabled={item.disabled}
                 onSelect={item.onSelect}
-                className={cn(
-                  'flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-body outline-none [&_svg]:size-4',
-                  'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
-                  item.danger ? 'text-danger' : 'text-fg',
-                )}
+                className={itemClass(item.danger)}
               >
                 {item.icon}
                 <span className="flex-1">{item.label}</span>

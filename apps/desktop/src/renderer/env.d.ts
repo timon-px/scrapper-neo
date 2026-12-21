@@ -6,6 +6,8 @@ declare global {
     api: PreloadApi;
     /** Capture toolbar only. */
     captureApi: PreloadApi;
+    /** Preview toolbar only. */
+    previewApi: PreloadApi;
   }
   interface ImportMetaEnv {
     readonly APP_EDITION: 'full' | 'uniqueizer';

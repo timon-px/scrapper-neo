@@ -5,10 +5,12 @@ import {
   ArrowLeft,
   CircleX,
   Copy,
+  Eye,
   ExternalLink,
   FileSearch,
   FolderOpen,
   MoreHorizontal,
+  RefreshCw,
   RotateCcw,
   Shuffle,
   Square,
@@ -27,7 +29,7 @@ import { Progress, SCRAPE_STAGES, StageStepper } from '../../components/ui/progr
 import { Switch } from '../../components/ui/switch';
 import { PathText } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
-import { openFolder } from '../../app/events';
+import { canPreview, openFolder, openPreview } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { whatYouCanTry } from '../../lib/error-help';
 import { formatBytes, formatDuration, formatNumber, formatRelative } from '../../lib/format';
@@ -157,7 +159,7 @@ function Header({
   const qc = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState<'cancel' | 'rerun' | null>(null);
+  const [busy, setBusy] = useState<'cancel' | 'rerun' | 'retry' | null>(null);
   const active = ACTIVE.has(job.status);
 
   const cancel = async () => {
@@ -184,13 +186,45 @@ function Header({
       void qc.invalidateQueries({ queryKey: keys.jobs });
       void navigate({ to: '/jobs/$jobId', params: { jobId: next.id } });
     } catch (e) {
+      // HIS-3: when the folder is gone, the form opens pre-filled to choose another one.
+      if (e instanceof ApiError && e.issues.some((i) => i.path[0] === 'outputDir')) {
+        void navigate(
+          job.type === 'scrape'
+            ? { to: '/capture', search: { rerun: job.id } }
+            : { to: '/uniqueize', search: { rerun: job.id } },
+        );
+        return;
+      }
       notify.error(e instanceof ApiError ? e.message : "The job couldn't be started again.");
     } finally {
       setBusy(null);
     }
   };
+  const retry = async () => {
+    setBusy('retry');
+    try {
+      await call('jobs.retryFailedAssets', { id: job.id });
+      void qc.invalidateQueries({ queryKey: keys.job(job.id) });
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The failed assets couldn't be retried.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const canRetry =
+    job.type === 'scrape' && job.status === 'partial' && (job.summary?.assetsFailed ?? 0) > 0;
 
   const overflow: Array<MenuItem | 'separator'> = [
+    ...(canRetry
+      ? [
+          {
+            label: 'Retry failed assets',
+            icon: <RefreshCw />,
+            disabled: busy === 'retry',
+            onSelect: () => void retry(),
+          },
+        ]
+      : []),
     {
       label: 'Copy summary',
       icon: <Copy />,
@@ -236,6 +270,11 @@ function Header({
                   onClick={() => void navigate({ to: '/uniqueize', search: { from: job.id } })}
                 >
                   Uniqueize output
+                </Button>
+              ) : null}
+              {canPreview(job) ? (
+                <Button icon={<Eye />} onClick={() => void openPreview(job.id)}>
+                  Preview
                 </Button>
               ) : null}
               <Button icon={<RotateCcw />} loading={busy === 'rerun'} onClick={() => void rerun()}>
