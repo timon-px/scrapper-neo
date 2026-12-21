@@ -1,0 +1,214 @@
+import { z } from 'zod';
+import type { Edition } from './enums';
+import { AssetStatus, AssetType, JobStatus, JobType } from './enums';
+import type { CaptureState, SnapshotInfo } from './events';
+import { FilterList, FilterValue, type FilterRule } from './filters';
+import {
+  ScrapeInput,
+  UniqueizeInput,
+  type JobAsset,
+  type JobDTO,
+  type JobLog,
+  type JobOutput,
+} from './jobs';
+import { PresetName, PresetOptions, type Preset } from './presets';
+import { SecretKey, SettingsSection, type Settings } from './settings';
+
+const Id = z.string().min(1).max(64);
+const Empty = z.undefined().or(z.object({}).strict()).optional();
+
+/** Input schemas for every IPC channel (renderer → main). */
+export const IpcInputs = {
+  'app.getInfo': Empty,
+  'app.openPath': z.object({ path: z.string().min(1) }),
+  'app.showItemInFolder': z.object({ path: z.string().min(1) }),
+  'app.openExternal': z.object({
+    url: z.string().regex(/^https?:\/\//i, 'Must be an http(s) URL'),
+  }),
+  'dialog.pickDirectory': z
+    .object({ title: z.string().optional(), defaultPath: z.string().optional() })
+    .optional(),
+  'dialog.pickHtmlFiles': z.object({ defaultPath: z.string().optional() }).optional(),
+  'validate.url': z.object({ url: z.string() }),
+  'validate.directory': z.object({ path: z.string() }),
+  'validate.htmlFiles': z.object({ paths: z.array(z.string()).max(1000) }),
+  'settings.get': Empty,
+  'settings.update': z.object({
+    section: SettingsSection,
+    patch: z.record(z.string(), z.unknown()),
+  }),
+  'settings.setSecret': z.object({ key: SecretKey, value: z.string().max(4096).nullable() }),
+  'settings.reset': z.object({ section: SettingsSection }),
+  'settings.export': Empty,
+  'settings.import': Empty,
+  'filters.list': z.object({ list: FilterList.optional() }).optional(),
+  'filters.create': z.object({
+    list: FilterList,
+    value: FilterValue,
+    note: z.string().max(500).optional(),
+  }),
+  'filters.update': z.object({
+    id: Id,
+    value: FilterValue.optional(),
+    enabled: z.boolean().optional(),
+    note: z.string().max(500).nullable().optional(),
+  }),
+  'filters.delete': z.object({ id: Id }),
+  'filters.resetDefaults': z.object({ list: FilterList.optional() }).optional(),
+  'presets.list': z.object({ type: JobType }),
+  'presets.create': z.object({
+    type: JobType,
+    name: PresetName,
+    options: PresetOptions,
+    isDefault: z.boolean().optional(),
+  }),
+  'presets.update': z.object({
+    id: Id,
+    name: PresetName.optional(),
+    options: PresetOptions.optional(),
+    isDefault: z.boolean().optional(),
+  }),
+  'presets.delete': z.object({ id: Id }),
+  'jobs.createScrape': ScrapeInput,
+  'jobs.createUniqueize': UniqueizeInput,
+  'jobs.cancel': z.object({ id: Id }),
+  'jobs.get': z.object({ id: Id }),
+  'jobs.list': z
+    .object({
+      type: JobType.optional(),
+      status: z.array(JobStatus).optional(),
+      q: z.string().max(500).optional(),
+      from: z.number().int().optional(),
+      to: z.number().int().optional(),
+      cursor: z.string().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    })
+    .optional(),
+  'jobs.assets': z.object({
+    id: Id,
+    status: z.array(AssetStatus).optional(),
+    type: z.array(AssetType).optional(),
+    q: z.string().max(500).optional(),
+    cursor: z.string().optional(),
+    limit: z.number().int().min(1).max(500).optional(),
+  }),
+  'jobs.logs': z.object({
+    id: Id,
+    afterId: z.number().int().optional(),
+    limit: z.number().int().min(1).max(1000).optional(),
+  }),
+  'jobs.retryFailedAssets': z.object({ id: Id }),
+  'jobs.rerun': z.object({ id: Id }),
+  'jobs.uniqueizeOutput': z.object({ id: Id }),
+  'jobs.delete': z.object({ ids: z.array(Id).min(1).max(1000), deleteFiles: z.boolean() }),
+  'jobs.focusCapture': z.object({ id: Id }),
+  'preview.open': z.object({ jobId: Id, ordinal: z.number().int().min(0) }),
+  'updates.check': Empty,
+  'updates.install': Empty,
+} as const;
+
+/** Capture-toolbar channels; accepted only from the capture toolbar webContents. */
+export const CaptureIpcInputs = {
+  'capture.navigate': z.object({ url: z.string() }),
+  'capture.back': Empty,
+  'capture.forward': Empty,
+  'capture.reload': Empty,
+  'capture.stop': Empty,
+  'capture.snapshot': Empty,
+  'capture.removeSnapshot': z.object({ index: z.number().int().min(0) }),
+  'capture.finish': Empty,
+  'capture.discard': Empty,
+  'capture.getState': Empty,
+} as const;
+
+export interface AppInfo {
+  version: string;
+  edition: Edition;
+  platform: string;
+  arch: string;
+  userDataDir: string;
+  logsDir: string;
+}
+
+export interface AssetCounts {
+  total: number;
+  downloaded: number;
+  failed: number;
+  skipped: number;
+  pending: number;
+}
+
+export interface CaptureSnapshotResult {
+  snapshot: SnapshotInfo & { duplicateOf?: number };
+}
+
+/** Output types per channel. */
+export interface IpcOutputs {
+  'app.getInfo': AppInfo;
+  'app.openPath': void;
+  'app.showItemInFolder': void;
+  'app.openExternal': void;
+  'dialog.pickDirectory': { path: string } | null;
+  'dialog.pickHtmlFiles': { paths: string[] };
+  'validate.url': { normalized: string; host: string };
+  'validate.directory': { exists: boolean; writable: boolean };
+  'validate.htmlFiles': {
+    results: Array<{ path: string; ok: boolean; size?: number; error?: string }>;
+  };
+  'settings.get': Settings;
+  'settings.update': Settings;
+  'settings.setSecret': void;
+  'settings.reset': Settings;
+  'settings.export': { path: string } | null;
+  'settings.import': { path: string; presets: number; filters: number } | null;
+  'filters.list': FilterRule[];
+  'filters.create': FilterRule;
+  'filters.update': FilterRule;
+  'filters.delete': void;
+  'filters.resetDefaults': FilterRule[];
+  'presets.list': Preset[];
+  'presets.create': Preset;
+  'presets.update': Preset;
+  'presets.delete': void;
+  'jobs.createScrape': { job: JobDTO };
+  'jobs.createUniqueize': { job: JobDTO };
+  'jobs.cancel': { job: JobDTO };
+  'jobs.get': { job: JobDTO; outputs: JobOutput[] };
+  'jobs.list': { items: JobDTO[]; nextCursor?: string; total: number };
+  'jobs.assets': { items: JobAsset[]; nextCursor?: string; counts: AssetCounts };
+  'jobs.logs': { items: JobLog[] };
+  'jobs.retryFailedAssets': { job: JobDTO };
+  'jobs.rerun': { job: JobDTO };
+  'jobs.uniqueizeOutput': { files: string[]; outputDir: string; title: string };
+  'jobs.delete': { deleted: number; skipped: string[] };
+  'jobs.focusCapture': void;
+  'preview.open': void;
+  'updates.check': { available: boolean; version?: string };
+  'updates.install': void;
+}
+
+export interface CaptureIpcOutputs {
+  'capture.navigate': void;
+  'capture.back': void;
+  'capture.forward': void;
+  'capture.reload': void;
+  'capture.stop': void;
+  'capture.snapshot': CaptureSnapshotResult;
+  'capture.removeSnapshot': { snapshots: SnapshotInfo[] };
+  'capture.finish': void;
+  'capture.discard': void;
+  'capture.getState': CaptureState;
+}
+
+export type Channel = keyof typeof IpcInputs;
+export type CaptureChannel = keyof typeof CaptureIpcInputs;
+export type ChannelInput<C extends Channel> = z.input<(typeof IpcInputs)[C]>;
+export type CaptureChannelInput<C extends CaptureChannel> = z.input<(typeof CaptureIpcInputs)[C]>;
+
+/** Channels that only exist in the Full edition (ED-1). */
+export const FULL_EDITION_CHANNELS: readonly Channel[] = [
+  'jobs.createScrape',
+  'jobs.retryFailedAssets',
+  'jobs.focusCapture',
+  'preview.open',
+];

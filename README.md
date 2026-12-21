@@ -49,3 +49,4 @@ e2e                  Playwright (_electron) tests
 Implementation follows the phases of PART 11 of the specification.
 
 - [x] Phase 0 — Scaffold
+- [x] Phase 1 — Contracts and engine foundations (URL, names, atomic writes, NET client, fixture server, HTTP/SOCKS5 proxy fixtures)
