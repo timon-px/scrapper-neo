@@ -1,0 +1,179 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+const appDir = resolve(import.meta.dirname, '../../apps/desktop');
+
+function invoke(page: Page, channel: string, input?: unknown): Promise<unknown> {
+  return page.evaluate(
+    ([c, i]) =>
+      (
+        globalThis as unknown as {
+          api: { invoke: (c: string, i?: unknown) => Promise<unknown> };
+        }
+      ).api.invoke(c as string, i),
+    [channel, input] as const,
+  );
+}
+
+async function launch(profile: string): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await electron.launch({ args: [appDir, `--user-data-dir=${profile}`] });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+  return { app, page };
+}
+
+async function setTheme(page: Page, theme: 'light' | 'dark') {
+  await invoke(page, 'settings.update', { section: 'general', patch: { theme } });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+}
+
+async function setWindowSize(app: ElectronApplication, width: number, height: number) {
+  await app.evaluate(
+    ({ BrowserWindow }, [w, h]) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win?.unmaximize();
+      win?.setContentSize(w as number, h as number);
+    },
+    [width, height] as const,
+  );
+}
+
+test.describe('app shell', () => {
+  let profile: string;
+
+  test.beforeEach(async () => {
+    profile = await mkdtemp(join(tmpdir(), 'scrapper-e2e-shell-'));
+  });
+  test.afterEach(async () => {
+    await rm(profile, { recursive: true, force: true });
+  });
+
+  test('journey 1: first run notice, theme choice and start', async () => {
+    let { app, page } = await launch(profile);
+    try {
+      const notice = page.getByRole('dialog', { name: 'Before you start' });
+      await expect(notice).toBeVisible();
+      await expect(notice.getByText(/Only copy content you are entitled to use/)).toBeVisible();
+
+      // Escape does not dismiss it.
+      await page.keyboard.press('Escape');
+      await expect(notice).toBeVisible();
+
+      await notice.getByRole('radio', { name: 'Dark' }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await notice.getByRole('button', { name: 'Get started' }).click();
+      await expect(notice).toBeHidden();
+      await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+
+      // The shell works with the keyboard.
+      await page.keyboard.press('Control+3');
+      await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+      await page.keyboard.press('Control+k');
+      const palette = page.getByRole('dialog', { name: 'Command palette' });
+      await expect(palette).toBeVisible();
+      await page.keyboard.type('uniqueize files');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
+    } finally {
+      await app.close();
+    }
+
+    // The notice is shown once; the theme is remembered.
+    ({ app, page } = await launch(profile));
+    try {
+      await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await expect(page.getByRole('dialog', { name: 'Before you start' })).toHaveCount(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('axe: shell and first-run notice in light and dark', async () => {
+    const { app, page } = await launch(profile);
+    try {
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(page, theme);
+        await expect(page.getByRole('dialog', { name: 'Before you start' })).toBeVisible();
+        const notice = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+        expect(notice.violations, `${theme} notice`).toEqual([]);
+      }
+      await invoke(page, 'settings.update', {
+        section: 'general',
+        patch: { confirmResponsibleUse: true },
+      });
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(page, theme);
+        await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+        const shell = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+        expect(shell.violations, `${theme} shell`).toEqual([]);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('screenshot baselines: 900 and 1280 px, light and dark', async () => {
+    const { app, page } = await launch(profile);
+    try {
+      await invoke(page, 'settings.update', {
+        section: 'general',
+        patch: { confirmResponsibleUse: true },
+      });
+      await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+      // The e2e tsconfig has no DOM lib; reach the page globals through globalThis.
+      await page.evaluate(async () => {
+        await (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } })
+          .document.fonts.ready;
+      });
+      for (const width of [900, 1280]) {
+        await setWindowSize(app, width, 720);
+        await expect
+          .poll(() =>
+            page.evaluate(() => (globalThis as unknown as { innerWidth: number }).innerWidth),
+          )
+          .toBe(width);
+        for (const theme of ['light', 'dark'] as const) {
+          await setTheme(page, theme);
+          await page.mouse.move(width - 1, 719);
+          await expect(page).toHaveScreenshot(`shell-${width}-${theme}.png`, {
+            animations: 'disabled',
+            caret: 'hide',
+            maxDiffPixelRatio: 0.01,
+            // The version changes with every release.
+            mask: [page.getByText(/^v\d+\.\d+/)],
+          });
+        }
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('a database that cannot be opened shows the start-up error screen', async () => {
+    await writeFile(join(profile, 'scrapper.db'), 'this is not a SQLite database'.repeat(200));
+    const { app, page } = await launch(profile);
+    try {
+      await expect(
+        page.getByRole('heading', { name: "Scrapper couldn't open its database" }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Reset database' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+      const r = (await invoke(page, 'settings.get')) as { ok: boolean; error?: { code: string } };
+      expect(r.error?.code).toBe('UNSUPPORTED');
+      const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+      expect(axe.violations).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+});

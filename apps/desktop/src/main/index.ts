@@ -19,14 +19,27 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     installContentSecurityPolicy();
     core = await bootstrap();
-    if (!core) {
-      app.quit();
-      return;
-    }
-    createMainWindow();
+    const open = () => {
+      const settings = core?.settings;
+      createMainWindow({
+        bounds: settings?.get().ui.windowBounds,
+        ...(settings
+          ? {
+              onBoundsChange: (windowBounds) => {
+                try {
+                  settings.update('ui', { windowBounds });
+                } catch {
+                  // Bounds are a convenience; never block closing on them.
+                }
+              },
+            }
+          : {}),
+      });
+    };
+    open();
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+      if (BrowserWindow.getAllWindows().length === 0) open();
     });
   });
 

@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { defaultSettings, type AppEvents } from '@scrapper/contracts';
+import { defaultSettings, type AppEvents, type StartupError } from '@scrapper/contracts';
 import { isValidSelector, parseHtml } from '@scrapper/engine';
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
 import { ulid } from 'ulid';
 import { MigrationError, openDatabase, type DbHandle } from './db';
-import { PathGuard, registerHandlers } from './ipc/handlers';
+import { PathGuard, registerFatalHandlers, registerHandlers } from './ipc/handlers';
 import { IpcRouter } from './ipc/router';
 import { JobRepository } from './jobs/repository';
 import { JobService } from './jobs/service';
@@ -21,10 +21,12 @@ import { SettingsService } from './services/settings';
 const edition = import.meta.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
 
 export interface AppCore {
-  db: DbHandle;
-  jobs: JobService;
-  settings: SettingsService;
   router: IpcRouter;
+  /** Set when start-up failed; the window then shows the blocking error screen. */
+  startupError: StartupError | null;
+  /** Absent in fatal mode. */
+  settings?: SettingsService;
+  jobs?: JobService;
   dispose(): void;
 }
 
@@ -36,52 +38,71 @@ function broadcast<E extends keyof AppEvents>(event: E, payload: AppEvents[E]): 
   }
 }
 
-/** PART 8 §1: a failed migration blocks start-up with Open logs / Reset database (backup first). */
-function openDatabaseOrBlock(file: string, logsDir: string): DbHandle | undefined {
-  for (;;) {
-    try {
-      return openDatabase(file);
-    } catch (e) {
-      log.error('Database could not be opened', e);
-      const choice = dialog.showMessageBoxSync({
-        type: 'error',
-        title: 'Scrapper',
-        message: "Scrapper couldn't open its database.",
-        detail:
-          e instanceof MigrationError
-            ? `${e.message}\n\nYou can reset the database. The current file is kept as a backup.`
-            : 'You can reset the database. The current file is kept as a backup.',
-        buttons: ['Open logs', 'Reset database (backup first)', 'Quit'],
-        defaultId: 2,
-        cancelId: 2,
-        noLink: true,
-      });
-      if (choice === 0) {
-        void shell.openPath(logsDir);
-        continue;
-      }
-      if (choice === 1) {
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        for (const suffix of ['', '-wal', '-shm']) {
-          if (existsSync(file + suffix))
-            renameSync(file + suffix, `${file}.backup-${stamp}${suffix}`);
-        }
-        continue;
-      }
-      return undefined;
-    }
+/** Moves the database (and its WAL files) aside as a timestamped backup. */
+function backupDatabase(file: string): void {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (existsSync(file + suffix)) renameSync(file + suffix, `${file}.backup-${stamp}${suffix}`);
   }
 }
 
-export async function bootstrap(): Promise<AppCore | undefined> {
+function newRouter(): IpcRouter {
+  return new IpcRouter({
+    edition,
+    senders: { isAppFrame: isAppUrl, isCaptureToolbar: () => false },
+    onError: (channel, e) => log.error(`IPC ${channel} failed`, e),
+  });
+}
+
+/**
+ * PART 8 §1 / PART 9 §6.9: a database that cannot be opened or migrated blocks start-up.
+ * The window shows the error screen (Open logs, Copy details, Reset database, Restart).
+ */
+function fatalCore(file: string, logsDir: string, e: unknown): AppCore {
+  const error: StartupError = {
+    kind: 'database',
+    title: "Scrapper couldn't open its database",
+    message:
+      'Your history and settings could not be loaded. You can reset the database; the current file is kept as a backup.',
+    details:
+      e instanceof Error
+        ? `${e.name}: ${e.message}${
+            e instanceof MigrationError
+              ? ''
+              : `
+${e.stack ?? ''}`
+          }`
+        : String(e),
+  };
+  const platform = electronPlatform(logsDir);
+  const router = registerFatalHandlers(newRouter(), {
+    error,
+    platform,
+    resetDatabase: () => {
+      backupDatabase(file);
+      log.warn('Database moved aside as a backup after a start-up failure');
+      platform.restart();
+    },
+  });
+  const detach = router.attach(ipcMain);
+  return { router, startupError: error, dispose: detach };
+}
+
+export async function bootstrap(): Promise<AppCore> {
   const userData = app.getPath('userData');
   const logsDir = join(userData, 'logs');
   mkdirSync(logsDir, { recursive: true });
   setupLogging(logsDir, false);
   log.info(`Scrapper ${app.getVersion()} (${edition}) starting`);
 
-  const db = openDatabaseOrBlock(join(userData, 'scrapper.db'), logsDir);
-  if (!db) return undefined;
+  const dbFile = join(userData, 'scrapper.db');
+  let db: DbHandle;
+  try {
+    db = openDatabase(dbFile);
+  } catch (e) {
+    log.error('Database could not be opened', e);
+    return fatalCore(dbFile, logsDir, e);
+  }
 
   const now = () => Date.now();
   const newId = () => ulid();
@@ -98,10 +119,12 @@ export async function bootstrap(): Promise<AppCore | undefined> {
     warn,
     onChange: (s) => {
       setDebugLogging(s.ui.debugLogging);
+      nativeTheme.themeSource = s.general.theme;
       broadcast('settings.changed', s);
     },
   });
   setDebugLogging(settings.getStored().ui.debugLogging);
+  nativeTheme.themeSource = settings.getStored().general.theme;
   redactor.setSecrets(settings.secretValues());
 
   const selectorProbe = parseHtml('');
@@ -139,11 +162,7 @@ export async function bootstrap(): Promise<AppCore | undefined> {
   if (pruned) log.info(`Pruned ${pruned} old jobs from history`);
   host.start();
 
-  const router = new IpcRouter({
-    edition,
-    senders: { isAppFrame: isAppUrl, isCaptureToolbar: () => false },
-    onError: (channel, e) => log.error(`IPC ${channel} failed`, e),
-  });
+  const router = newRouter();
   registerHandlers(router, {
     settings,
     filters,
@@ -158,10 +177,10 @@ export async function bootstrap(): Promise<AppCore | undefined> {
   const detach = router.attach(ipcMain);
 
   return {
-    db,
     jobs,
     settings,
     router,
+    startupError: null,
     dispose: () => {
       detach();
       host.dispose();

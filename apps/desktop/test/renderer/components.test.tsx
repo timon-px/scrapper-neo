@@ -1,0 +1,323 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Badge, StatusPill } from '../../src/renderer/components/ui/badge';
+import { Button } from '../../src/renderer/components/ui/button';
+import { Card, CardHeader } from '../../src/renderer/components/ui/card';
+import { Checkbox } from '../../src/renderer/components/ui/checkbox';
+import { Dialog } from '../../src/renderer/components/ui/dialog';
+import { Field, Input } from '../../src/renderer/components/ui/input';
+import { formatShortcut, Kbd } from '../../src/renderer/components/ui/kbd';
+import { EmptyState, PageHeader, Skeleton } from '../../src/renderer/components/ui/misc';
+import { Progress, StageStepper } from '../../src/renderer/components/ui/progress';
+import { Segmented } from '../../src/renderer/components/ui/segmented';
+import { Switch } from '../../src/renderer/components/ui/switch';
+import { PathText } from '../../src/renderer/components/ui/table';
+import { TooltipProvider } from '../../src/renderer/components/ui/tooltip';
+import { formatBytes, formatDuration, truncateMiddle } from '../../src/renderer/lib/format';
+import { matches } from '../../src/renderer/lib/shortcuts';
+
+/** axe-core in jsdom; colour contrast needs real layout and is covered by tokens.test and E2E. */
+async function expectNoAxeViolations(container: Element) {
+  const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+  expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+}
+
+beforeEach(() => {
+  window.api = { platform: 'win32', invoke: vi.fn(), on: () => () => undefined };
+});
+
+describe('Button', () => {
+  it('defaults to type=button and runs onClick', async () => {
+    const onClick = vi.fn();
+    render(<Button onClick={onClick}>Save</Button>);
+    const btn = screen.getByRole('button', { name: 'Save' });
+    expect(btn).toHaveAttribute('type', 'button');
+    await userEvent.click(btn);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('loading keeps the label, disables the button and sets aria-busy', async () => {
+    const onClick = vi.fn();
+    render(
+      <Button loading onClick={onClick}>
+        Start capture
+      </Button>,
+    );
+    const btn = screen.getByRole('button', { name: 'Start capture' });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(btn);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('shows the shortcut hint in the platform form', () => {
+    render(
+      <Button variant="primary" shortcut="Mod+Enter">
+        Go
+      </Button>,
+    );
+    expect(screen.getByText('Ctrl+Enter')).toBeInTheDocument();
+  });
+});
+
+describe('Kbd and shortcuts', () => {
+  it('formats Mod shortcuts for Windows and macOS', () => {
+    expect(formatShortcut('Mod+Shift+U')).toBe('Ctrl+Shift+U');
+    window.api = { ...window.api, platform: 'darwin' };
+    expect(formatShortcut('Mod+Shift+U')).toBe('⌘⇧U');
+    render(<Kbd>Mod+K</Kbd>);
+    expect(screen.getByText('⌘K')).toBeInTheDocument();
+  });
+
+  it('matches key events against shortcut strings', () => {
+    const ev = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
+    expect(matches(ev({ key: 'k', ctrlKey: true }), 'Mod+K', false)).toBe(true);
+    expect(matches(ev({ key: 'k', metaKey: true }), 'Mod+K', true)).toBe(true);
+    expect(matches(ev({ key: 'k' }), 'Mod+K', false)).toBe(false);
+    expect(matches(ev({ key: 'U', ctrlKey: true, shiftKey: true }), 'Mod+Shift+U', false)).toBe(
+      true,
+    );
+    expect(matches(ev({ key: 'u', ctrlKey: true }), 'Mod+Shift+U', false)).toBe(false);
+    expect(matches(ev({ key: '1', ctrlKey: true, code: 'Digit1' }), 'Mod+1', false)).toBe(true);
+    expect(matches(ev({ key: '?', shiftKey: true }), '?', false)).toBe(true);
+    expect(matches(ev({ key: '|', ctrlKey: true, code: 'Backslash' }), 'Mod+\\', false)).toBe(true);
+  });
+});
+
+describe('Field', () => {
+  it('links the label, description and error to the control', () => {
+    render(
+      <Field
+        label="Page URL"
+        description="Starts with http or https."
+        error="This is not a valid web address."
+      >
+        <Input mono />
+      </Field>,
+    );
+    const input = screen.getByLabelText('Page URL');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(
+      /Starts with http or https\. This is not a valid web address\./,
+    );
+  });
+
+  it('has no invalid state without an error', () => {
+    render(
+      <Field label="Name">
+        <Input />
+      </Field>,
+    );
+    expect(screen.getByLabelText('Name')).not.toHaveAttribute('aria-invalid');
+  });
+});
+
+describe('Status and progress', () => {
+  it('status pills carry the status as text', () => {
+    render(
+      <>
+        <StatusPill status="running" />
+        <StatusPill status="partial" />
+        <StatusPill status="awaiting_capture" />
+      </>,
+    );
+    expect(screen.getByText('Running')).toBeInTheDocument();
+    expect(screen.getByText('Partial')).toBeInTheDocument();
+    expect(screen.getByText('Awaiting capture')).toBeInTheDocument();
+  });
+
+  it('progress never moves backwards and supports the indeterminate mode', () => {
+    const { rerender } = render(<Progress value={0.6} label="Progress" />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
+    rerender(<Progress value={0.4} label="Progress" />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
+    rerender(<Progress value={0.9} label="Progress" />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '90');
+    rerender(<Progress label="Progress" />);
+    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+  });
+
+  it('stage stepper marks done, active and pending stages', () => {
+    render(<StageStepper stage="downloading" />);
+    expect(screen.getByText(/Download/).closest('[aria-current]')).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+    expect(screen.getAllByText(/(done)/)).toHaveLength(2);
+    expect(screen.getAllByText(/\(pending\)/)).toHaveLength(2);
+  });
+});
+
+describe('Controls', () => {
+  it('switch toggles through its label', async () => {
+    function Harness() {
+      const [on, setOn] = useState(false);
+      return (
+        <Switch
+          checked={on}
+          onCheckedChange={setOn}
+          label="Strip trackers"
+          description="Removes analytics."
+        />
+      );
+    }
+    render(<Harness />);
+    const sw = screen.getByRole('switch', { name: 'Strip trackers' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(screen.getByText('Strip trackers'));
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(sw).toHaveAccessibleDescription('Removes analytics.');
+  });
+
+  it('segmented control selects one value and ignores deselection', async () => {
+    const onChange = vi.fn();
+    render(
+      <Segmented
+        aria-label="Theme"
+        value="system"
+        onValueChange={onChange}
+        options={[
+          { value: 'system', label: 'System' },
+          { value: 'dark', label: 'Dark' },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(onChange).toHaveBeenCalledWith('dark');
+    onChange.mockClear();
+    await userEvent.click(screen.getByRole('radio', { name: 'System' }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('checkbox reports booleans', async () => {
+    const onChange = vi.fn();
+    render(<Checkbox checked={false} onCheckedChange={onChange} aria-label="Select row" />);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select row' }));
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('Dialog', () => {
+  it('closes on Escape unless blocking', async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <TooltipProvider>
+        <Dialog
+          open
+          onOpenChange={onOpenChange}
+          title="Delete job?"
+          description="This can't be undone."
+          footer={<Button>Cancel</Button>}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole('dialog', { name: 'Delete job?' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    onOpenChange.mockClear();
+    rerender(
+      <TooltipProvider>
+        <Dialog open onOpenChange={onOpenChange} title="Before you start" blocking />
+      </TooltipProvider>,
+    );
+    await userEvent.keyboard('{Escape}');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Skeleton', () => {
+  it('only appears after the 150 ms delay', () => {
+    vi.useFakeTimers();
+    const { container } = render(<Skeleton className="h-4" />);
+    expect(container.firstElementChild).toHaveClass('invisible');
+    act(() => {
+      vi.advanceTimersByTime(160);
+    });
+    expect(container.firstElementChild).not.toHaveClass('invisible');
+  });
+});
+
+describe('format', () => {
+  it('formats bytes in binary units with one decimal', () => {
+    expect(formatBytes(512, 'en-US')).toBe('512 B');
+    expect(formatBytes(1536, 'en-US')).toBe('1.5 KB');
+    expect(formatBytes(5 * 1024 * 1024, 'en-US')).toBe('5.0 MB');
+  });
+
+  it('formats durations', () => {
+    expect(formatDuration(420)).toBe('420 ms');
+    expect(formatDuration(1234)).toBe('1.2 s');
+    expect(formatDuration(125_000)).toBe('2 min 5 s');
+  });
+
+  it('truncates paths in the middle and keeps the file name', () => {
+    const p = 'C:\\Users\\someone\\Documents\\Scrapper\\example.com-2026-12-21\\index.html';
+    const short = truncateMiddle(p, 40);
+    expect(short.length).toBeLessThanOrEqual(40);
+    expect(short.endsWith('\\index.html')).toBe(true);
+    expect(short).toContain('…');
+    expect(truncateMiddle('/a/b.html', 40)).toBe('/a/b.html');
+  });
+
+  it('PathText shows the short form', () => {
+    render(
+      <TooltipProvider>
+        <PathText path="/very/long/path/to/some/deeply/nested/output/folder/index.html" max={30} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText(/…\/index\.html$/)).toBeInTheDocument();
+  });
+});
+
+describe('accessibility', () => {
+  it('a component sheet has no axe violations', async () => {
+    const { container } = render(
+      <TooltipProvider>
+        <main>
+          <PageHeader
+            title="Capture"
+            subtitle="Save a page."
+            actions={<Button variant="primary">Start</Button>}
+          />
+          <Card>
+            <CardHeader title="Options" description="Applies to this capture." />
+            <Field label="Page URL" error="This is not a valid web address.">
+              <Input size="lg" />
+            </Field>
+            <Switch checked onCheckedChange={() => undefined} label="Strip trackers" />
+            <Segmented
+              aria-label="Mode"
+              value="auto"
+              onValueChange={() => undefined}
+              options={[
+                { value: 'auto', label: 'Automatic' },
+                { value: 'interactive', label: 'Interactive' },
+              ]}
+            />
+            <Checkbox
+              checked="indeterminate"
+              onCheckedChange={() => undefined}
+              aria-label="Select all"
+            />
+            <Progress value={0.3} label="Capture progress" />
+            <StageStepper stage="rewriting" />
+            <Badge tone="success">Done</Badge>
+            <StatusPill status="failed" />
+            <Kbd>Mod+K</Kbd>
+          </Card>
+          <EmptyState
+            icon={<span />}
+            title="No jobs yet"
+            description="Your captures will appear here."
+          />
+        </main>
+      </TooltipProvider>,
+    );
+    await expectNoAxeViolations(container);
+  });
+});

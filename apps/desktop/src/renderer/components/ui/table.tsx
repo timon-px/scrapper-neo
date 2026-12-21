@@ -1,0 +1,98 @@
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import { truncateMiddle } from '../../lib/format';
+import { cn } from '../../lib/utils';
+import { Tooltip } from './tooltip';
+
+/** Compact table: 36 px rows, 32 px sticky header on surface-2 (PART 9 §4 Table). */
+export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
+  return <table className={cn('w-full border-collapse text-body', className)} {...props} />;
+}
+
+export function THead(props: HTMLAttributes<HTMLTableSectionElement>) {
+  return <thead className="sticky top-0 z-10 bg-surface-2" {...props} />;
+}
+
+export function TBody(props: HTMLAttributes<HTMLTableSectionElement>) {
+  return <tbody {...props} />;
+}
+
+export function Tr({
+  className,
+  selected,
+  interactive,
+  ...props
+}: HTMLAttributes<HTMLTableRowElement> & { selected?: boolean; interactive?: boolean }) {
+  return (
+    <tr
+      aria-selected={selected}
+      className={cn(
+        'h-9 border-b border-border',
+        interactive && 'cursor-default hover:bg-surface-2',
+        selected && 'bg-accent-soft hover:bg-accent-soft',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Th({
+  className,
+  sort,
+  onSort,
+  children,
+  ...props
+}: ThHTMLAttributes<HTMLTableCellElement> & {
+  sort?: 'ascending' | 'descending' | 'none';
+  onSort?: () => void;
+}) {
+  return (
+    <th
+      aria-sort={sort}
+      className={cn('h-8 px-3 text-left text-caption font-medium text-muted', className)}
+      {...props}
+    >
+      {onSort ? (
+        <button
+          type="button"
+          onClick={onSort}
+          className="inline-flex items-center gap-1 rounded-sm hover:text-fg"
+        >
+          {children}
+          {sort === 'ascending' ? <ArrowUp className="size-3" aria-hidden /> : null}
+          {sort === 'descending' ? <ArrowDown className="size-3" aria-hidden /> : null}
+        </button>
+      ) : (
+        children
+      )}
+    </th>
+  );
+}
+
+export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
+  return <td className={cn('max-w-0 truncate px-3 text-fg', className)} {...props} />;
+}
+
+/** A middle-truncated monospace path with the full path in a tooltip. */
+export function PathText({
+  path,
+  max = 48,
+  className,
+}: {
+  path: string;
+  max?: number;
+  className?: string;
+}): ReactNode {
+  const short = truncateMiddle(path, max);
+  const text = (
+    <span data-selectable className={cn('font-mono text-code', className)}>
+      {short}
+    </span>
+  );
+  return short === path ? (
+    text
+  ) : (
+    <Tooltip content={<span className="break-all">{path}</span>}>{text}</Tooltip>
+  );
+}

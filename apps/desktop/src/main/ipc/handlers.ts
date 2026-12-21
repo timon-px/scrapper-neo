@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import type { AppInfo } from '@scrapper/contracts';
+import type { AppInfo, StartupError } from '@scrapper/contracts';
 import { checkDirectory, isInside, normalizeUrl, validateHtmlFiles } from '@scrapper/engine';
 import { fail } from '../errors';
 import type { JobService } from '../jobs/service';
@@ -22,6 +22,10 @@ export interface Platform {
   pickSaveJson(defaultName: string): Promise<string | null>;
   pickOpenJson(): Promise<string | null>;
   pathExists(path: string): Promise<boolean>;
+  /** Opens the logs folder in the file manager. */
+  openLogs(): Promise<void>;
+  /** Relaunches the app. */
+  restart(): void;
 }
 
 /** Security model §5: openPath/showItemInFolder only for job outputs and folders picked this session. */
@@ -68,6 +72,12 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
     router
       // app
       .handle('app.getInfo', () => s.platform.appInfo())
+      .handle('app.getStartupError', () => null)
+      .handle('app.openLogs', () => s.platform.openLogs())
+      .handle('app.restart', () => s.platform.restart())
+      .handle('app.resetDatabase', () =>
+        fail('UNSUPPORTED', 'The database can only be reset from the start-up error screen.'),
+      )
       .handle('app.openPath', async ({ path }) => {
         await guardedPath(path);
         const error = await s.platform.openPath(path);
@@ -207,4 +217,27 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
 /** Drops keys whose value is `undefined` (exactOptionalPropertyTypes). */
 function stripUndefined<T extends object>(o: T): { [K in keyof T]: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as never;
+}
+
+export interface FatalServices {
+  error: StartupError;
+  platform: Pick<Platform, 'appInfo' | 'openLogs' | 'restart'>;
+  /** Moves the database aside as a backup, then relaunches. */
+  resetDatabase?: () => Promise<void> | void;
+}
+
+/**
+ * PART 9 §6.9: when start-up fails, only the error screen's channels exist;
+ * every other channel answers UNSUPPORTED through the router.
+ */
+export function registerFatalHandlers(router: IpcRouter, s: FatalServices): IpcRouter {
+  return router
+    .handle('app.getInfo', () => s.platform.appInfo())
+    .handle('app.getStartupError', () => s.error)
+    .handle('app.openLogs', () => s.platform.openLogs())
+    .handle('app.restart', () => s.platform.restart())
+    .handle('app.resetDatabase', async () => {
+      if (!s.resetDatabase) fail('UNSUPPORTED', 'The database is not the cause of this error.');
+      await s.resetDatabase();
+    });
 }

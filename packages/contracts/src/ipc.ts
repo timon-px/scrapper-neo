@@ -20,6 +20,10 @@ const Empty = z.undefined().or(z.object({}).strict()).optional();
 /** Input schemas for every IPC channel (renderer → main). */
 export const IpcInputs = {
   'app.getInfo': Empty,
+  'app.getStartupError': Empty,
+  'app.openLogs': Empty,
+  'app.restart': Empty,
+  'app.resetDatabase': Empty,
   'app.openPath': z.object({ path: z.string().min(1) }),
   'app.showItemInFolder': z.object({ path: z.string().min(1) }),
   'app.openExternal': z.object({
@@ -130,6 +134,15 @@ export interface AppInfo {
   logsDir: string;
 }
 
+/** Set when the app started in the blocking error screen (PART 9 §6.9). */
+export interface StartupError {
+  kind: 'database' | 'engine';
+  title: string;
+  message: string;
+  /** Technical details for Copy details (never shown in the UI). */
+  details: string;
+}
+
 export interface AssetCounts {
   total: number;
   downloaded: number;
@@ -145,6 +158,11 @@ export interface CaptureSnapshotResult {
 /** Output types per channel. */
 export interface IpcOutputs {
   'app.getInfo': AppInfo;
+  'app.getStartupError': StartupError | null;
+  'app.openLogs': void;
+  'app.restart': void;
+  /** Backs the database up as scrapper.db.bak-<ts> and restarts (database start-up error only). */
+  'app.resetDatabase': void;
   'app.openPath': void;
   'app.showItemInFolder': void;
   'app.openExternal': void;

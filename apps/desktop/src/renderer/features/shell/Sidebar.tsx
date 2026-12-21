@@ -1,0 +1,240 @@
+import { Link, useRouterState } from '@tanstack/react-router';
+import { Globe, History, PanelLeft, Settings, Shuffle, Square } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Badge, StatusPill } from '../../components/ui/badge';
+import { IconButton } from '../../components/ui/icon-button';
+import { Kbd } from '../../components/ui/kbd';
+import { Popover } from '../../components/ui/menu';
+import { Progress } from '../../components/ui/progress';
+import { Spinner } from '../../components/ui/spinner';
+import { notify } from '../../components/ui/toast';
+import { Tooltip } from '../../components/ui/tooltip';
+import { ApiError, call } from '../../lib/api';
+import { EDITION, IS_FULL, PRODUCT_NAME } from '../../lib/edition';
+import { useActiveJobs, useAppInfo } from '../../lib/queries';
+import { SHORTCUTS } from '../../lib/shortcuts';
+import { useUi } from '../../lib/store';
+import { cn } from '../../lib/utils';
+import logoUrl from './logo.svg';
+
+interface NavItemProps {
+  to: string;
+  icon: ReactNode;
+  label: string;
+  shortcut: string;
+  collapsed: boolean;
+  active: boolean;
+}
+
+function NavItem({ to, icon, label, shortcut, collapsed, active }: NavItemProps) {
+  const link = (
+    <Link
+      to={to}
+      aria-label={collapsed ? label : undefined}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-body transition-colors duration-[120ms]',
+        '[&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:stroke-[1.75]',
+        active
+          ? 'bg-accent-soft font-medium text-accent before:absolute before:top-1.5 before:bottom-1.5 before:-left-2 before:w-0.5 before:rounded-full before:bg-accent'
+          : 'text-muted hover:bg-surface-3 hover:text-fg',
+        collapsed && 'justify-center px-0',
+      )}
+    >
+      {icon}
+      {collapsed ? null : <span className="flex-1 truncate">{label}</span>}
+      {collapsed ? null : (
+        <Kbd className="opacity-0 transition-opacity group-hover/nav:opacity-100">{shortcut}</Kbd>
+      )}
+    </Link>
+  );
+  return collapsed ? (
+    <Tooltip side="right" content={label}>
+      {link}
+    </Tooltip>
+  ) : (
+    link
+  );
+}
+
+function Activity({ collapsed }: { collapsed: boolean }) {
+  const jobs = useActiveJobs();
+  const progress = useUi((s) => s.progress);
+  const active = jobs.data ?? [];
+  const running = active.filter((j) => j.status === 'running');
+  if (active.length === 0) return null;
+  const ratios = running.map((j) => progress[j.id]?.ratio ?? 0);
+  const avg = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : undefined;
+  const label = running.length > 0 ? `${running.length} running` : `${active.length} waiting`;
+  const cancel = async (id: string) => {
+    try {
+      await call('jobs.cancel', { id });
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The job couldn't be cancelled.");
+    }
+  };
+  return (
+    <Popover
+      label="Active jobs"
+      side={collapsed ? 'right' : 'top'}
+      className="w-80"
+      trigger={
+        <button
+          type="button"
+          aria-label={`Activity: ${label}`}
+          className={cn(
+            'flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left text-small text-muted hover:bg-surface-3',
+            collapsed && 'items-center px-0',
+          )}
+        >
+          <span className="flex items-center gap-2">
+            <Spinner className="size-3.5 text-info" />
+            {collapsed ? null : <span className="tabular">{label}</span>}
+          </span>
+          {collapsed ? null : <Progress value={avg} label="Overall progress" className="h-1" />}
+        </button>
+      }
+    >
+      <p className="px-1 pb-2 text-caption text-muted">Active jobs</p>
+      <ul className="flex flex-col gap-1" aria-live="polite">
+        {active.map((job) => (
+          <li key={job.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
+            <div className="min-w-0 flex-1">
+              <Link
+                to="/jobs/$jobId"
+                params={{ jobId: job.id }}
+                className="block truncate text-body font-medium text-fg hover:underline"
+              >
+                {job.title}
+              </Link>
+              <div className="mt-1 flex items-center gap-2">
+                <StatusPill status={job.status} />
+                {job.status === 'running' ? (
+                  <Progress
+                    value={progress[job.id]?.ratio ?? 0}
+                    label={`${job.title} progress`}
+                    className="h-1"
+                  />
+                ) : null}
+              </div>
+            </div>
+            <IconButton
+              label={`Cancel ${job.title}`}
+              icon={<Square />}
+              size="sm"
+              onClick={() => void cancel(job.id)}
+            />
+          </li>
+        ))}
+      </ul>
+    </Popover>
+  );
+}
+
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const info = useAppInfo();
+  const update = useUi((s) => s.update);
+  const updateReady = update.status === 'ready' || update.status === 'available';
+  const is = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+  return (
+    <aside
+      aria-label="Sidebar"
+      className={cn(
+        'group/nav flex h-full shrink-0 flex-col border-r border-border bg-surface-2 transition-[width] duration-[240ms] ease-enter',
+        collapsed ? 'w-[var(--sidebar-rail)]' : 'w-[var(--sidebar-width)]',
+      )}
+    >
+      <div
+        className={cn(
+          'flex h-12 items-center gap-2 px-4',
+          window.api.platform === 'darwin' && 'mt-7',
+          collapsed && 'justify-center px-0',
+        )}
+      >
+        <img src={logoUrl} alt="" className="size-5" />
+        {collapsed ? null : (
+          <>
+            <span className="flex-1 truncate text-body font-semibold text-fg">{PRODUCT_NAME}</span>
+            {EDITION === 'uniqueizer' ? (
+              <Badge tone="accent" dot={false}>
+                Uniqueizer
+              </Badge>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      <nav aria-label="Main" className="flex flex-col gap-0.5 px-2 pt-2">
+        {IS_FULL ? (
+          <NavItem
+            to="/capture"
+            icon={<Globe />}
+            label="Capture"
+            shortcut={SHORTCUTS.capture}
+            collapsed={collapsed}
+            active={is('/capture')}
+          />
+        ) : null}
+        <NavItem
+          to="/uniqueize"
+          icon={<Shuffle />}
+          label="Uniqueize"
+          shortcut={SHORTCUTS.uniqueize}
+          collapsed={collapsed}
+          active={is('/uniqueize')}
+        />
+        <NavItem
+          to="/history"
+          icon={<History />}
+          label="History"
+          shortcut={SHORTCUTS.history}
+          collapsed={collapsed}
+          active={is('/history') || is('/jobs')}
+        />
+      </nav>
+
+      <div className="mt-auto flex flex-col gap-1 px-2 pb-3">
+        <Activity collapsed={collapsed} />
+        <NavItem
+          to="/settings/general"
+          icon={<Settings />}
+          label="Settings"
+          shortcut={SHORTCUTS.settings}
+          collapsed={collapsed}
+          active={is('/settings')}
+        />
+        <div
+          className={cn(
+            'flex items-center gap-1 pt-1',
+            collapsed ? 'flex-col' : 'justify-between pl-2.5',
+          )}
+        >
+          <span className="relative inline-flex items-center gap-1.5 text-caption text-muted">
+            {collapsed ? null : <span className="tabular">v{info.data?.version ?? ''}</span>}
+            {updateReady ? (
+              <span
+                className="size-1.5 rounded-full bg-accent"
+                role="img"
+                aria-label="Update available"
+              />
+            ) : null}
+          </span>
+          <IconButton
+            label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            hint={
+              <Kbd className="border-transparent bg-white/15 text-bg">
+                {SHORTCUTS.toggleSidebar}
+              </Kbd>
+            }
+            tooltipSide="right"
+            icon={<PanelLeft />}
+            size="sm"
+            onClick={onToggle}
+          />
+        </div>
+      </div>
+    </aside>
+  );
+}

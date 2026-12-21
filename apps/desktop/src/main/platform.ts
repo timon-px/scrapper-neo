@@ -58,6 +58,13 @@ export function electronPlatform(logsDir: string): Platform {
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
+    openLogs: async () => {
+      await shell.openPath(logsDir);
+    },
+    restart: () => {
+      app.relaunch();
+      app.exit(0);
+    },
     pathExists: async (path) => {
       try {
         await access(path);

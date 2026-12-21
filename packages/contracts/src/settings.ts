@@ -103,6 +103,8 @@ export const WindowBounds = z.object({
   maximized: z.boolean(),
 });
 
+export type WindowBounds = z.infer<typeof WindowBounds>;
+
 export const UiSettings = z.object({
   sidebarCollapsed: z.boolean().default(false),
   debugLogging: z.boolean().default(false),

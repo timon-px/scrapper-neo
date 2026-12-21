@@ -1,3 +1,4 @@
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -25,6 +26,17 @@ export default defineConfig({
           root: './apps/desktop',
           include: ['test/main/**/*.test.ts'],
           passWithNoTests: true,
+        },
+      },
+      {
+        plugins: [react()],
+        define: { 'import.meta.env.APP_EDITION': JSON.stringify('full') },
+        test: {
+          name: 'desktop-renderer',
+          root: './apps/desktop',
+          include: ['test/renderer/**/*.test.{ts,tsx}'],
+          environment: 'jsdom',
+          setupFiles: ['./test/renderer/setup.ts'],
         },
       },
     ],

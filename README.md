@@ -54,6 +54,11 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 2 — Capture engine (charset, parse/serialise, filters, HTML+CSS discovery with recursive stylesheets, asset registry, downloads, rewrite, post-processing, save, progress, interactive documents with computed styles); integration scenarios I-1…I-14 green
 - [x] Phase 3 — Uniqueize engine (injectable RNG, transforms T1–T11, PHP protection, collision policy, per-file results, text-rewrite client); I-15…I-17 green, homoglyph involution property test
 - [x] Phase 4 — Desktop core (SQLite + Drizzle schema and bundled migrations; settings, filters (seeded) and presets services; JobService with queue, state machine, persistence, throttled events and crash recovery; engine host in a utilityProcess; typed IPC router with sender checks; electron-log with redaction)
+- [x] Phase 5 — Design system and app shell (light/dark tokens with a WCAG contrast test, Inter and JetBrains Mono, `components/ui` on Radix + Tailwind 4, sidebar with rail and activity indicator, hash-history routing with per-route error boundaries, toasts, command palette, keyboard shortcuts and sheet, first-run notice, blocking start-up error screen, remembered window bounds); axe-clean shell in both themes; screenshot baselines
+
+## Screenshot baselines
+
+Shell baselines live in `e2e/tests/__screenshots__/<platform>/`. Missing baselines are written on the first `pnpm e2e` run and compared on every run after that. After an intended visual change, delete the affected PNGs (or run `pnpm e2e -- --update-snapshots`) and review the new images before committing.
 
 ## Golden files
 

@@ -10,7 +10,12 @@ import {
 import { isValidSelector, parseHtml } from '@scrapper/engine';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppFailure } from '../../src/main/errors';
-import { PathGuard, registerHandlers, type Platform } from '../../src/main/ipc/handlers';
+import {
+  PathGuard,
+  registerFatalHandlers,
+  registerHandlers,
+  type Platform,
+} from '../../src/main/ipc/handlers';
 import {
   APP_INVOKE_CHANNEL,
   CAPTURE_INVOKE_CHANNEL,
@@ -91,6 +96,8 @@ function build(edition: 'full' | 'uniqueizer' = 'full') {
     pickSaveJson: async () => platform.jsonPath,
     pickOpenJson: async () => platform.jsonPath,
     pathExists: async (p) => !p.includes('gone'),
+    openLogs: async () => void platform.opened.push('logs'),
+    restart: () => void platform.opened.push('restart'),
   };
   const router = new IpcRouter({
     edition,
@@ -502,5 +509,56 @@ describe('channel behaviour with valid input', () => {
   it('maps AppFailure to its own code and message', () => {
     const f = new AppFailure('CONFLICT', 'x', { a: 1 });
     expect(f.toAppError()).toEqual({ code: 'CONFLICT', message: 'x', details: { a: 1 } });
+  });
+});
+
+describe('start-up error channels', () => {
+  beforeEach(() => {
+    build();
+  });
+
+  it('report no start-up error and refuse a database reset in normal mode', async () => {
+    expect(await data('app.getStartupError')).toBeNull();
+    expect((await error('app.resetDatabase')).code).toBe('UNSUPPORTED');
+  });
+
+  it('open the logs folder and restart through the platform', async () => {
+    await data('app.openLogs');
+    await data('app.restart');
+    expect(platform.opened).toEqual(['logs', 'restart']);
+  });
+
+  it('serve only the error screen in fatal mode', async () => {
+    const fatalIpc = new FakeIpcMain();
+    const done: string[] = [];
+    const router = new IpcRouter({
+      edition: 'full',
+      senders: {
+        isAppFrame: (u) => u.startsWith('file:///app/out/renderer/app/'),
+        isCaptureToolbar: () => false,
+      },
+    });
+    const startupError = {
+      kind: 'database' as const,
+      title: 'No database',
+      message: 'It broke.',
+      details: 'MigrationError: x',
+    };
+    registerFatalHandlers(router, {
+      error: startupError,
+      platform: {
+        appInfo: platform.appInfo,
+        openLogs: async () => void done.push('logs'),
+        restart: () => void done.push('restart'),
+      },
+      resetDatabase: () => void done.push('reset'),
+    });
+    router.attach(fatalIpc);
+    const invoke = (channel: string) => fatalIpc.invoke(appEvent, channel, undefined);
+    expect(await invoke('app.getStartupError')).toEqual({ ok: true, data: startupError });
+    expect(await invoke('app.resetDatabase')).toEqual({ ok: true, data: null });
+    expect(done).toEqual(['reset']);
+    const settings = await invoke('settings.get');
+    expect(settings.ok ? null : settings.error.code).toBe('UNSUPPORTED');
   });
 });

@@ -1,7 +1,63 @@
-export function App() {
+import { QueryClientProvider, useQuery, type QueryClient } from '@tanstack/react-query';
+import { RouterProvider } from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
+import { Toaster } from '../components/ui/toast';
+import { TooltipProvider } from '../components/ui/tooltip';
+import { StartupErrorScreen } from '../features/shell/errors';
+import { call } from '../lib/api';
+import { createQueryClient, keys, useSettings } from '../lib/queries';
+import { useApplyTheme, useResolvedTheme } from '../lib/theme';
+import { useAppEvents } from './events';
+import { createAppRouter } from './router';
+
+/** Theme, tooltips and toasts around any screen. */
+function Chrome({ children }: { children: ReactNode }) {
+  const settings = useSettings();
+  const theme = useResolvedTheme(settings.data?.general.theme);
+  useApplyTheme(theme);
   return (
-    <main className="app-empty">
-      <h1>Scrapper</h1>
-    </main>
+    <TooltipProvider>
+      {children}
+      <Toaster theme={theme} />
+    </TooltipProvider>
+  );
+}
+
+function Root({ router }: { router: ReturnType<typeof createAppRouter> }) {
+  useAppEvents();
+  const startup = useQuery({
+    queryKey: keys.startupError,
+    queryFn: () => call('app.getStartupError'),
+    staleTime: Infinity,
+  });
+  if (startup.isPending) return null;
+  // Fatal mode: no settings are available, so the theme follows the OS.
+  if (startup.data) {
+    return (
+      <Chrome>
+        <StartupErrorScreen error={startup.data} />
+      </Chrome>
+    );
+  }
+  return (
+    <Chrome>
+      <RouterProvider router={router} />
+    </Chrome>
+  );
+}
+
+export function App({
+  queryClient,
+  router,
+}: {
+  queryClient?: QueryClient;
+  router?: ReturnType<typeof createAppRouter>;
+}) {
+  const [qc] = useState(() => queryClient ?? createQueryClient());
+  const [r] = useState(() => router ?? createAppRouter());
+  return (
+    <QueryClientProvider client={qc}>
+      <Root router={r} />
+    </QueryClientProvider>
   );
 }
