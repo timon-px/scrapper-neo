@@ -153,7 +153,14 @@ export interface IpcOutputs {
   'validate.url': { normalized: string; host: string };
   'validate.directory': { exists: boolean; writable: boolean };
   'validate.htmlFiles': {
-    results: Array<{ path: string; ok: boolean; size?: number; error?: string }>;
+    results: Array<{
+      path: string;
+      ok: boolean;
+      size?: number;
+      /** missing | not-file | unreadable | extension | too-large | binary | duplicate */
+      reason?: string;
+      error?: string;
+    }>;
   };
   'settings.get': Settings;
   'settings.update': Settings;

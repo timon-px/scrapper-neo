@@ -14,6 +14,7 @@
   "dependencies": {
     "@scrapper/contracts": "workspace:*",
     "cheerio": "^1.2.0",
+    "culori": "^4.0.2",
     "domhandler": "^5.0.3",
     "file-type": "^22.4.0",
     "mime-types": "^3.0.2",
@@ -26,6 +27,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/culori": "^4.0.1",
     "@types/mime-types": "^3.0.1",
     "@types/node": "^26.6.12",
     "fast-check": "^5.0.1"

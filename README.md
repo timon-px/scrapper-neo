@@ -51,6 +51,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 0 — Scaffold
 - [x] Phase 1 — Contracts and engine foundations (URL, names, atomic writes, NET client, fixture server, HTTP/SOCKS5 proxy fixtures)
 - [x] Phase 2 — Capture engine (charset, parse/serialise, filters, HTML+CSS discovery with recursive stylesheets, asset registry, downloads, rewrite, post-processing, save, progress, interactive documents with computed styles); integration scenarios I-1…I-14 green
+- [x] Phase 3 — Uniqueize engine (injectable RNG, transforms T1–T11, PHP protection, collision policy, per-file results, text-rewrite client); I-15…I-17 green, homoglyph involution property test
 
 ## Golden files
 
