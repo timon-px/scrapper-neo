@@ -31,7 +31,8 @@ export interface UpdateState {
 export interface AppEvents {
   'job.updated': JobDTO;
   'job.progress': JobProgress;
-  'job.log': JobLog;
+  /** Batched (≤ 4 per second per job). */
+  'job.log': JobLog[];
   'capture.state': CaptureState;
   'updates.state': UpdateState;
   'settings.changed': Settings;

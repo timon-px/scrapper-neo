@@ -1,0 +1,210 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import type { AppInfo } from '@scrapper/contracts';
+import { checkDirectory, isInside, normalizeUrl, validateHtmlFiles } from '@scrapper/engine';
+import { fail } from '../errors';
+import type { JobService } from '../jobs/service';
+import type { JobRepository } from '../jobs/repository';
+import type { FilterService } from '../services/filters';
+import type { PresetService } from '../services/presets';
+import type { SettingsService } from '../services/settings';
+import { buildExport, parseImport } from '../services/transfer';
+import type { IpcRouter } from './router';
+
+/** Electron-facing operations, injected so the handlers stay testable. */
+export interface Platform {
+  appInfo(): AppInfo;
+  /** Resolves to an error string ('' on success), like `shell.openPath`. */
+  openPath(path: string): Promise<string>;
+  showItemInFolder(path: string): void;
+  openExternal(url: string): Promise<void>;
+  pickDirectory(opts: { title?: string; defaultPath?: string }): Promise<string | null>;
+  pickHtmlFiles(opts: { defaultPath?: string }): Promise<string[]>;
+  pickSaveJson(defaultName: string): Promise<string | null>;
+  pickOpenJson(): Promise<string | null>;
+  pathExists(path: string): Promise<boolean>;
+}
+
+/** Security model §5: openPath/showItemInFolder only for job outputs and folders picked this session. */
+export class PathGuard {
+  private readonly picked = new Set<string>();
+
+  constructor(private readonly repo: Pick<JobRepository, 'knownOutputPaths'>) {}
+
+  allow(path: string): void {
+    this.picked.add(path);
+  }
+
+  isAllowed(path: string): boolean {
+    for (const root of this.picked) if (isInside(root, path)) return true;
+    const known = this.repo.knownOutputPaths();
+    if (known.files.some((f) => isInside(f, path))) return true;
+    return known.dirs.some((d) => isInside(d, path));
+  }
+}
+
+export interface HandlerServices {
+  settings: SettingsService;
+  filters: FilterService;
+  presets: PresetService;
+  jobs: JobService;
+  repo: JobRepository;
+  platform: Platform;
+  guard: PathGuard;
+  isValidSelector: (selector: string) => boolean;
+  /** Called after a secret changes (log redaction). */
+  onSecretsChanged?: () => void;
+}
+
+const NOT_YET = 'This feature is not available yet.';
+
+export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRouter {
+  const guardedPath = async (path: string) => {
+    if (!s.guard.isAllowed(path)) fail('PERMISSION_DENIED', "Scrapper can't open this location.");
+    if (!(await s.platform.pathExists(path)))
+      fail('NOT_FOUND', 'This folder was moved or deleted.');
+  };
+
+  return (
+    router
+      // app
+      .handle('app.getInfo', () => s.platform.appInfo())
+      .handle('app.openPath', async ({ path }) => {
+        await guardedPath(path);
+        const error = await s.platform.openPath(path);
+        if (error) fail('FS_ERROR', "This item couldn't be opened.", { reason: error });
+      })
+      .handle('app.showItemInFolder', async ({ path }) => {
+        await guardedPath(path);
+        s.platform.showItemInFolder(path);
+      })
+      .handle('app.openExternal', async ({ url }) => {
+        let parsed: URL;
+        try {
+          parsed = new URL(url);
+        } catch {
+          fail('VALIDATION_ERROR', 'This is not a valid web address.');
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          fail('VALIDATION_ERROR', 'Only http and https links can be opened.');
+        }
+        await s.platform.openExternal(parsed.href);
+      })
+      // dialogs
+      .handle('dialog.pickDirectory', async (input) => {
+        const path = await s.platform.pickDirectory(input ?? {});
+        if (!path) return null;
+        s.guard.allow(path);
+        return { path };
+      })
+      .handle('dialog.pickHtmlFiles', async (input) => ({
+        paths: await s.platform.pickHtmlFiles(input ?? {}),
+      }))
+      // validation
+      .handle('validate.url', ({ url }) => {
+        const r = normalizeUrl(url);
+        if (!r.ok)
+          fail('VALIDATION_ERROR', r.message, { issues: [{ path: ['url'], message: r.detail }] });
+        return { normalized: r.normalized, host: r.host };
+      })
+      .handle('validate.directory', ({ path }) => checkDirectory(path))
+      .handle('validate.htmlFiles', async ({ paths }) => ({
+        results: (await validateHtmlFiles(paths)).map(({ realPath: _r, ...rest }) => rest),
+      }))
+      // settings
+      .handle('settings.get', () => s.settings.get())
+      .handle('settings.update', ({ section, patch }) => {
+        const next = s.settings.update(section, patch);
+        if (section === 'general') s.jobs.settingsChanged();
+        return next;
+      })
+      .handle('settings.setSecret', ({ key, value }) => {
+        s.settings.setSecret(key, value);
+        s.onSecretsChanged?.();
+      })
+      .handle('settings.reset', ({ section }) => s.settings.reset(section))
+      .handle('settings.export', async () => {
+        const path = await s.platform.pickSaveJson('scrapper-settings.json');
+        if (!path) return null;
+        const data = buildExport(s.settings, s.filters, s.presets);
+        await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+        return { path };
+      })
+      .handle('settings.import', async () => {
+        const path = await s.platform.pickOpenJson();
+        if (!path) return null;
+        let text: string;
+        try {
+          text = await readFile(path, 'utf8');
+        } catch {
+          fail('FS_ERROR', "This file couldn't be read.");
+        }
+        const data = parseImport(text);
+        s.settings.importSections(data.settings);
+        const filters = s.filters.importRules(data.filters);
+        const presets = s.presets.importPresets(data.presets);
+        return { path, presets, filters };
+      })
+      // filters
+      .handle('filters.list', (input) => s.filters.list(input?.list))
+      .handle('filters.create', (input) =>
+        s.filters.create({
+          list: input.list,
+          value: input.value,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        }),
+      )
+      .handle('filters.update', (input) =>
+        s.filters.update({
+          id: input.id,
+          ...(input.value !== undefined ? { value: input.value } : {}),
+          ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        }),
+      )
+      .handle('filters.delete', ({ id }) => s.filters.delete(id))
+      .handle('filters.resetDefaults', (input) => s.filters.resetDefaults(input?.list))
+      // presets
+      .handle('presets.list', ({ type }) => s.presets.list(type))
+      .handle('presets.create', (input) =>
+        s.presets.create({
+          type: input.type,
+          name: input.name,
+          options: input.options,
+          ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+        }),
+      )
+      .handle('presets.update', (input) =>
+        s.presets.update({
+          id: input.id,
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.options !== undefined ? { options: input.options } : {}),
+          ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+        }),
+      )
+      .handle('presets.delete', ({ id }) => s.presets.delete(id))
+      // jobs
+      .handle('jobs.createScrape', async (input) => ({ job: await s.jobs.createScrape(input) }))
+      .handle('jobs.createUniqueize', async (input) => ({
+        job: await s.jobs.createUniqueize(input),
+      }))
+      .handle('jobs.cancel', ({ id }) => ({ job: s.jobs.cancel(id) }))
+      .handle('jobs.get', ({ id }) => s.jobs.get(id))
+      .handle('jobs.list', (input) => s.jobs.list(stripUndefined(input ?? {})))
+      .handle('jobs.assets', ({ id, ...query }) => s.jobs.assets(id, stripUndefined(query)))
+      .handle('jobs.logs', ({ id, afterId, limit }) => s.jobs.logs(id, afterId, limit))
+      .handle('jobs.rerun', async ({ id }) => ({ job: await s.jobs.rerun(id) }))
+      .handle('jobs.uniqueizeOutput', ({ id }) => s.jobs.uniqueizeOutput(id))
+      .handle('jobs.delete', ({ ids, deleteFiles }) => s.jobs.delete(ids, deleteFiles))
+      // Later phases: interactive capture (7), retry and preview (9), updates (10).
+      .handle('jobs.retryFailedAssets', () => fail('UNSUPPORTED', NOT_YET))
+      .handle('jobs.focusCapture', () => fail('UNSUPPORTED', NOT_YET))
+      .handle('preview.open', () => fail('UNSUPPORTED', NOT_YET))
+      .handle('updates.check', () => fail('UNSUPPORTED', NOT_YET))
+      .handle('updates.install', () => fail('UNSUPPORTED', NOT_YET))
+  );
+}
+
+/** Drops keys whose value is `undefined` (exactOptionalPropertyTypes). */
+function stripUndefined<T extends object>(o: T): { [K in keyof T]: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as never;
+}

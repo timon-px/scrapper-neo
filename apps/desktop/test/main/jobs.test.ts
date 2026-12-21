@@ -1,0 +1,593 @@
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { JobDTO, JobLog, JobProgress, JobStatus } from '@scrapper/contracts';
+import { JOB_TRANSITIONS, canTransition } from '@scrapper/contracts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  startFixtureServer,
+  send,
+  type FixtureServer,
+} from '../../../../packages/engine/test/helpers/server';
+import { AppFailure } from '../../src/main/errors';
+import { CRASHED_MESSAGE, INTERRUPTED_MESSAGE } from '../../src/main/jobs/service';
+import { Batcher, Throttle } from '../../src/main/jobs/throttle';
+import {
+  createHarness,
+  FakeHost,
+  InProcessHost,
+  SCRAPE_OPTIONS,
+  tempDir,
+  UNIQUEIZE_OPTIONS,
+  type Harness,
+} from './helpers';
+
+async function failure(fn: () => unknown): Promise<AppFailure> {
+  try {
+    await fn();
+  } catch (e) {
+    if (e instanceof AppFailure) return e;
+    throw e;
+  }
+  throw new Error('expected an AppFailure');
+}
+
+const updates = (h: Harness, id: string) =>
+  h.events
+    .filter((e) => e.event === 'job.updated' && (e.payload as JobDTO).id === id)
+    .map((e) => (e.payload as JobDTO).status);
+
+const until = async (cond: () => boolean, ms = 15_000) => {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+
+let dir: string;
+beforeAll(async () => {
+  dir = await tempDir();
+  await writeFile(join(dir, 'a.html'), '<html><body><p class="x">Hello</p></body></html>');
+});
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const uniqueizeInput = (files = [join(dir, 'a.html')]) => ({
+  files,
+  outputDir: dir,
+  options: UNIQUEIZE_OPTIONS,
+});
+
+describe('state machine (JOB-2)', () => {
+  it('allows exactly the listed transitions', () => {
+    expect(canTransition('queued', 'running')).toBe(true);
+    expect(canTransition('queued', 'awaiting_capture')).toBe(true);
+    expect(canTransition('awaiting_capture', 'running')).toBe(true);
+    expect(canTransition('running', 'partial')).toBe(true);
+    expect(canTransition('queued', 'succeeded')).toBe(false);
+    expect(canTransition('awaiting_capture', 'succeeded')).toBe(false);
+    expect(canTransition('failed', 'running')).toBe(false);
+    expect(canTransition('cancelled', 'queued')).toBe(false);
+    expect(Object.keys(JOB_TRANSITIONS)).toHaveLength(7);
+  });
+});
+
+describe('throttling helpers', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('Throttle sends the first value, then at most one per interval with the latest value', () => {
+    const sent: number[] = [];
+    const t = new Throttle<number>(
+      100,
+      (v) => sent.push(v),
+      () => Date.now(),
+    );
+    t.push(1);
+    t.push(2);
+    t.push(3);
+    expect(sent).toEqual([1]);
+    vi.advanceTimersByTime(100);
+    expect(sent).toEqual([1, 3]);
+    t.push(4);
+    t.flush();
+    expect(sent).toEqual([1, 3, 4]);
+    t.push(5);
+    t.push(6);
+    t.cancel();
+    vi.advanceTimersByTime(500);
+    // 5 and 6 fell inside the interval after 4, so cancel() dropped them.
+    expect(sent).toEqual([1, 3, 4]);
+  });
+
+  it('Batcher hands over items once per interval', () => {
+    const batches: number[][] = [];
+    const b = new Batcher<number>(250, (items) => batches.push(items));
+    b.push(1, 2);
+    b.push(3);
+    expect(batches).toEqual([]);
+    vi.advanceTimersByTime(250);
+    expect(batches).toEqual([[1, 2, 3]]);
+    b.flush();
+    expect(batches).toHaveLength(1);
+  });
+});
+
+describe('JobService with a scripted host', () => {
+  let h: Harness;
+  let host: FakeHost;
+  beforeEach(() => {
+    host = new FakeHost();
+    h = createHarness({ host });
+  });
+  afterEach(() => h.close());
+
+  it('creates a scrape job with a normalised URL, host title and filter snapshot', async () => {
+    const job = await h.jobs.createScrape({
+      url: ' Example.com/landing ',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    expect(job).toMatchObject({
+      type: 'scrape',
+      mode: 'static',
+      status: 'running',
+      title: 'example.com',
+    });
+    expect(job.input).toMatchObject({ url: 'https://example.com/landing' });
+    expect(
+      (job.options as { filters: { srcKeywords: string[] } }).filters.srcKeywords.length,
+    ).toBeGreaterThan(5);
+    expect(updates(h, job.id)).toEqual(['queued', 'running']);
+    const run = host.runs[0]!;
+    expect(run.job.type).toBe('scrape');
+    expect(run.job.type === 'scrape' && run.job.documents).toBeNull();
+  });
+
+  it('validates scrape input before creating a job', async () => {
+    const bad = await failure(() =>
+      h.jobs.createScrape({
+        url: 'ftp://x',
+        mode: 'static',
+        outputDir: dir,
+        options: SCRAPE_OPTIONS,
+      }),
+    );
+    expect(bad.code).toBe('VALIDATION_ERROR');
+    expect(bad.message).toBe('Enter a web address that starts with http:// or https://');
+    const missing = await failure(() =>
+      h.jobs.createScrape({
+        url: 'example.com',
+        mode: 'static',
+        outputDir: join(dir, 'nope'),
+        options: SCRAPE_OPTIONS,
+      }),
+    );
+    expect(missing.code).toBe('FS_ERROR');
+    const interactive = await failure(() =>
+      h.jobs.createScrape({
+        url: 'example.com',
+        mode: 'interactive',
+        outputDir: dir,
+        options: SCRAPE_OPTIONS,
+      }),
+    );
+    expect(interactive.code).toBe('UNSUPPORTED');
+    expect(h.jobs.list().total).toBe(0);
+  });
+
+  it('titles uniqueize jobs by file name or count', async () => {
+    expect((await h.jobs.createUniqueize(uniqueizeInput())).title).toBe('a.html');
+    await writeFile(join(dir, 'b.html'), '<p>b</p>');
+    expect(
+      (await h.jobs.createUniqueize(uniqueizeInput([join(dir, 'a.html'), join(dir, 'b.html')])))
+        .title,
+    ).toBe('2 files');
+  });
+
+  it('runs at most maxConcurrentJobs; the third starts when one finishes (JOB AC 1)', async () => {
+    const a = await h.jobs.createUniqueize(uniqueizeInput());
+    const b = await h.jobs.createUniqueize(uniqueizeInput());
+    const c = await h.jobs.createUniqueize(uniqueizeInput());
+    expect([a.status, b.status, c.status]).toEqual(['running', 'running', 'queued']);
+    expect(host.runs.map((r) => r.jobId)).toEqual([a.id, b.id]);
+    host.finish(a.id);
+    expect(host.runs.map((r) => r.jobId)).toEqual([a.id, b.id, c.id]);
+    expect(h.jobs.get(c.id).job.status).toBe('running');
+    // Raising the limit starts queued jobs at once.
+    const d = await h.jobs.createUniqueize(uniqueizeInput());
+    expect(h.jobs.get(d.id).job.status).toBe('queued');
+    h.settings.update('general', { maxConcurrentJobs: 3 });
+    h.jobs.settingsChanged();
+    expect(h.jobs.get(d.id).job.status).toBe('running');
+  });
+
+  it('persists the result: status, summary, output dir, final host title and outputs', async () => {
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    host.send({
+      kind: 'event',
+      jobId: job.id,
+      event: {
+        type: 'output',
+        output: {
+          kind: 'page',
+          ordinal: 0,
+          path: '/out/index.html',
+          source: 'https://www.example.com/',
+          status: 'ok',
+          bytes: 10,
+          httpStatus: 200,
+        },
+      },
+    });
+    host.finish(job.id, 'partial', {
+      outputDir: '/out',
+      summary: {
+        durationMs: 9,
+        warnings: ['w'],
+        finalUrl: 'https://www.example.com/',
+        assetsFailed: 1,
+      },
+    });
+    const got = h.jobs.get(job.id);
+    expect(got.job).toMatchObject({
+      status: 'partial',
+      outputDir: '/out',
+      title: 'www.example.com',
+      summary: { assetsFailed: 1, warnings: ['w'] },
+    });
+    expect(got.job.finishedAt).toBeDefined();
+    expect(got.outputs).toEqual([
+      expect.objectContaining({ path: '/out/index.html', httpStatus: 200 }),
+    ]);
+  });
+
+  it('throttles progress to ≤ 10/s, keeps it monotonic, and batches logs and assets', async () => {
+    vi.useFakeTimers();
+    try {
+      h.clock.now = Date.now();
+      const job = await h.jobs.createScrape({
+        url: 'example.com',
+        mode: 'static',
+        outputDir: dir,
+        options: SCRAPE_OPTIONS,
+      });
+      const counters = {
+        assetsDone: 0,
+        assetsTotal: 0,
+        assetsFailed: 0,
+        filesDone: 0,
+        filesTotal: 0,
+      };
+      const ratios = [0.1, 0.3, 0.2, 0.5, 0.4, 0.6];
+      for (const ratio of ratios)
+        host.send({
+          kind: 'event',
+          jobId: job.id,
+          event: { type: 'progress', stage: 'downloading', ratio, counters },
+        });
+      for (let i = 0; i < 5; i++)
+        host.send({
+          kind: 'event',
+          jobId: job.id,
+          event: { type: 'log', level: i === 0 ? 'debug' : 'info', message: `log ${i}` },
+        });
+      host.send({
+        kind: 'assets',
+        jobId: job.id,
+        assets: [
+          {
+            url: 'https://example.com/a.png',
+            type: 'image',
+            status: 'downloaded',
+            attempts: 1,
+            referencedBy: [0],
+          },
+        ],
+      });
+      const progress = () =>
+        h.events
+          .filter((e) => e.event === 'job.progress')
+          .map((e) => (e.payload as JobProgress).ratio);
+      // The initial 0 went out at start; everything else in the same 100 ms window is coalesced.
+      expect(progress()).toEqual([0]);
+      expect(h.jobs.assets(job.id).items).toHaveLength(0);
+      vi.advanceTimersByTime(100);
+      h.clock.now += 100;
+      expect(progress()).toEqual([0, 0.6]);
+      vi.advanceTimersByTime(250);
+      const logBatches = h.events
+        .filter((e) => e.event === 'job.log')
+        .map((e) => (e.payload as JobLog[]).map((l) => l.message));
+      expect(logBatches).toEqual([['log 1', 'log 2', 'log 3', 'log 4']]); // debug not persisted by default
+      expect(h.jobs.assets(job.id).items).toHaveLength(1);
+      host.send({
+        kind: 'event',
+        jobId: job.id,
+        event: { type: 'progress', stage: 'saving', ratio: 0.2, counters },
+      });
+      host.finish(job.id);
+      const all = progress();
+      for (let i = 1; i < all.length; i++) expect(all[i]).toBeGreaterThanOrEqual(all[i - 1]!);
+      expect(all.at(-1)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels queued and running jobs; finished jobs are a CONFLICT', async () => {
+    h.settings.update('general', { maxConcurrentJobs: 1 });
+    const a = await h.jobs.createUniqueize(uniqueizeInput());
+    const b = await h.jobs.createUniqueize(uniqueizeInput());
+    expect(h.jobs.cancel(b.id).status).toBe('cancelled');
+    expect(h.jobs.get(b.id).job.error).toEqual({
+      code: 'CANCELLED',
+      message: 'The job was cancelled.',
+    });
+    expect(h.jobs.cancel(a.id).status).toBe('running');
+    expect(host.cancels).toEqual([a.id]);
+    host.finish(a.id, 'cancelled', {
+      error: { code: 'CANCELLED', message: 'The job was cancelled.' },
+    });
+    expect(h.jobs.get(a.id).job.status).toBe('cancelled');
+    expect((await failure(() => h.jobs.cancel(a.id))).code).toBe('CONFLICT');
+    expect((await failure(() => h.jobs.cancel('missing'))).code).toBe('NOT_FOUND');
+    // The cancelled queued job never reached the host.
+    expect(host.runs.map((r) => r.jobId)).toEqual([a.id]);
+  });
+
+  it('fails running jobs with ENGINE_CRASHED when the host crashes, then keeps going', async () => {
+    h.settings.update('general', { maxConcurrentJobs: 1 });
+    const a = await h.jobs.createUniqueize(uniqueizeInput());
+    const b = await h.jobs.createUniqueize(uniqueizeInput());
+    host.crashNow();
+    expect(h.jobs.get(a.id).job).toMatchObject({
+      status: 'failed',
+      error: { code: 'ENGINE_CRASHED', message: CRASHED_MESSAGE },
+    });
+    expect(h.jobs.get(b.id).job.status).toBe('running');
+    // A late result for the crashed job is ignored.
+    host.finish(a.id);
+    expect(h.jobs.get(a.id).job.status).toBe('failed');
+  });
+
+  it('re-runs with the same input and parent lineage (HIS-3)', async () => {
+    const a = await h.jobs.createUniqueize(uniqueizeInput());
+    host.finish(a.id);
+    const b = await h.jobs.rerun(a.id);
+    expect(b).toMatchObject({ parentJobId: a.id, input: a.input });
+    const sub = join(dir, 'gone');
+    await mkdir(sub);
+    const c = await h.jobs.createUniqueize({ ...uniqueizeInput(), outputDir: sub });
+    host.finish(c.id);
+    await rm(sub, { recursive: true });
+    const e = await failure(() => h.jobs.rerun(c.id));
+    expect(e.code).toBe('VALIDATION_ERROR');
+    expect(e.message).toBe('The original output folder no longer exists — choose a new one');
+  });
+
+  it('prefills "Uniqueize output" from a finished capture (HIS-5)', async () => {
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    expect((await failure(() => h.jobs.uniqueizeOutput(job.id))).code).toBe('CONFLICT');
+    for (const [ordinal, status] of [
+      [0, 'ok'],
+      [1, 'failed'],
+      [2, 'ok'],
+    ] as const) {
+      host.send({
+        kind: 'event',
+        jobId: job.id,
+        event: {
+          type: 'output',
+          output: { kind: 'page', ordinal, path: `/out/p${ordinal}.html`, source: 'u', status },
+        },
+      });
+    }
+    host.finish(job.id, 'succeeded', { outputDir: '/out' });
+    expect(h.jobs.uniqueizeOutput(job.id)).toEqual({
+      files: ['/out/p0.html', '/out/p2.html'],
+      outputDir: '/out',
+      title: 'example.com',
+    });
+  });
+
+  it('deletes finished jobs, skips active ones, and trashes files on request (HIS-6)', async () => {
+    const trashed: string[] = [];
+    const t = createHarness({
+      host: new FakeHost(),
+      deps: { trash: async (p) => void trashed.push(p), pathExists: async () => true },
+    });
+    const th = t.host as FakeHost;
+    const s = await t.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    th.finish(s.id, 'succeeded', { outputDir: '/out/example.com_1' });
+    const u = await t.jobs.createUniqueize(uniqueizeInput());
+    th.send({
+      kind: 'event',
+      jobId: u.id,
+      event: {
+        type: 'output',
+        output: {
+          kind: 'uniqueized',
+          ordinal: 0,
+          path: '/u/a-unique.html',
+          source: '/a.html',
+          status: 'ok',
+        },
+      },
+    });
+    th.finish(u.id);
+    const running = await t.jobs.createUniqueize(uniqueizeInput());
+    const r = await t.jobs.delete([s.id, u.id, running.id, 'missing'], true);
+    expect(r).toEqual({ deleted: 2, skipped: [running.id] });
+    expect(trashed).toEqual(['/out/example.com_1', '/u/a-unique.html']);
+    expect(t.jobs.list().items.map((j) => j.id)).toEqual([running.id]);
+    t.close();
+  });
+
+  it('records lineage only to existing jobs and presets', async () => {
+    const p = h.presets.create({ type: 'uniqueize', name: 'P', options: UNIQUEIZE_OPTIONS });
+    const a = await h.jobs.createUniqueize({
+      ...uniqueizeInput(),
+      presetId: p.id,
+      parentJobId: 'ghost',
+    });
+    expect(h.repo.getRow(a.id)).toMatchObject({ presetId: p.id, parentJobId: null });
+  });
+
+  it('logs main-side lines with redaction and returns NOT_FOUND for unknown jobs', async () => {
+    const t = createHarness({
+      host: new FakeHost(),
+      deps: { redact: (s) => s.replace('secret', '***') },
+    });
+    const job = await t.jobs.createUniqueize(uniqueizeInput());
+    (t.host as FakeHost).finish(job.id);
+    t.jobs.log(job.id, 'warn', 'proxy secret failed');
+    expect(t.jobs.logs(job.id).items.map((l) => l.message)).toEqual(['proxy *** failed']);
+    expect((await failure(() => t.jobs.logs('missing'))).code).toBe('NOT_FOUND');
+    expect((await failure(() => t.jobs.assets('missing'))).code).toBe('NOT_FOUND');
+    expect((await failure(() => t.jobs.get('missing'))).code).toBe('NOT_FOUND');
+    t.close();
+  });
+});
+
+describe('crash recovery (JOB-5, JOB AC 3)', () => {
+  it('marks unfinished jobs interrupted after a restart and removes their temp folders', async () => {
+    const work = await tempDir();
+    const file = join(work, 'scrapper.db');
+    const first = createHarness({ file, host: new FakeHost() });
+    first.settings.update('general', { maxConcurrentJobs: 1 });
+    const running = await first.jobs.createUniqueize(uniqueizeInput());
+    const queued = await first.jobs.createUniqueize(uniqueizeInput());
+    const done = await first.jobs.createUniqueize(uniqueizeInput());
+    first.jobs.cancel(done.id);
+    // Simulate the app being killed: no clean shutdown, the DB is just closed.
+    first.close();
+
+    const removed: string[] = [];
+    const second = createHarness({
+      file,
+      host: new FakeHost(),
+      deps: { removeTempDir: async (id) => void removed.push(id) },
+    });
+    expect(await second.jobs.recover()).toBe(2);
+    for (const id of [running.id, queued.id]) {
+      expect(second.jobs.get(id).job).toMatchObject({
+        status: 'failed',
+        error: { code: 'INTERRUPTED', message: INTERRUPTED_MESSAGE },
+      });
+    }
+    expect(second.jobs.get(done.id).job.status).toBe('cancelled');
+    expect(removed.sort()).toEqual([running.id, queued.id].sort());
+    expect(await second.jobs.recover()).toBe(0);
+    second.close();
+    await rm(work, { recursive: true, force: true });
+  });
+});
+
+describe('end to end through the host runner and the real engine', () => {
+  let server: FixtureServer;
+  beforeAll(async () => {
+    server = await startFixtureServer({
+      '/': send(
+        '<!DOCTYPE html><html><head><link rel="stylesheet" href="/s.css"></head><body><img src="/a.png"><img src="/missing.png"></body></html>',
+      ),
+      '/s.css': send('body{background:url(/bg.png)}', 'text/css'),
+      '/a.png': send(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]),
+        'image/png',
+      ),
+      '/bg.png': send(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 5, 6]),
+        'image/png',
+      ),
+      '/missing.png': send('nope', 'text/plain', 404),
+      '/slow': (_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.write('<html><body>');
+        const t = setTimeout(() => res.end('</body></html>'), 10_000);
+        res.on('close', () => clearTimeout(t));
+      },
+    });
+  });
+  afterAll(async () => {
+    await server.close();
+  });
+
+  const settle = (h: Harness, id: string) =>
+    until(() => !['queued', 'running'].includes(h.jobs.get(id).job.status as JobStatus));
+
+  it('captures a page: partial status, persisted outputs and assets', async () => {
+    const out = await tempDir();
+    const h = createHarness({ host: new InProcessHost() });
+    h.settings.update('network', { retries: 0 });
+    const job = await h.jobs.createScrape({
+      url: server.url('/'),
+      mode: 'static',
+      outputDir: out,
+      options: SCRAPE_OPTIONS,
+    });
+    await settle(h, job.id);
+    const got = h.jobs.get(job.id);
+    expect(got.job.status).toBe('partial');
+    expect(got.job.outputDir).toMatch(/127\.0\.0\.1/);
+    expect(got.outputs).toEqual([
+      expect.objectContaining({ kind: 'page', ordinal: 0, status: 'ok', httpStatus: 200 }),
+    ]);
+    const assets = h.jobs.assets(job.id);
+    expect(assets.counts).toMatchObject({ total: 4, downloaded: 3, failed: 1 });
+    expect(h.jobs.logs(job.id).items.length).toBeGreaterThan(0);
+    h.close();
+    await rm(out, { recursive: true, force: true });
+  });
+
+  it('uniqueizes a file end to end', async () => {
+    const out = await tempDir();
+    const h = createHarness({ host: new InProcessHost() });
+    const job = await h.jobs.createUniqueize({ ...uniqueizeInput(), outputDir: out });
+    await settle(h, job.id);
+    expect(h.jobs.get(job.id)).toMatchObject({
+      job: { status: 'succeeded', summary: { files: 1 } },
+      outputs: [{ kind: 'uniqueized', status: 'ok' }],
+    });
+    expect(await readdir(out)).toEqual(['a-unique.html']);
+    h.close();
+    await rm(out, { recursive: true, force: true });
+  });
+
+  it('cancels a running capture within 1 s and leaves no folder (JOB AC 2)', async () => {
+    const out = await tempDir();
+    const h = createHarness({ host: new InProcessHost() });
+    const job = await h.jobs.createScrape({
+      url: server.url('/slow'),
+      mode: 'static',
+      outputDir: out,
+      options: SCRAPE_OPTIONS,
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const started = Date.now();
+    h.jobs.cancel(job.id);
+    await settle(h, job.id);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(h.jobs.get(job.id).job.status).toBe('cancelled');
+    expect(await readdir(out)).toEqual([]);
+    h.close();
+    await rm(out, { recursive: true, force: true });
+  });
+});

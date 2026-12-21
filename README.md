@@ -21,15 +21,16 @@ pnpm dev          # start the desktop app with HMR
 
 ## Scripts
 
-| Script               | What it does                                                    |
-| -------------------- | --------------------------------------------------------------- |
-| `pnpm dev`           | Run the desktop app in development mode                         |
-| `pnpm build`         | Build main, preload and renderer bundles (`apps/desktop/out`)   |
-| `pnpm lint`          | ESLint over the whole repo (zero warnings allowed)              |
-| `pnpm typecheck`     | `tsc` in every workspace package                                |
-| `pnpm test`          | Vitest unit and integration tests (all projects)                |
-| `pnpm test:coverage` | Tests with V8 coverage                                          |
-| `pnpm e2e`           | Playwright tests against the built app (run `pnpm build` first) |
+| Script                                        | What it does                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| `pnpm dev`                                    | Run the desktop app in development mode                                          |
+| `pnpm build`                                  | Build main, preload and renderer bundles (`apps/desktop/out`)                    |
+| `pnpm lint`                                   | ESLint over the whole repo (zero warnings allowed)                               |
+| `pnpm typecheck`                              | `tsc` in every workspace package                                                 |
+| `pnpm test`                                   | Vitest unit and integration tests (all projects)                                 |
+| `pnpm test:coverage`                          | Tests with V8 coverage                                                           |
+| `pnpm e2e`                                    | Playwright tests against the built app (run `pnpm build` first)                  |
+| `pnpm --filter @scrapper/desktop db:generate` | Generate a new SQL migration after changing `apps/desktop/src/main/db/schema.ts` |
 
 ## Layout
 
@@ -52,6 +53,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 1 — Contracts and engine foundations (URL, names, atomic writes, NET client, fixture server, HTTP/SOCKS5 proxy fixtures)
 - [x] Phase 2 — Capture engine (charset, parse/serialise, filters, HTML+CSS discovery with recursive stylesheets, asset registry, downloads, rewrite, post-processing, save, progress, interactive documents with computed styles); integration scenarios I-1…I-14 green
 - [x] Phase 3 — Uniqueize engine (injectable RNG, transforms T1–T11, PHP protection, collision policy, per-file results, text-rewrite client); I-15…I-17 green, homoglyph involution property test
+- [x] Phase 4 — Desktop core (SQLite + Drizzle schema and bundled migrations; settings, filters (seeded) and presets services; JobService with queue, state machine, persistence, throttled events and crash recovery; engine host in a utilityProcess; typed IPC router with sender checks; electron-log with redaction)
 
 ## Golden files
 

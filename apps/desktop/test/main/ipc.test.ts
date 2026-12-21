@@ -1,0 +1,506 @@
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  CaptureIpcInputs,
+  FULL_EDITION_CHANNELS,
+  IpcInputs,
+  type Channel,
+  type Result,
+} from '@scrapper/contracts';
+import { isValidSelector, parseHtml } from '@scrapper/engine';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AppFailure } from '../../src/main/errors';
+import { PathGuard, registerHandlers, type Platform } from '../../src/main/ipc/handlers';
+import {
+  APP_INVOKE_CHANNEL,
+  CAPTURE_INVOKE_CHANNEL,
+  IpcRouter,
+  type InvokeEvent,
+  type IpcMainLike,
+} from '../../src/main/ipc/router';
+import {
+  createHarness,
+  FakeHost,
+  SCRAPE_OPTIONS,
+  tempDir,
+  UNIQUEIZE_OPTIONS,
+  type Harness,
+} from './helpers';
+
+const APP_URL = 'file:///app/out/renderer/app/index.html';
+const appEvent: InvokeEvent = { sender: { id: 1 }, senderFrame: { url: APP_URL } };
+const capturePageEvent: InvokeEvent = {
+  sender: { id: 7 },
+  senderFrame: { url: 'https://evil.example/' },
+};
+const toolbarEvent: InvokeEvent = {
+  sender: { id: 42 },
+  senderFrame: { url: 'file:///app/out/renderer/capture-toolbar/index.html' },
+};
+
+/** A fake ipcMain that records handlers and lets tests invoke them like a renderer would. */
+class FakeIpcMain implements IpcMainLike {
+  readonly handlers = new Map<string, (e: InvokeEvent, ...args: unknown[]) => unknown>();
+  handle(channel: string, listener: (e: InvokeEvent, ...args: unknown[]) => unknown): void {
+    this.handlers.set(channel, listener);
+  }
+  removeHandler(channel: string): void {
+    this.handlers.delete(channel);
+  }
+  invoke(event: InvokeEvent, channel: string, input?: unknown): Promise<Result<unknown>> {
+    return this.handlers.get(APP_INVOKE_CHANNEL)!(event, channel, input) as Promise<
+      Result<unknown>
+    >;
+  }
+  invokeCapture(event: InvokeEvent, channel: string, input?: unknown): Promise<Result<unknown>> {
+    return this.handlers.get(CAPTURE_INVOKE_CHANNEL)!(event, channel, input) as Promise<
+      Result<unknown>
+    >;
+  }
+}
+
+let dir: string;
+let file: string;
+let h: Harness;
+let ipc: FakeIpcMain;
+let platform: Platform & { opened: string[]; picked: string | null; jsonPath: string | null };
+
+function build(edition: 'full' | 'uniqueizer' = 'full') {
+  h = createHarness({ host: new FakeHost() });
+  ipc = new FakeIpcMain();
+  platform = {
+    opened: [],
+    picked: dir,
+    jsonPath: join(dir, 'export.json'),
+    appInfo: () => ({
+      version: '2.0.0',
+      edition,
+      platform: 'win32',
+      arch: 'x64',
+      userDataDir: '/ud',
+      logsDir: '/ud/logs',
+    }),
+    openPath: async (p) => {
+      platform.opened.push(p);
+      return p.endsWith('broken') ? 'No application' : '';
+    },
+    showItemInFolder: (p) => void platform.opened.push(`show:${p}`),
+    openExternal: async (u) => void platform.opened.push(`ext:${u}`),
+    pickDirectory: async () => platform.picked,
+    pickHtmlFiles: async () => [file],
+    pickSaveJson: async () => platform.jsonPath,
+    pickOpenJson: async () => platform.jsonPath,
+    pathExists: async (p) => !p.includes('gone'),
+  };
+  const router = new IpcRouter({
+    edition,
+    senders: {
+      isAppFrame: (u) => u.startsWith('file:///app/out/renderer/app/'),
+      isCaptureToolbar: (id) => id === 42,
+    },
+    onError: () => undefined,
+  });
+  const probe = parseHtml('');
+  registerHandlers(router, {
+    settings: h.settings,
+    filters: h.filters,
+    presets: h.presets,
+    jobs: h.jobs,
+    repo: h.repo,
+    platform,
+    guard: new PathGuard(h.repo),
+    isValidSelector: (s) => isValidSelector(probe, s),
+  });
+  router.attach(ipc);
+  return router;
+}
+
+const call = (channel: string, input?: unknown) => ipc.invoke(appEvent, channel, input);
+const data = async <T = unknown>(channel: string, input?: unknown): Promise<T> => {
+  const r = await call(channel, input);
+  if (!r.ok) throw new Error(`${channel}: ${r.error.code} ${r.error.message}`);
+  return r.data as T;
+};
+const error = async (channel: string, input?: unknown) => {
+  const r = await call(channel, input);
+  if (r.ok) throw new Error(`${channel} unexpectedly succeeded`);
+  return r.error;
+};
+
+beforeAll(async () => {
+  dir = await tempDir();
+  file = join(dir, 'page.html');
+  await writeFile(file, '<p>x</p>');
+});
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const ALL_CHANNELS = Object.keys(IpcInputs) as Channel[];
+
+describe('router guarantees for every channel', () => {
+  let router: IpcRouter;
+  beforeEach(() => {
+    router = build();
+  });
+
+  it('registers a handler for every channel of the contract', () => {
+    expect(router.registeredChannels.sort()).toEqual([...ALL_CHANNELS].sort());
+  });
+
+  it.each(ALL_CHANNELS)('%s rejects a sender that is not the app renderer', async (channel) => {
+    for (const event of [
+      capturePageEvent,
+      { sender: { id: 1 }, senderFrame: null },
+      toolbarEvent,
+    ]) {
+      const r = await ipc.invoke(event, channel, {});
+      expect(r).toEqual({
+        ok: false,
+        error: { code: 'PERMISSION_DENIED', message: expect.any(String) },
+      });
+    }
+  });
+
+  it.each(ALL_CHANNELS)(
+    '%s returns a VALIDATION_ERROR with issues for malformed input',
+    async (channel) => {
+      const r = await call(channel, {
+        unexpected: 1,
+        id: 42,
+        path: 7,
+        url: 7,
+        paths: 'x',
+        section: 'nope',
+        type: 'x',
+        list: 'x',
+        ids: [],
+        jobId: 1,
+        files: [],
+        title: 7,
+        defaultPath: 7,
+      });
+      expect(r.ok).toBe(false);
+      if (r.ok) return;
+      expect(r.error.code).toBe('VALIDATION_ERROR');
+      expect(r.error.details?.issues).toEqual(
+        expect.arrayContaining([{ path: expect.any(Array), message: expect.any(String) }]),
+      );
+    },
+  );
+
+  it('rejects unknown channels and maps unexpected errors to INTERNAL', async () => {
+    expect((await error('fs.deleteEverything')).code).toBe('VALIDATION_ERROR');
+    expect((await error('__proto__')).code).toBe('VALIDATION_ERROR');
+    h.close(); // every DB access now throws a non-AppFailure error
+    const e = await error('jobs.list', {});
+    expect(e).toEqual({
+      code: 'INTERNAL',
+      message: 'Something went wrong. Details are in the log.',
+    });
+  });
+
+  it('capture channels accept only the capture toolbar', async () => {
+    for (const channel of Object.keys(CaptureIpcInputs)) {
+      expect((await ipc.invokeCapture(appEvent, channel)).ok).toBe(false);
+      expect(await ipc.invokeCapture(capturePageEvent, channel)).toMatchObject({
+        ok: false,
+        error: { code: 'PERMISSION_DENIED' },
+      });
+      // Not registered until Phase 7.
+      expect(await ipc.invokeCapture(toolbarEvent, channel)).toMatchObject({
+        ok: false,
+        error: { code: 'UNSUPPORTED' },
+      });
+    }
+    expect(await ipc.invokeCapture(toolbarEvent, 'capture.nope')).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR' },
+    });
+  });
+});
+
+describe('Uniqueizer edition (ED-1)', () => {
+  it('does not register Full-only channels; they return UNSUPPORTED', async () => {
+    const router = build('uniqueizer');
+    for (const channel of FULL_EDITION_CHANNELS) {
+      expect(router.registeredChannels).not.toContain(channel);
+    }
+    const r = await call('jobs.createScrape', {
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    expect(r).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED' } });
+    expect(await data('app.getInfo')).toMatchObject({ edition: 'uniqueizer' });
+  });
+});
+
+describe('channel behaviour with valid input', () => {
+  beforeEach(() => {
+    build();
+  });
+
+  it('app.*', async () => {
+    expect(await data('app.getInfo')).toMatchObject({ version: '2.0.0', edition: 'full' });
+    expect(await data('app.getInfo', {})).toMatchObject({ platform: 'win32' });
+    // Not an output and not picked: refused.
+    expect((await error('app.openPath', { path: dir })).code).toBe('PERMISSION_DENIED');
+    expect((await error('app.showItemInFolder', { path: file })).code).toBe('PERMISSION_DENIED');
+    await data('dialog.pickDirectory', {});
+    expect(await data('app.openPath', { path: dir })).toBeNull();
+    expect(await data('app.showItemInFolder', { path: file })).toBeNull();
+    expect((await error('app.openPath', { path: join(dir, 'gone') })).message).toBe(
+      'This folder was moved or deleted.',
+    );
+    expect((await error('app.openPath', { path: join(dir, 'broken') })).code).toBe('FS_ERROR');
+    expect((await error('app.openPath', { path: join(dir, '..') })).code).toBe('PERMISSION_DENIED');
+    expect(await data('app.openExternal', { url: 'https://example.com/a b' })).toBeNull();
+    expect(platform.opened).toContain('ext:https://example.com/a%20b');
+    expect((await error('app.openExternal', { url: 'javascript:alert(1)' })).code).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect((await error('app.openExternal', { url: 'https://' })).code).toBe('VALIDATION_ERROR');
+  });
+
+  it('allows opening recorded job outputs', async () => {
+    const job = await data<{ job: { id: string } }>('jobs.createUniqueize', {
+      files: [file],
+      outputDir: dir,
+      options: UNIQUEIZE_OPTIONS,
+    });
+    expect(await data('app.openPath', { path: join(dir, 'page-unique.html') })).toBeNull();
+    expect(job.job.id).toBeTruthy();
+  });
+
+  it('dialog.*', async () => {
+    expect(await data('dialog.pickDirectory', { title: 'Pick' })).toEqual({ path: dir });
+    platform.picked = null;
+    expect(await data('dialog.pickDirectory')).toBeNull();
+    expect(await data('dialog.pickHtmlFiles', {})).toEqual({ paths: [file] });
+  });
+
+  it('validate.*', async () => {
+    expect(await data('validate.url', { url: 'example.com/x' })).toEqual({
+      normalized: 'https://example.com/x',
+      host: 'example.com',
+    });
+    const e = await error('validate.url', { url: 'ftp://x' });
+    expect(e).toEqual({
+      code: 'VALIDATION_ERROR',
+      message: 'Enter a web address that starts with http:// or https://',
+      details: { issues: [{ path: ['url'], message: expect.stringContaining('ftp') }] },
+    });
+    expect(await data('validate.directory', { path: dir })).toEqual({
+      exists: true,
+      writable: true,
+    });
+    expect(await data('validate.directory', { path: join(dir, 'nope') })).toEqual({
+      exists: false,
+      writable: false,
+    });
+    const r = await data<{ results: Array<Record<string, unknown>> }>('validate.htmlFiles', {
+      paths: [file, join(dir, 'x.txt')],
+    });
+    expect(r.results[0]).toEqual({ path: file, ok: true, size: 8 });
+    expect(r.results[1]).toMatchObject({ ok: false, reason: 'missing' });
+  });
+
+  it('settings.*', async () => {
+    expect(await data('settings.get')).toMatchObject({ general: { theme: 'system' } });
+    expect(
+      await data('settings.update', { section: 'general', patch: { theme: 'dark' } }),
+    ).toMatchObject({ general: { theme: 'dark' } });
+    const bad = await error('settings.update', {
+      section: 'network',
+      patch: { proxy: { port: 0 } },
+    });
+    expect(bad.code).toBe('VALIDATION_ERROR');
+    expect(
+      await data('settings.setSecret', { key: 'proxyPassword', value: 'hunter22' }),
+    ).toBeNull();
+    const s = await data<object>('settings.get');
+    expect(JSON.stringify(s)).not.toContain('hunter22');
+    expect(await data('settings.reset', { section: 'general' })).toMatchObject({
+      general: { theme: 'system' },
+    });
+    expect(await data('settings.export')).toEqual({ path: platform.jsonPath });
+    const exported = await readFile(platform.jsonPath!, 'utf8');
+    expect(exported).not.toContain('hunter22');
+    expect(await data('settings.import', {})).toEqual({
+      path: platform.jsonPath,
+      presets: 0,
+      filters: 0,
+    });
+    await writeFile(platform.jsonPath!, '{"schemaVersion":"x"}');
+    expect((await error('settings.import')).code).toBe('VALIDATION_ERROR');
+    platform.jsonPath = join(dir, 'missing.json');
+    expect((await error('settings.import')).code).toBe('FS_ERROR');
+    platform.jsonPath = null;
+    expect(await data('settings.export')).toBeNull();
+    expect(await data('settings.import')).toBeNull();
+  });
+
+  it('filters.*', async () => {
+    const all = await data<unknown[]>('filters.list');
+    expect(all.length).toBeGreaterThan(50);
+    expect((await data<unknown[]>('filters.list', { list: 'src_keyword' })).length).toBeLessThan(
+      all.length,
+    );
+    const rule = await data<{ id: string }>('filters.create', {
+      list: 'inline_keyword',
+      value: ' myTracker( ',
+      note: 'n',
+    });
+    expect(rule).toMatchObject({ value: 'myTracker(', builtin: false });
+    expect(
+      (await error('filters.create', { list: 'inline_keyword', value: 'myTracker(' })).code,
+    ).toBe('CONFLICT');
+    expect(await error('filters.create', { list: 'element_selector', value: 'a[' })).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'Not a valid CSS selector',
+    });
+    expect(await data('filters.update', { id: rule.id, enabled: false, note: null })).toMatchObject(
+      { enabled: false },
+    );
+    expect(await data('filters.update', { id: rule.id, value: 'other(' })).toMatchObject({
+      value: 'other(',
+    });
+    expect((await error('filters.update', { id: 'nope', enabled: true })).code).toBe('NOT_FOUND');
+    expect(await data('filters.delete', { id: rule.id })).toBeNull();
+    expect(
+      (await data<unknown[]>('filters.resetDefaults', { list: 'inline_keyword' })).length,
+    ).toBeGreaterThan(0);
+    expect((await data<unknown[]>('filters.resetDefaults')).length).toBe(all.length);
+  });
+
+  it('presets.*', async () => {
+    const p = await data<{ id: string }>('presets.create', {
+      type: 'uniqueize',
+      name: 'Mine',
+      options: UNIQUEIZE_OPTIONS,
+      isDefault: true,
+    });
+    expect(
+      await error('presets.create', {
+        type: 'uniqueize',
+        name: 'mine',
+        options: UNIQUEIZE_OPTIONS,
+      }),
+    ).toMatchObject({ code: 'CONFLICT', message: 'A preset with this name already exists' });
+    expect(await data('presets.list', { type: 'uniqueize' })).toEqual([
+      expect.objectContaining({ name: 'Mine', isDefault: true }),
+    ]);
+    expect(
+      await data('presets.update', {
+        id: p.id,
+        name: 'Renamed',
+        options: UNIQUEIZE_OPTIONS,
+        isDefault: false,
+      }),
+    ).toMatchObject({ name: 'Renamed', isDefault: false });
+    expect(await data('presets.delete', { id: p.id })).toBeNull();
+    expect((await error('presets.delete', { id: p.id })).code).toBe('NOT_FOUND');
+  });
+
+  it('jobs.*', async () => {
+    const host = h.host as FakeHost;
+    const s = await data<{ job: { id: string; status: string } }>('jobs.createScrape', {
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    expect(s.job.status).toBe('running');
+    expect(
+      await error('jobs.createScrape', {
+        url: 'example.com',
+        mode: 'static',
+        outputDir: dir,
+        options: { ...SCRAPE_OPTIONS, computedStyles: true },
+      }),
+    ).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: {
+        issues: [
+          {
+            path: ['options', 'computedStyles'],
+            message: 'Computed styles are only available in interactive mode',
+          },
+        ],
+      },
+    });
+    expect(
+      (
+        await error('jobs.createScrape', {
+          url: 'example.com',
+          mode: 'static',
+          outputDir: join(dir, 'nope'),
+          options: SCRAPE_OPTIONS,
+        })
+      ).code,
+    ).toBe('FS_ERROR');
+    const u = await data<{ job: { id: string } }>('jobs.createUniqueize', {
+      files: [file],
+      outputDir: dir,
+      options: UNIQUEIZE_OPTIONS,
+    });
+    expect(
+      (
+        await error('jobs.createUniqueize', {
+          files: [file, file],
+          outputDir: dir,
+          options: UNIQUEIZE_OPTIONS,
+        })
+      ).code,
+    ).toBe('VALIDATION_ERROR');
+    expect(await data('jobs.get', { id: u.job.id })).toMatchObject({
+      job: { id: u.job.id },
+      outputs: [],
+    });
+    expect((await error('jobs.get', { id: 'nope' })).code).toBe('NOT_FOUND');
+    expect(await data('jobs.list', { q: 'example', limit: 10 })).toMatchObject({
+      total: 1,
+      items: [{ id: s.job.id }],
+    });
+    expect(await data('jobs.list')).toMatchObject({ total: 2 });
+    expect(await data('jobs.assets', { id: s.job.id, status: ['failed'] })).toMatchObject({
+      items: [],
+      counts: { total: 0 },
+    });
+    expect(await data('jobs.logs', { id: s.job.id, limit: 10 })).toEqual({ items: [] });
+    expect(await data('jobs.cancel', { id: u.job.id })).toMatchObject({
+      job: { status: 'running' },
+    });
+    host.finish(u.job.id, 'cancelled');
+    expect((await error('jobs.cancel', { id: u.job.id })).code).toBe('CONFLICT');
+    expect((await error('jobs.delete', { ids: [], deleteFiles: false })).code).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect(await data('jobs.delete', { ids: [s.job.id, u.job.id], deleteFiles: false })).toEqual({
+      deleted: 1,
+      skipped: [s.job.id],
+    });
+    host.finish(s.job.id, 'succeeded', { outputDir: dir });
+    expect(await data('jobs.uniqueizeOutput', { id: s.job.id })).toEqual({
+      files: [],
+      outputDir: dir,
+      title: 'example.com',
+    });
+    expect(await data('jobs.rerun', { id: s.job.id })).toMatchObject({
+      job: { parentJobId: s.job.id },
+    });
+    for (const channel of ['jobs.retryFailedAssets', 'jobs.focusCapture'] as const) {
+      expect((await error(channel, { id: s.job.id })).code).toBe('UNSUPPORTED');
+    }
+    expect((await error('preview.open', { jobId: s.job.id, ordinal: 0 })).code).toBe('UNSUPPORTED');
+    expect((await error('updates.check')).code).toBe('UNSUPPORTED');
+    expect((await error('updates.install')).code).toBe('UNSUPPORTED');
+  });
+
+  it('maps AppFailure to its own code and message', () => {
+    const f = new AppFailure('CONFLICT', 'x', { a: 1 });
+    expect(f.toAppError()).toEqual({ code: 'CONFLICT', message: 'x', details: { a: 1 } });
+  });
+});

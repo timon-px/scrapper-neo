@@ -9,6 +9,7 @@
     "src/preload",
     "src/engine-host",
     "src/shared",
-    "test/main"
+    "test/main",
+    "../../packages/engine/src/types"
   ]
 }

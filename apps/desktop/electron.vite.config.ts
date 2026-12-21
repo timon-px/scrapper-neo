@@ -15,7 +15,11 @@ export default defineConfig({
     build: {
       externalizeDeps: { exclude: workspacePackages },
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/main/index.ts') },
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // utilityProcess entry (ARCH-2).
+          'engine-host': resolve(__dirname, 'src/engine-host/index.ts'),
+        },
       },
     },
   },
