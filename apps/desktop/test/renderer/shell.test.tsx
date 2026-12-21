@@ -94,6 +94,13 @@ describe('app shell', () => {
     const user = userEvent.setup();
     renderApp('/capture');
     await screen.findByRole('heading', { level: 1, name: 'Capture' });
+    // Typing ? in the focused URL field types it; outside a field it opens the sheet.
+    const url = await screen.findByLabelText('Page address');
+    await waitFor(() => expect(url).toHaveFocus());
+    await user.keyboard('?');
+    expect(url).toHaveValue('?');
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('heading', { level: 1, name: 'Capture' }));
     await user.keyboard('?');
     const sheet = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(within(sheet).getByText('Ctrl+Shift+U')).toBeInTheDocument();

@@ -33,7 +33,11 @@ describe('normalizeUrl (SCR-IN-1)', () => {
 
   it('accepts localhost with a port and IP literals', () => {
     expect(okUrl('http://localhost:3000')).toBe('http://localhost:3000/');
-    expect(okUrl('localhost:3000/x')).toBe('https://localhost:3000/x');
+    expect(okUrl('localhost:3000/x')).toBe('http://localhost:3000/x');
+    expect(okUrl('127.0.0.1:8080')).toBe('http://127.0.0.1:8080/');
+    expect(okUrl('localhost')).toBe('http://localhost/');
+    expect(okUrl('localhost.example.com:8080/x')).toBe('https://localhost.example.com:8080/x');
+    expect(okUrl('example.com:8443/x')).toBe('https://example.com:8443/x');
     expect(okUrl('http://127.0.0.1:8080/')).toBe('http://127.0.0.1:8080/');
     expect(okUrl('http://[::1]:8080/')).toBe('http://[::1]:8080/');
   });

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, vi } from 'vitest';
 
 // jsdom gaps used by Radix, cmdk and the shell.
@@ -29,6 +30,7 @@ Element.prototype.releasePointerCapture ??= () => undefined;
 Element.prototype.setPointerCapture ??= () => undefined;
 
 afterEach(() => {
+  toast.dismiss();
   cleanup();
   vi.useRealTimers();
 });

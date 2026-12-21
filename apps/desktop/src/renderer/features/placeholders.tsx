@@ -26,15 +26,6 @@ export function ScreenPlaceholder({
   );
 }
 
-export function CaptureScreen() {
-  return (
-    <ScreenPlaceholder
-      title="Capture"
-      subtitle="Save a web page with its assets for offline use."
-    />
-  );
-}
-
 export function UniqueizeScreen() {
   return (
     <ScreenPlaceholder
@@ -46,15 +37,6 @@ export function UniqueizeScreen() {
 
 export function HistoryScreen() {
   return <ScreenPlaceholder title="History" subtitle="Every capture and uniqueize job." />;
-}
-
-export function JobScreen({ jobId }: { jobId: string }) {
-  return (
-    <ScreenPlaceholder
-      title="Job"
-      subtitle={<span className="font-mono text-code">{jobId}</span>}
-    />
-  );
 }
 
 export function SettingsScreen({ label }: { label: string }) {

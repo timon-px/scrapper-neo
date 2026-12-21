@@ -1,5 +1,10 @@
 import {
   defaultSettings,
+  type AppError,
+  type JobAsset,
+  type JobLog,
+  type JobOutput,
+  type Preset,
   toPublicSettings,
   type JobDTO,
   type Result,
@@ -18,7 +23,22 @@ function deepMergeForTests<T>(base: T, patch: Record<string, unknown>): T {
   return out as T;
 }
 
+/** Throw from a handler to answer `{ok:false}`. */
+export class FakeFailure extends Error {
+  constructor(
+    readonly code: AppError['code'],
+    message: string,
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
 export interface FakeApi {
+  presets: Preset[];
+  outputs: Record<string, JobOutput[]>;
+  assets: Record<string, JobAsset[]>;
+  logs: Record<string, JobLog[]>;
   calls: Array<{ channel: string; input: unknown }>;
   settings: Settings;
   jobs: JobDTO[];
@@ -41,6 +61,10 @@ export function installFakeApi(
   const listeners = new Map<string, Set<(p: unknown) => void>>();
   const api: FakeApi = {
     calls: [],
+    presets: [],
+    outputs: {},
+    assets: {},
+    logs: {},
     settings: toPublicSettings(stored),
     jobs: [],
     startupError: opts.startupError ?? null,
@@ -75,8 +99,85 @@ export function installFakeApi(
         };
         return api.settings;
       }
-      case 'jobs.list':
-        return { items: api.jobs, nextCursor: null, total: api.jobs.length };
+      case 'jobs.list': {
+        const f = (input ?? {}) as { type?: string; status?: string[]; limit?: number };
+        const items = api.jobs
+          .filter(
+            (j) => (!f.type || j.type === f.type) && (!f.status || f.status.includes(j.status)),
+          )
+          .slice(0, f.limit ?? 50);
+        return { items, total: items.length };
+      }
+      case 'presets.list':
+        return api.presets;
+      case 'validate.url': {
+        const raw = (input as { url: string }).url.trim();
+        const withScheme = /^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`;
+        let u: URL;
+        try {
+          u = new URL(withScheme);
+        } catch {
+          throw new FakeFailure('VALIDATION_ERROR', 'Invalid URL', {
+            issues: [{ path: ['url'], message: 'bad' }],
+          });
+        }
+        if (
+          !/^https?:$/.test(u.protocol) ||
+          (!u.hostname.includes('.') && u.hostname !== 'localhost')
+        ) {
+          throw new FakeFailure('VALIDATION_ERROR', 'Invalid URL', {
+            issues: [{ path: ['url'], message: 'bad' }],
+          });
+        }
+        return { normalized: u.href, host: u.host };
+      }
+      case 'validate.directory': {
+        const path = (input as { path: string }).path;
+        return { exists: !path.includes('missing'), writable: !path.includes('readonly') };
+      }
+      case 'jobs.createScrape': {
+        const i = input as { url: string; mode: 'static' | 'interactive'; outputDir: string };
+        const job = {
+          id: `J${api.jobs.length + 1}`,
+          type: 'scrape',
+          mode: i.mode,
+          status: 'queued',
+          title: new URL(i.url).host,
+          input,
+          options: {},
+          createdAt: Date.now(),
+        } as JobDTO;
+        api.jobs.unshift(job);
+        return { job };
+      }
+      case 'jobs.get': {
+        const id = (input as { id: string }).id;
+        const job = api.jobs.find((j) => j.id === id);
+        if (!job) throw new FakeFailure('NOT_FOUND', 'This job no longer exists.');
+        return { job, outputs: api.outputs[id] ?? [] };
+      }
+      case 'jobs.assets': {
+        const { id, status } = input as { id: string; status?: string[] };
+        const all = api.assets[id] ?? [];
+        const items = status ? all.filter((a) => status.includes(a.status)) : all;
+        const count = (st: string) => all.filter((a) => a.status === st).length;
+        return {
+          items,
+          counts: {
+            total: all.length,
+            downloaded: count('downloaded'),
+            failed: count('failed'),
+            skipped: count('skipped'),
+            pending: count('pending'),
+          },
+        };
+      }
+      case 'jobs.logs':
+        return { items: api.logs[(input as { id: string }).id] ?? [] };
+      case 'jobs.cancel': {
+        const job = api.jobs.find((j) => j.id === (input as { id: string }).id)!;
+        return { job };
+      }
       case 'dialog.pickDirectory':
         return { path: 'D:\\Out' };
       default:
@@ -90,6 +191,16 @@ export function installFakeApi(
       try {
         return { ok: true, data: answer(channel, input) as T };
       } catch (e) {
+        if (e instanceof FakeFailure) {
+          return {
+            ok: false,
+            error: {
+              code: e.code,
+              message: e.message,
+              ...(e.details ? { details: e.details } : {}),
+            },
+          };
+        }
         return {
           ok: false,
           error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) },

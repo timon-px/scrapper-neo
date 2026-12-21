@@ -145,12 +145,18 @@ test.describe('app shell', () => {
         for (const theme of ['light', 'dark'] as const) {
           await setTheme(page, theme);
           await page.mouse.move(width - 1, 719);
+          // No focus ring: the Capture screen focuses the URL field when it mounts.
+          await page.getByLabel('Page address').blur();
           await expect(page).toHaveScreenshot(`shell-${width}-${theme}.png`, {
             animations: 'disabled',
             caret: 'hide',
             maxDiffPixelRatio: 0.01,
-            // The version changes with every release.
-            mask: [page.getByText(/^v\d+\.\d+/)],
+            mask: [
+              // The version changes with every release.
+              page.getByText(/^v\d+\.\d+/),
+              // The default output folder contains the machine's user folder.
+              page.getByLabel('Save to'),
+            ],
           });
         }
       }

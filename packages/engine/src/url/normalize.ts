@@ -7,6 +7,8 @@ export type NormalizeResult =
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 /** `host:port…` (e.g. `localhost:3000/x`) is a host with a port, not a scheme. */
 const HOST_PORT_RE = /^[a-z0-9.-]+:\d{1,5}(?:[/?#]|$)/i;
+/** Scheme-less loopback hosts get http:// (local servers rarely have TLS; E2E journey 2). */
+const LOOPBACK_RE = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:[/?#]|$)/i;
 export const MAX_URL_LENGTH = 2048;
 
 export const URL_MESSAGES = {
@@ -27,6 +29,7 @@ export function normalizeUrl(raw: string): NormalizeResult {
   if (!value) return fail(URL_MESSAGES.empty, 'Empty value');
 
   if (value.startsWith('//')) value = `https:${value}`;
+  else if (LOOPBACK_RE.test(value)) value = `http://${value}`;
   else if (!SCHEME_RE.test(value) || HOST_PORT_RE.test(value)) value = `https://${value}`;
 
   let url: URL;

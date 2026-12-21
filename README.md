@@ -55,6 +55,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 3 — Uniqueize engine (injectable RNG, transforms T1–T11, PHP protection, collision policy, per-file results, text-rewrite client); I-15…I-17 green, homoglyph involution property test
 - [x] Phase 4 — Desktop core (SQLite + Drizzle schema and bundled migrations; settings, filters (seeded) and presets services; JobService with queue, state machine, persistence, throttled events and crash recovery; engine host in a utilityProcess; typed IPC router with sender checks; electron-log with redaction)
 - [x] Phase 5 — Design system and app shell (light/dark tokens with a WCAG contrast test, Inter and JetBrains Mono, `components/ui` on Radix + Tailwind 4, sidebar with rail and activity indicator, hash-history routing with per-route error boundaries, toasts, command palette, keyboard shortcuts and sheet, first-run notice, blocking start-up error screen, remembered window bounds); axe-clean shell in both themes; screenshot baselines
+- [x] Phase 6 — Capture UI (Capture screen with URL normalisation hint, inline validation, presets and global paste; recent captures; job detail with live stage progress, result summary, failure help, Pages/Files, Assets and Log tabs, cancel, re-run, delete, copy summary, open folder and reveal; after-job toasts and OS notifications); E2E journeys 1–3 and 5
 
 ## Screenshot baselines
 

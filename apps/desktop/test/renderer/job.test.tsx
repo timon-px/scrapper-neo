@@ -1,0 +1,329 @@
+import type { JobAsset, JobDTO } from '@scrapper/contracts';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { sortAssets } from '../../src/renderer/features/job/JobTabs';
+import { summaryText } from '../../src/renderer/features/job/JobScreen';
+import { whatYouCanTry } from '../../src/renderer/lib/error-help';
+import { useUi } from '../../src/renderer/lib/store';
+import { expectAxeClean, renderApp } from './render-app';
+
+const NOW = Date.now();
+
+function job(over: Partial<JobDTO> = {}): JobDTO {
+  return {
+    id: 'J1',
+    type: 'scrape',
+    mode: 'static',
+    status: 'succeeded',
+    title: 'shop.example',
+    input: {
+      url: 'https://shop.example/',
+      mode: 'static',
+      outputDir: 'C:\\out',
+      options: {},
+    } as never,
+    options: {},
+    outputDir: 'C:\\out\\shop.example_2026-12-21_14-30-05',
+    createdAt: NOW - 60_000,
+    startedAt: NOW - 60_000,
+    finishedAt: NOW - 50_000,
+    summary: {
+      pages: 1,
+      assetsTotal: 44,
+      assetsDownloaded: 42,
+      assetsFailed: 2,
+      bytes: 1_572_864,
+      durationMs: 10_400,
+      warnings: ['2 assets were kept as remote links'],
+    },
+    ...over,
+  };
+}
+
+function asset(over: Partial<JobAsset>): JobAsset {
+  return {
+    id: over.url ?? 'a',
+    jobId: 'J1',
+    url: 'https://shop.example/a.css',
+    type: 'stylesheet',
+    status: 'downloaded',
+    attempts: 1,
+    referencedBy: [0],
+    ...over,
+  };
+}
+
+describe('Job detail', () => {
+  it('shows a finished capture: header, result tiles, warnings and output path', async () => {
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [job()];
+      api.outputs.J1 = [
+        {
+          id: 'O1',
+          jobId: 'J1',
+          kind: 'page',
+          ordinal: 0,
+          path: 'C:\\out\\shop.example_2026-12-21_14-30-05\\index.html',
+          source: 'https://shop.example/',
+          status: 'ok',
+          bytes: 20_480,
+        },
+      ];
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'shop.example' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Succeeded')).toBeInTheDocument();
+    expect(screen.getByText(/Capture · Static · Started 1 min ago · 10\.4 s/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open folder' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Re-run' })).toBeInTheDocument();
+    expect(screen.getByText('Assets downloaded').nextSibling).toHaveTextContent('42');
+    expect(screen.getByText('1.5 MB')).toBeInTheDocument();
+    expect(screen.getByText('2 assets were kept as remote links')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reveal' })).toBeInTheDocument();
+    const pages = screen.getByRole('tabpanel');
+    expect(within(pages).getByText('index.html')).toBeInTheDocument();
+    expect(within(pages).getByText('Saved')).toBeInTheDocument();
+  });
+
+  it('assets tab sorts failed rows first and filters by status', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job()];
+      fake.assets.J1 = [
+        asset({ url: 'https://shop.example/a.css' }),
+        asset({
+          url: 'https://shop.example/missing.png',
+          type: 'image',
+          status: 'failed',
+          httpStatus: 404,
+          error: 'HTTP 404',
+        }),
+        asset({ url: 'https://cdn.example/x.js', type: 'script', status: 'skipped' }),
+      ];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    await user.click(screen.getByRole('tab', { name: 'Assets' }));
+    const panel = await screen.findByRole('tabpanel');
+    const rows = await within(panel).findAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Failed');
+    expect(rows[1]).toHaveTextContent('missing.png');
+    expect(within(panel).getByText('Kept remote')).toBeInTheDocument();
+    expect(within(panel).getByText('1 downloaded · 1 failed · 3 total')).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('combobox', { name: 'Status' }));
+    await user.click(await screen.findByRole('option', { name: 'Failed' }));
+    await waitFor(() =>
+      expect(api.calls.filter((c) => c.channel === 'jobs.assets').at(-1)?.input).toMatchObject({
+        status: ['failed'],
+      }),
+    );
+  });
+
+  it('empty assets and log tabs use the spec copy', async () => {
+    const user = userEvent.setup();
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [job()];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    await user.click(screen.getByRole('tab', { name: 'Assets' }));
+    expect(await screen.findByText('No assets were found on this page.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Log' }));
+    expect(await screen.findByText('No log entries.')).toBeInTheDocument();
+  });
+
+  it('shows live progress for a running job and announces the stage', async () => {
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [
+        job({
+          status: 'running',
+          summary: undefined,
+          finishedAt: undefined,
+          startedAt: Date.now(),
+        }),
+      ];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    act(() =>
+      useUi.getState().setProgress({
+        jobId: 'J1',
+        stage: 'downloading',
+        ratio: 0.5,
+        counters: {
+          assetsDone: 84,
+          assetsTotal: 142,
+          assetsFailed: 2,
+          filesDone: 0,
+          filesTotal: 0,
+        },
+        message: 'https://shop.example/img/hero.webp',
+      }),
+    );
+    expect(await screen.findByText('Assets 84 / 142 · 2 failed')).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Job progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    );
+    expect(screen.getByText('Downloading assets')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByText('https://shop.example/img/hero.webp')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open folder' })).not.toBeInTheDocument();
+  });
+
+  it('cancels a job that just started without asking', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job({ status: 'running', summary: undefined, startedAt: Date.now() })];
+    });
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(api.calls).toContainEqual({ channel: 'jobs.cancel', input: { id: 'J1' } });
+  });
+
+  it('asks before cancelling a job that has run for more than 10 s', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job({ status: 'running', summary: undefined, startedAt: Date.now() - 30_000 })];
+    });
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel this job?' });
+    expect(api.calls.some((c) => c.channel === 'jobs.cancel')).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel job' }));
+    await waitFor(() =>
+      expect(api.calls).toContainEqual({ channel: 'jobs.cancel', input: { id: 'J1' } }),
+    );
+  });
+
+  it('shows a failed job with what to try and no Open folder', async () => {
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [
+        job({
+          status: 'failed',
+          summary: undefined,
+          error: { code: 'NETWORK_ERROR', message: "The site couldn't be reached." },
+        }),
+      ];
+    });
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText("The site couldn't be reached.")).toBeInTheDocument();
+    expect(within(alert).getByText('What you can try')).toBeInTheDocument();
+    expect(within(alert).getByText(whatYouCanTry('NETWORK_ERROR')[0]!)).toBeInTheDocument();
+    expect(within(alert).getByRole('button', { name: 'Copy details' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open folder' })).not.toBeInTheDocument();
+  });
+
+  it('shows an empty state when the job was deleted', async () => {
+    renderApp('/jobs/NOPE');
+    expect(await screen.findByText('This job no longer exists')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to History' })).toHaveAttribute(
+      'href',
+      '/history',
+    );
+  });
+
+  it('re-runs into a new job', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [job()];
+      api.handlers['jobs.rerun'] = () => {
+        const next = job({ id: 'J2', status: 'queued', summary: undefined });
+        api.jobs.unshift(next);
+        return { job: next };
+      };
+    });
+    await user.click(await screen.findByRole('button', { name: 'Re-run' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/J2'));
+  });
+
+  it('deletes from the overflow menu', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [job()];
+      fake.handlers['jobs.delete'] = () => ({ deleted: 1, skipped: [] });
+    });
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this job?' });
+    await user.click(
+      within(dialog).getByRole('switch', { name: 'Also move the output files to the trash' }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/history'));
+    expect(api.calls).toContainEqual({
+      channel: 'jobs.delete',
+      input: { ids: ['J1'], deleteFiles: true },
+    });
+  });
+
+  it('has no axe violations (finished and failed)', async () => {
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [job()];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    await expectAxeClean();
+  });
+});
+
+describe('after-job toasts and notification clicks', () => {
+  it('toasts a live completion with Open folder, once', async () => {
+    const { api } = renderApp('/capture', {}, (fake) => {
+      fake.jobs = [];
+    });
+    await screen.findByLabelText('Page address');
+    act(() => api.emit('job.updated', job({ status: 'running', finishedAt: undefined })));
+    act(() => api.emit('job.updated', job()));
+    act(() => api.emit('job.updated', job()));
+    expect(await screen.findByText('Capture finished')).toBeInTheDocument();
+    expect(screen.getAllByText('Capture finished')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Open folder' })).toBeInTheDocument();
+  });
+
+  it('stays quiet when afterJob is nothing', async () => {
+    const { api } = renderApp('/capture', {}, (fake) => {
+      fake.settings = {
+        ...fake.settings,
+        general: { ...fake.settings.general, afterJob: 'nothing' },
+      };
+    });
+    await screen.findByLabelText('Page address');
+    act(() => api.emit('job.updated', job({ status: 'running', finishedAt: undefined })));
+    act(() => api.emit('job.updated', job()));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Capture finished')).not.toBeInTheDocument();
+  });
+
+  it('opens the job when the OS notification is clicked', async () => {
+    const { api, router } = renderApp('/capture', {}, (fake) => {
+      fake.jobs = [job()];
+    });
+    await screen.findByLabelText('Page address');
+    act(() => api.emit('app.openJob', { id: 'J1' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/J1'));
+  });
+});
+
+describe('helpers', () => {
+  it('sorts failed assets first', () => {
+    const sorted = sortAssets([
+      asset({ url: 'b', status: 'downloaded' }),
+      asset({ url: 'a', status: 'skipped' }),
+      asset({ url: 'c', status: 'failed' }),
+    ]);
+    expect(sorted.map((a) => a.url)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('builds a plain-text summary', () => {
+    const text = summaryText(job(), []);
+    expect(text).toContain('shop.example — succeeded');
+    expect(text).toContain('Assets downloaded: 42 of 44');
+    expect(text).toContain('Size: 1.5 MB');
+    expect(text).toContain('Warning: 2 assets were kept as remote links');
+  });
+
+  it('falls back to generic suggestions for unknown codes', () => {
+    expect(whatYouCanTry('SOMETHING')).toEqual([
+      'Re-run the job.',
+      'Use Copy details to share what happened.',
+    ]);
+  });
+});

@@ -1,4 +1,10 @@
-import type { JobDTO, Settings, SettingsSection } from '@scrapper/contracts';
+import type {
+  AssetStatus,
+  AssetType,
+  JobDTO,
+  Settings,
+  SettingsSection,
+} from '@scrapper/contracts';
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { call } from './api';
 
@@ -19,6 +25,7 @@ export const keys = {
   activeJobs: ['jobs', 'active'] as const,
   recentJobs: ['jobs', 'recent'] as const,
   job: (id: string) => ['jobs', 'detail', id] as const,
+  presets: (type: string) => ['presets', type] as const,
 };
 
 export const ACTIVE_STATUSES = ['queued', 'awaiting_capture', 'running'] as const;
@@ -65,4 +72,38 @@ export function useRecentJobs(limit = 10) {
 
 export function useJob(id: string) {
   return useQuery({ queryKey: keys.job(id), queryFn: () => call('jobs.get', { id }) });
+}
+
+export function usePresets(type: 'scrape' | 'uniqueize') {
+  return useQuery({ queryKey: keys.presets(type), queryFn: () => call('presets.list', { type }) });
+}
+
+export function useRecentScrapes(limit = 5) {
+  return useQuery({
+    queryKey: [...keys.recentJobs, 'scrape', limit],
+    queryFn: async (): Promise<JobDTO[]> =>
+      (await call('jobs.list', { type: 'scrape', limit })).items,
+  });
+}
+
+export function useJobAssets(
+  id: string,
+  filter: { status?: AssetStatus[]; type?: AssetType[]; q?: string } = {},
+  enabled = true,
+  live = false,
+) {
+  return useQuery({
+    queryKey: [...keys.job(id), 'assets', filter],
+    // Assets are persisted in batches while a job runs; poll instead of an event per asset.
+    refetchInterval: live ? 1000 : false,
+    queryFn: () => call('jobs.assets', { id, limit: 500, ...filter }),
+    enabled,
+  });
+}
+
+export function useJobLogs(id: string) {
+  return useQuery({
+    queryKey: [...keys.job(id), 'logs'],
+    queryFn: async () => (await call('jobs.logs', { id, limit: 1000 })).items,
+  });
 }

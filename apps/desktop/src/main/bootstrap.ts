@@ -1,9 +1,15 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { defaultSettings, type AppEvents, type StartupError } from '@scrapper/contracts';
+import {
+  defaultSettings,
+  type AppEvents,
+  type JobDTO,
+  type StartupError,
+} from '@scrapper/contracts';
 import { isValidSelector, parseHtml } from '@scrapper/engine';
-import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, Notification, shell } from 'electron';
+import { AfterJob } from './after-job';
 import { ulid } from 'ulid';
 import { MigrationError, openDatabase, type DbHandle } from './db';
 import { PathGuard, registerFatalHandlers, registerHandlers } from './ipc/handlers';
@@ -140,12 +146,37 @@ export async function bootstrap(): Promise<AppCore> {
   );
   const tmpRoot = join(userData, 'tmp');
   const platform = electronPlatform(logsDir);
+  const afterJob = new AfterJob({
+    afterJob: () => settings.getStored().general.afterJob,
+    isFocused: () => BrowserWindow.getFocusedWindow() !== null,
+    notify: ({ title, body, onClick }) => {
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body });
+      n.on('click', onClick);
+      n.show();
+    },
+    openFolder: (dir) => {
+      void shell.openPath(dir).then((e) => e && log.warn(`Opening the output folder failed: ${e}`));
+    },
+    showJob: (id) => {
+      const [win] = BrowserWindow.getAllWindows();
+      if (!win) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      broadcast('app.openJob', { id });
+    },
+  });
+  const emit = <E extends keyof AppEvents>(event: E, payload: AppEvents[E]) => {
+    broadcast(event, payload);
+    if (event === 'job.updated') afterJob.onJobUpdated(payload as JobDTO);
+  };
   const jobs = new JobService({
     repo,
     settings,
     filters,
     host,
-    emit: broadcast,
+    emit,
     now,
     newId,
     removeTempDir: (jobId) => rm(join(tmpRoot, jobId), { recursive: true, force: true }),

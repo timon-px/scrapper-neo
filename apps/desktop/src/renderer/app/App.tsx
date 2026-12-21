@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery, type QueryClient } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Toaster } from '../components/ui/toast';
 import { TooltipProvider } from '../components/ui/tooltip';
 import { StartupErrorScreen } from '../features/shell/errors';
@@ -24,7 +24,11 @@ function Chrome({ children }: { children: ReactNode }) {
 }
 
 function Root({ router }: { router: ReturnType<typeof createAppRouter> }) {
-  useAppEvents();
+  const openJob = useCallback(
+    (id: string) => void router.navigate({ to: '/jobs/$jobId', params: { jobId: id } }),
+    [router],
+  );
+  useAppEvents({ openJob });
   const startup = useQuery({
     queryKey: keys.startupError,
     queryFn: () => call('app.getStartupError'),

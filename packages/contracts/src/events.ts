@@ -36,5 +36,7 @@ export interface AppEvents {
   'capture.state': CaptureState;
   'updates.state': UpdateState;
   'settings.changed': Settings;
+  /** Ask the app window to show a job (OS notification click). */
+  'app.openJob': { id: string };
 }
 export type AppEventName = keyof AppEvents;

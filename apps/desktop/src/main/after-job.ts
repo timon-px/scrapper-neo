@@ -1,0 +1,55 @@
+import type { JobDTO, Settings } from '@scrapper/contracts';
+
+const FINISHED = new Set(['succeeded', 'partial', 'failed']);
+
+export interface AfterJobDeps {
+  afterJob: () => Settings['general']['afterJob'];
+  /** True when an app window has focus. */
+  isFocused: () => boolean;
+  /** Shows an OS notification; `onClick` focuses the app on the job. */
+  notify: (n: { title: string; body: string; onClick: () => void }) => void;
+  openFolder: (path: string) => void;
+  /** Brings the main window forward and opens the job detail. */
+  showJob: (id: string) => void;
+}
+
+/** Notification copy for a finished job (JOB-6). */
+export function notificationFor(job: JobDTO): { title: string; body: string } {
+  const what = job.type === 'scrape' ? 'Capture' : 'Uniqueize';
+  if (job.status === 'succeeded') return { title: `${what} finished`, body: job.title };
+  if (job.status === 'partial') {
+    return { title: `${what} finished with problems`, body: job.title };
+  }
+  return { title: `${what} failed`, body: job.error?.message ?? job.title };
+}
+
+/**
+ * JOB-6 main-process side: an OS notification when no app window is focused (`notify`), or
+ * the output folder opened automatically (`openFolder`). Toasts are the renderer's part.
+ * Each job is handled once, the first time it is reported finished.
+ */
+export class AfterJob {
+  private readonly handled = new Set<string>();
+
+  constructor(private readonly deps: AfterJobDeps) {}
+
+  onJobUpdated(job: JobDTO): void {
+    if (!FINISHED.has(job.status)) {
+      // A re-run reuses nothing, but retry (Phase 9) re-opens the same job.
+      this.handled.delete(job.id);
+      return;
+    }
+    if (this.handled.has(job.id)) return;
+    this.handled.add(job.id);
+
+    const mode = this.deps.afterJob();
+    if (mode === 'nothing') return;
+    if (mode === 'openFolder' && job.status !== 'failed' && job.outputDir) {
+      this.deps.openFolder(job.outputDir);
+      return;
+    }
+    if (!this.deps.isFocused()) {
+      this.deps.notify({ ...notificationFor(job), onClick: () => this.deps.showJob(job.id) });
+    }
+  }
+}

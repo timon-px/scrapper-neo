@@ -6,13 +6,9 @@ import {
   redirect,
   type RouterHistory,
 } from '@tanstack/react-router';
-import {
-  CaptureScreen,
-  HistoryScreen,
-  JobScreen,
-  SettingsScreen,
-  UniqueizeScreen,
-} from '../features/placeholders';
+import { CaptureScreen } from '../features/capture/CaptureScreen';
+import { JobScreen } from '../features/job/JobScreen';
+import { HistoryScreen, SettingsScreen, UniqueizeScreen } from '../features/placeholders';
 import { RouteError } from '../features/shell/errors';
 import { AppShell } from '../features/shell/AppShell';
 import { HOME_ROUTE, IS_FULL } from '../lib/edition';
@@ -40,7 +36,11 @@ const captureRoute = createRoute({
     // ED-1: the Capture route does not exist in the Uniqueizer edition.
     if (!IS_FULL) throw redirect({ to: '/uniqueize' });
   },
-  component: CaptureScreen,
+  component: function CaptureRoute() {
+    const { mode } = captureRoute.useSearch();
+    // Remount when the mode in the URL changes (palette: New interactive capture).
+    return <CaptureScreen key={mode ?? 'default'} {...(mode ? { initialMode: mode } : {})} />;
+  },
   errorComponent: RouteError,
 });
 
@@ -63,7 +63,7 @@ const jobRoute = createRoute({
   path: '/jobs/$jobId',
   component: function JobRoute() {
     const { jobId } = jobRoute.useParams();
-    return <JobScreen jobId={jobId} />;
+    return <JobScreen key={jobId} jobId={jobId} />;
   },
   errorComponent: RouteError,
 });
