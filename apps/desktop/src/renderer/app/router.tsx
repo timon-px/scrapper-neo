@@ -8,7 +8,8 @@ import {
 } from '@tanstack/react-router';
 import { CaptureScreen } from '../features/capture/CaptureScreen';
 import { JobScreen } from '../features/job/JobScreen';
-import { HistoryScreen, SettingsScreen, UniqueizeScreen } from '../features/placeholders';
+import { HistoryScreen, SettingsScreen } from '../features/placeholders';
+import { UniqueizeScreen } from '../features/uniqueize/UniqueizeScreen';
 import { RouteError } from '../features/shell/errors';
 import { AppShell } from '../features/shell/AppShell';
 import { HOME_ROUTE, IS_FULL } from '../lib/edition';
@@ -47,7 +48,15 @@ const captureRoute = createRoute({
 const uniqueizeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/uniqueize',
-  component: UniqueizeScreen,
+  // `from`: a capture job whose pages pre-fill the screen (HIS-5 "Uniqueize output").
+  validateSearch: (search: Record<string, unknown>): { from?: string } =>
+    typeof search.from === 'string' && /^[0-9A-Za-z]{1,64}$/.test(search.from)
+      ? { from: search.from }
+      : {},
+  component: function UniqueizeRoute() {
+    const { from } = uniqueizeRoute.useSearch();
+    return <UniqueizeScreen key={from ?? 'new'} {...(from ? { fromJobId: from } : {})} />;
+  },
   errorComponent: RouteError,
 });
 

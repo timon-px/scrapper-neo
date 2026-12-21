@@ -14,7 +14,6 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/button';
 import { Card, CardHeader } from '../../components/ui/card';
-import { Dialog } from '../../components/ui/dialog';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
@@ -25,6 +24,7 @@ import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
+import { SavePresetDialog } from '../presets/SavePresetDialog';
 import { RecentCaptures } from './RecentCaptures';
 
 type Mode = 'static' | 'interactive';
@@ -404,6 +404,7 @@ export function CaptureScreen({ initialMode }: { initialMode?: Mode }) {
 
       {options ? (
         <SavePresetDialog
+          type="scrape"
           open={saveOpen}
           onOpenChange={setSaveOpen}
           options={{ ...options, computedStyles: mode === 'interactive' && options.computedStyles }}
@@ -414,59 +415,5 @@ export function CaptureScreen({ initialMode }: { initialMode?: Mode }) {
         />
       ) : null}
     </Page>
-  );
-}
-
-function SavePresetDialog({
-  open,
-  onOpenChange,
-  options,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  options: ScrapeOptions;
-  onSaved: (p: Preset) => void;
-}) {
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return setError('Enter a name for the preset.');
-    setSaving(true);
-    try {
-      const preset = await call('presets.create', { type: 'scrape', name: name.trim(), options });
-      onSaved(preset);
-      notify.success('Preset saved', { description: preset.name });
-      setName('');
-      onOpenChange(false);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "The preset couldn't be saved.");
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Save as preset" size="confirm">
-      <form id="save-preset" onSubmit={(e) => void save(e)} className="flex flex-col gap-4">
-        <Field label="Name" error={error}>
-          <Input
-            value={name}
-            maxLength={60}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError(null);
-            }}
-          />
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={saving}>
-            Save preset
-          </Button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

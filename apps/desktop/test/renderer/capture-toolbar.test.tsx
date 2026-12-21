@@ -38,6 +38,7 @@ function installCaptureApi(initial: CaptureState) {
   let current = initial;
   window.captureApi = {
     platform: 'win32',
+    pathForFile: () => '',
     invoke: async <T,>(channel: string, input?: unknown): Promise<Result<T>> => {
       calls.push({ channel, input });
       try {

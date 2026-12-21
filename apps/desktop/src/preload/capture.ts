@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { PreloadApi } from './types';
 
 /** The capture toolbar's API: capture channels only (PART 8 §2.3). */
@@ -12,6 +12,7 @@ const api: PreloadApi = {
     return () => ipcRenderer.removeListener('event', listener);
   },
   platform: process.platform,
+  pathForFile: (file) => webUtils.getPathForFile(file),
 };
 
 contextBridge.exposeInMainWorld('captureApi', api);

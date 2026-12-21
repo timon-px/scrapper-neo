@@ -26,15 +26,6 @@ export function ScreenPlaceholder({
   );
 }
 
-export function UniqueizeScreen() {
-  return (
-    <ScreenPlaceholder
-      title="Uniqueize"
-      subtitle="Make HTML and PHP files unique while keeping their layout."
-    />
-  );
-}
-
 export function HistoryScreen() {
   return <ScreenPlaceholder title="History" subtitle="Every capture and uniqueize job." />;
 }

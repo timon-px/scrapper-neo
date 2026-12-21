@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { PreloadApi } from './types';
 
 const api: PreloadApi = {
@@ -11,6 +11,7 @@ const api: PreloadApi = {
     return () => ipcRenderer.removeListener('event', listener);
   },
   platform: process.platform,
+  pathForFile: (file) => webUtils.getPathForFile(file),
 };
 
 contextBridge.exposeInMainWorld('api', api);

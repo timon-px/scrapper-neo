@@ -10,6 +10,7 @@ import {
   FolderOpen,
   MoreHorizontal,
   RotateCcw,
+  Shuffle,
   Square,
   Trash2,
   TriangleAlert,
@@ -229,6 +230,14 @@ function Header({
             </Button>
           ) : (
             <>
+              {job.type === 'scrape' && (job.status === 'succeeded' || job.status === 'partial') ? (
+                <Button
+                  icon={<Shuffle />}
+                  onClick={() => void navigate({ to: '/uniqueize', search: { from: job.id } })}
+                >
+                  Uniqueize output
+                </Button>
+              ) : null}
               <Button icon={<RotateCcw />} loading={busy === 'rerun'} onClick={() => void rerun()}>
                 Re-run
               </Button>

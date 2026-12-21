@@ -186,6 +186,8 @@ export function installFakeApi(
   };
   window.api = {
     platform: 'win32',
+    // Tests attach the path as `file.path`, like the old Electron File API.
+    pathForFile: (file: File) => (file as File & { path?: string }).path ?? '',
     invoke: async <T>(channel: string, input?: unknown): Promise<Result<T>> => {
       api.calls.push({ channel, input });
       try {

@@ -26,7 +26,12 @@ async function expectNoAxeViolations(container: Element) {
 }
 
 beforeEach(() => {
-  window.api = { platform: 'win32', invoke: vi.fn(), on: () => () => undefined };
+  window.api = {
+    platform: 'win32',
+    invoke: vi.fn(),
+    on: () => () => undefined,
+    pathForFile: () => '',
+  };
 });
 
 describe('Button', () => {
