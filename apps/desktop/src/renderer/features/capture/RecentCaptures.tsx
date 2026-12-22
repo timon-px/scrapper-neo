@@ -37,27 +37,32 @@ export function RecentCaptures() {
           Your captures will appear here.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+        // One grid for the whole list (rows are subgrids), so every column is as wide as its
+        // widest cell: titles start at the same x whatever the status, and counts, times and
+        // actions line up even when a row has no counts or fewer actions.
+        <ul className="grid grid-cols-[max-content_minmax(0,1fr)_max-content_max-content] divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface min-[960px]:grid-cols-[max-content_minmax(0,1fr)_max-content_max-content_max-content]">
           {recent.data.map((job) => (
             <li
               key={job.id}
-              className="group relative flex h-11 items-center gap-3 px-3 hover:bg-surface-2"
+              className="group relative col-span-full grid h-11 grid-cols-subgrid items-center gap-x-3 px-3 hover:bg-surface-2"
             >
-              <StatusPill status={job.status} errorCode={job.error?.code} />
+              <span className="flex">
+                <StatusPill status={job.status} errorCode={job.error?.code} />
+              </span>
               <Link
                 to="/jobs/$jobId"
                 params={{ jobId: job.id }}
-                className="min-w-0 flex-1 truncate text-body font-medium text-fg after:absolute after:inset-0"
+                className="min-w-0 truncate text-body font-medium text-fg after:absolute after:inset-0"
               >
                 {job.title}
               </Link>
-              <span className="tabular hidden shrink-0 text-small text-muted min-[960px]:inline">
+              <span className="tabular hidden text-right text-small text-muted min-[960px]:inline">
                 {counts(job)}
               </span>
-              <span className="tabular shrink-0 text-small text-muted">
+              <span className="tabular text-right text-small text-muted">
                 {formatRelative(job.createdAt)}
               </span>
-              <span className="relative z-10 flex shrink-0 items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+              <span className="relative z-10 flex items-center justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                 {job.outputDir ? (
                   <IconButton
                     label="Open folder"
