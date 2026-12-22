@@ -98,8 +98,11 @@ release builds are unsigned and the release notes say so:
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarisation with an Apple ID, or…                                     |
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`    | …notarisation with an App Store Connect API key                        |
 
-The workflow's own `GITHUB_TOKEN` creates the release. The repository variable `LINUX_MAINTAINER`
-(`Name <email>`) sets the deb maintainer.
+Update feed: installed apps read the releases of a **public** repository. Set the repository
+variable `RELEASES_REPO` (`owner/name` of a public, releases-only repository) and the secret
+`RELEASES_TOKEN` (a token with Contents write on it); the draft is then created there. Without them
+the draft goes to this repository. The repository variable `LINUX_MAINTAINER` (`Name <email>`) sets
+the deb maintainer.
 
 Build-time variables: `APP_EDITION`; the update feed `UPDATE_PROVIDER` + `UPDATE_OWNER` +
 `UPDATE_REPO` (GitHub) or `UPDATE_FEED_URL` (a generic HTTPS folder); without either, the build
