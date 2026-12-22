@@ -7,20 +7,20 @@ are marked **pending (release)**.
 
 ## Summary
 
-| #   | Item                     | Result                                                                                                    |
-| --- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
-| 1   | Functional coverage      | Every PART 4 feature implemented; every PART 7 acceptance criterion mapped to passing tests (below)       |
-| 2   | Parity                   | All parity rules covered by unit or golden tests                                                          |
-| 3   | Workflow (journeys 1–12) | Pass on Windows, macOS and Linux (GitHub Actions run 50950987137)                                         |
-| 4   | Architecture             | Pass                                                                                                      |
-| 5   | Data                     | Pass                                                                                                      |
-| 6   | API (IPC)                | Pass                                                                                                      |
-| 7   | UI                       | Pass; light and dark baselines at 900 and 1280 px reviewed                                                |
-| 8   | Accessibility            | axe: 0 serious or critical; keyboard journey passes; reduced motion verified                              |
-| 9   | Performance              | All targets met (numbers below)                                                                           |
-| 10  | Security                 | All 10 checklist items ticked                                                                             |
-| 11  | Release                  | Workflow, fuses, smoke test and local N→N+1 download verified; signed draft release **pending (release)** |
-| 12  | Docs                     | README, ARCHITECTURE.md, DECISIONS.md, RELEASING.md, this file                                            |
+| #   | Item                     | Result                                                                                                       |
+| --- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 1   | Functional coverage      | Every PART 4 feature implemented; every PART 7 acceptance criterion mapped to passing tests (below)          |
+| 2   | Parity                   | All parity rules covered by unit or golden tests                                                             |
+| 3   | Workflow (journeys 1–12) | Pass on Windows, macOS and Linux (GitHub Actions run 50950987137)                                            |
+| 4   | Architecture             | Pass                                                                                                         |
+| 5   | Data                     | Pass                                                                                                         |
+| 6   | API (IPC)                | Pass                                                                                                         |
+| 7   | UI                       | Pass; light and dark baselines at 900 and 1280 px reviewed                                                   |
+| 8   | Accessibility            | axe: 0 serious or critical; keyboard journey passes; reduced motion verified                                 |
+| 9   | Performance              | All targets met (numbers below)                                                                              |
+| 10  | Security                 | All 10 checklist items ticked                                                                                |
+| 11  | Release                  | Draft `v2.0.0` built and checked on all OSes (unsigned); signing and the N→N+1 install **pending (release)** |
+| 12  | Docs                     | README, ARCHITECTURE.md, DECISIONS.md, RELEASING.md, this file                                               |
 
 ### Test runs
 
@@ -282,13 +282,13 @@ engine host, lazy diagnostics, minified renderer, bundled main dependencies).
 
 ## 11. Release
 
-| Item                                             | Status                                                                                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Release workflow (tag → signed, notarised draft) | `.github/workflows/release.yml` in place                                                                                             |
-| Signed draft release with all installers         | **pending (release)**: needs the signing secrets and a pushed `vX.Y.Z` tag (docs/RELEASING.md)                                       |
-| Fuses and packaged smoke test                    | Windows Full verified locally ("Fuses OK", "Smoke test OK"); CI packaged job on 3 OSes                                               |
-| Auto-update N → N+1                              | `pnpm verify:update` verified download and signature check locally (Phase 10); the install and restart step is **pending (release)** |
-| Uniqueizer edition built and verified            | `pnpm build` + `pnpm check:edition`; E2E journey 11                                                                                  |
+| Item                                             | Status                                                                                                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release workflow (button or tag → checked draft) | Run 50960267552 for `v2.0.0`: tests, six builds (fuses and start-up checked on each), one draft                                                                         |
+| Draft release with all installers                | Draft `v2.0.0` has all 38 files (installers for both editions on 3 OSes, `.yml`, `.blockmap`) and notes; **unsigned**: signing **pending (release)**, needs the secrets |
+| Fuses and packaged smoke test                    | Windows Full verified locally ("Fuses OK", "Smoke test OK"); CI packaged job on 3 OSes                                                                                  |
+| Auto-update N → N+1                              | `pnpm verify:update` verified download and signature check locally (Phase 10); the install and restart step is **pending (release)**                                    |
+| Uniqueizer edition built and verified            | `pnpm build` + `pnpm check:edition`; E2E journey 11                                                                                                                     |
 
 ## 12. Docs
 
@@ -296,5 +296,5 @@ engine host, lazy diagnostics, minified renderer, bundled main dependencies).
   secrets, status.
 - `docs/ARCHITECTURE.md`: process model, modules, data flow, security boundaries.
 - `docs/DECISIONS.md`: every gap-filling decision, dated.
-- `docs/RELEASING.md`: secrets, tagging, draft review, the N→N+1 update check.
+- `docs/RELEASING.md`: secrets, starting a release, draft review, the N→N+1 update check.
 - `docs/VERIFICATION.md`: this file.
