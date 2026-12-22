@@ -44,23 +44,35 @@ async function openSection(l: Launched, name: string) {
   await expect(l.page.getByRole('heading', { level: 2, name })).toBeVisible();
 }
 
-test('journey 7: proxy test, a custom inline filter, export and import on a fresh profile', async () => {
+test('journey 7: a proxy from a proxy string, a custom inline filter, export and import', async () => {
   const l = await start({ env: { SCRAPPER_PROXY_TEST_URL: `${sites.main.origin}/inline-filter` } });
   const { page, app } = l;
 
-  // Proxy → Test connection through the fixture proxy.
+  // Network → Add proxy from a proxy string, Test connection through the fixture proxy, save.
+  const address = `127.0.0.1:${proxy.port}`;
   await openSection(l, 'Network');
-  await page.getByRole('switch', { name: 'Use a proxy' }).click();
-  await page.getByRole('textbox', { name: 'Host', exact: true }).fill('127.0.0.1');
-  await page.getByRole('textbox', { name: 'Port', exact: true }).fill(String(proxy.port));
-  await page.getByRole('button', { name: 'Test connection' }).click();
-  await expect(page.getByText(/^Connected · \d+ ms$/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Add proxy' }).click();
+  const add = page.getByRole('dialog', { name: 'Add proxy' });
+  await add.getByRole('textbox', { name: 'Proxy string' }).fill(`http://${address}`);
+  await expect(add.getByRole('textbox', { name: 'Host', exact: true })).toHaveValue('127.0.0.1');
+  await expect(add.getByRole('textbox', { name: 'Port', exact: true })).toHaveValue(
+    String(proxy.port),
+  );
+  await add.getByRole('button', { name: 'Test connection' }).click();
+  await expect(add.getByText(/^Connected · \d+ ms$/)).toBeVisible({ timeout: 15_000 });
   expect(proxy.records.some((r) => r.target.includes('/inline-filter'))).toBe(true);
   const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
+  await add.getByRole('button', { name: 'Add proxy' }).click();
+  await expect(add).toBeHidden();
+  const saved = page.getByRole('list', { name: 'Saved proxies' });
+  await expect(saved).toContainText(address);
+  await expect(saved).toContainText('Default');
+  expect((await scanA11y(page)).violations).toEqual([]);
   // The capture below goes direct.
-  await page.getByRole('switch', { name: 'Use a proxy' }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Default proxy' }).click();
+  await page.getByRole('option', { name: 'No proxy' }).click();
+  await expect(page.getByRole('combobox', { name: 'Default proxy' })).toHaveText('No proxy');
 
   // A custom inline-script keyword removes the script from the next capture.
   await openSection(l, 'Filters');
@@ -102,8 +114,6 @@ test('journey 7: proxy test, a custom inline filter, export and import on a fres
   });
   expect(rules.data.map((r) => r.value)).toContain(MARKER);
   await openSection(fresh, 'Network');
-  await expect(fresh.page.getByRole('textbox', { name: 'Port', exact: true })).toHaveValue(
-    String(proxy.port),
-  );
+  await expect(fresh.page.getByRole('list', { name: 'Saved proxies' })).toContainText(address);
   await rm(exportDir, { recursive: true, force: true });
 });

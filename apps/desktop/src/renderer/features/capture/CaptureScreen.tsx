@@ -1,4 +1,10 @@
-import type { Preset, ScrapeInput, ScrapeOptions } from '@scrapper/contracts';
+import {
+  proxyLabel,
+  type Preset,
+  type ScrapeInput,
+  type ScrapeOptions,
+  type Settings,
+} from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -19,6 +25,7 @@ import { Field, Input } from '../../components/ui/input';
 import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Segmented } from '../../components/ui/segmented';
+import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
@@ -29,6 +36,9 @@ import { SavePresetDialog } from '../presets/SavePresetDialog';
 import { RecentCaptures } from './RecentCaptures';
 
 type Mode = 'static' | 'interactive';
+
+/** The Proxy select's value for a direct capture. */
+export const NO_PROXY = 'none';
 
 /** SCR-IN-1 copy; other cases come from `validate.url`. */
 const URL_EMPTY = 'Enter a web address';
@@ -72,7 +82,11 @@ export function CaptureScreen({
   const [submitting, setSubmitting] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [parentJobId, setParentJobId] = useState<string | undefined>();
+  const [proxyId, setProxyId] = useState<string>(NO_PROXY);
 
+  const proxies = settings.data?.network.proxies ?? [];
+  // A proxy deleted in Settings meanwhile falls back to a direct capture.
+  const selectedProxy = proxies.some((p) => p.id === proxyId) ? proxyId : NO_PROXY;
   const urlRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
@@ -84,6 +98,7 @@ export function CaptureScreen({
     setInitialised(true);
     if (!initialMode) setMode(s.defaultMode);
     setOutputDir(settings.data.general.defaultOutputDir);
+    setProxyId(settings.data.network.defaultProxyId ?? NO_PROXY);
     setOptions(
       def
         ? (def.options as ScrapeOptions)
@@ -114,6 +129,15 @@ export function CaptureScreen({
         setOptions(input.options);
         setPresetId(undefined);
         setOutputDir(input.outputDir);
+        // The job's proxy when it is still saved; otherwise the default stays selected.
+        if (!input.proxyId) setProxyId(NO_PROXY);
+        else if (
+          qc
+            .getQueryData<Settings>(keys.settings)
+            ?.network.proxies.some((p) => p.id === input.proxyId)
+        ) {
+          setProxyId(input.proxyId);
+        }
         setDirError(RERUN_DIR_GONE);
         setParentJobId(job.id);
         dirRef.current?.focus();
@@ -122,7 +146,7 @@ export function CaptureScreen({
     return () => {
       alive = false;
     };
-  }, [initialised, rerunJobId]);
+  }, [initialised, rerunJobId, qc]);
 
   /** Returns the normalised URL, or null with the inline error shown. */
   const checkUrl = async (value: string, onBlur = false): Promise<string | null> => {
@@ -180,6 +204,7 @@ export function CaptureScreen({
         options: { ...options, computedStyles: mode === 'interactive' && options.computedStyles },
         ...(presetId ? { presetId } : {}),
         ...(parentJobId ? { parentJobId } : {}),
+        ...(selectedProxy !== NO_PROXY ? { proxyId: selectedProxy } : {}),
       });
       void qc.invalidateQueries({ queryKey: keys.jobs });
       void navigate({ to: '/jobs/$jobId', params: { jobId: job.id } });
@@ -353,6 +378,32 @@ export function CaptureScreen({
             ) : (
               <Skeleton className="h-[58px]" />
             )}
+
+            {initialised && proxies.length > 0 ? (
+              <Field
+                label="Proxy"
+                className="w-72"
+                description={
+                  <Button
+                    variant="link"
+                    onClick={() =>
+                      void navigate({ to: '/settings/$section', params: { section: 'network' } })
+                    }
+                  >
+                    Manage proxies
+                  </Button>
+                }
+              >
+                <Select
+                  value={selectedProxy}
+                  onValueChange={setProxyId}
+                  options={[
+                    { value: NO_PROXY, label: 'No proxy' },
+                    ...proxies.map((p) => ({ value: p.id, label: proxyLabel(p) })),
+                  ]}
+                />
+              </Field>
+            ) : null}
           </Card>
 
           <Card padding="lg">

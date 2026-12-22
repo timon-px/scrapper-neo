@@ -29,6 +29,8 @@ export const ScrapeInput = z
     options: ScrapeOptions,
     presetId: z.string().optional(),
     parentJobId: z.string().optional(),
+    /** A saved proxy (Settings → Network); without it the capture goes direct. */
+    proxyId: z.string().min(1).max(64).optional(),
   })
   .refine((v) => v.mode === 'interactive' || !v.options.computedStyles, {
     message: 'Computed styles are only available in interactive mode',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_SAVED_PROXIES, SavedProxy, type PublicProxy } from './proxy';
 
 const MiB = 1024 * 1024;
 
@@ -28,19 +29,6 @@ export const GeneralSettings = z.object({
   confirmResponsibleUse: z.boolean().default(false),
 });
 
-export const ProxyProtocol = z.enum(['http', 'https', 'socks5']);
-export type ProxyProtocol = z.infer<typeof ProxyProtocol>;
-
-export const ProxySettings = z.object({
-  enabled: z.boolean().default(false),
-  protocol: ProxyProtocol.default('http'),
-  host: z.string().max(255).default(''),
-  port: z.number().int().min(1).max(65535).default(8080),
-  username: z.string().max(255).optional(),
-  /** safeStorage-encrypted, base64. Main process only; never sent to the renderer. */
-  passwordEnc: z.string().optional(),
-});
-
 export const NetworkSettings = z.object({
   userAgent: z.string().default(''),
   timeoutMs: z.number().int().min(5000).max(120000).default(30000),
@@ -61,7 +49,10 @@ export const NetworkSettings = z.object({
     .max(4096 * MiB)
     .default(200 * MiB),
   sendReferer: z.boolean().default(true),
-  proxy: ProxySettings.default(ProxySettings.parse({})),
+  /** Saved proxies; they change only through the `proxies.*` channels. */
+  proxies: z.array(SavedProxy).max(MAX_SAVED_PROXIES).default([]),
+  /** The proxy new captures start with and the text-rewrite service uses; none means direct. */
+  defaultProxyId: z.string().min(1).max(64).optional(),
 });
 export type NetworkSettings = z.infer<typeof NetworkSettings>;
 
@@ -135,9 +126,7 @@ export type SettingsSection = z.infer<typeof SettingsSection>;
 
 /** Settings as seen by the renderer: secrets replaced by `has*` flags. */
 export type Settings = Omit<StoredSettings, 'network' | 'experimental'> & {
-  network: Omit<StoredSettings['network'], 'proxy'> & {
-    proxy: Omit<StoredSettings['network']['proxy'], 'passwordEnc'> & { hasPassword: boolean };
-  };
+  network: Omit<StoredSettings['network'], 'proxies'> & { proxies: PublicProxy[] };
   experimental: {
     textRewrite: Omit<StoredSettings['experimental']['textRewrite'], 'authTokenEnc'> & {
       hasToken: boolean;
@@ -146,16 +135,22 @@ export type Settings = Omit<StoredSettings, 'network' | 'experimental'> & {
 };
 
 export function toPublicSettings(s: StoredSettings): Settings {
-  const { passwordEnc, ...proxy } = s.network.proxy;
   const { authTokenEnc, ...textRewrite } = s.experimental.textRewrite;
   return {
     ...s,
-    network: { ...s.network, proxy: { ...proxy, hasPassword: Boolean(passwordEnc) } },
+    network: {
+      ...s.network,
+      proxies: s.network.proxies.map(({ passwordEnc, ...p }) => ({
+        ...p,
+        hasPassword: Boolean(passwordEnc),
+      })),
+    },
     experimental: { textRewrite: { ...textRewrite, hasToken: Boolean(authTokenEnc) } },
   };
 }
 
-export const SecretKey = z.enum(['proxyPassword', 'textRewriteToken']);
+/** Secrets set through `settings.setSecret` (proxy passwords go through `proxies.*`). */
+export const SecretKey = z.enum(['textRewriteToken']);
 export type SecretKey = z.infer<typeof SecretKey>;
 
 /** Builds the full default settings with platform-dependent values filled in. */

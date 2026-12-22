@@ -130,6 +130,7 @@ export class JobService {
     if (input.mode === 'interactive' && !this.deps.capture) {
       fail('UNSUPPORTED', 'Interactive capture is not available in this version.');
     }
+    this.deps.settings.assertProxy(input.proxyId);
     const filters = this.deps.filters.snapshot();
     const stored: ScrapeInput = { ...input, url: url.normalized };
     const job = this.insert({
@@ -280,11 +281,26 @@ export class JobService {
   }
 
   private start(id: string): void {
+    const queued = this.dto(id);
+    let settings: ReturnType<SettingsService['engineNetSettings']>;
+    try {
+      settings =
+        queued.type === 'scrape'
+          ? this.deps.settings.engineNetSettings((queued.input as ScrapeInput).proxyId)
+          : this.deps.settings.defaultNetSettings();
+    } catch (e) {
+      // The capture's proxy was deleted while the job waited.
+      this.documents.delete(id);
+      this.transition(id, 'failed', {
+        errorCode: 'VALIDATION_ERROR',
+        errorMessage: e instanceof Error ? e.message : String(e),
+      });
+      return;
+    }
     const dto = this.transition(id, 'running');
     this.running.add(id);
     this.live.set(id, this.createLive(id));
     let job: HostJob;
-    const settings = this.deps.settings.engineNetSettings();
     if (dto.type === 'scrape') {
       const options = dto.options as { filters?: FilterSnapshot };
       job = {
@@ -587,7 +603,7 @@ export class JobService {
       outputDir: job.outputDir,
       assets,
       pages,
-      settings: this.deps.settings.engineNetSettings(),
+      settings: this.deps.settings.engineNetSettings((job.input as ScrapeInput).proxyId),
     });
     return dto;
   }

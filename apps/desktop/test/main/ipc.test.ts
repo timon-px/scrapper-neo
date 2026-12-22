@@ -449,11 +449,11 @@ describe('channel behaviour with valid input', () => {
     ).toMatchObject({ general: { theme: 'dark' } });
     const bad = await error('settings.update', {
       section: 'network',
-      patch: { proxy: { port: 0 } },
+      patch: { retries: 99 },
     });
     expect(bad.code).toBe('VALIDATION_ERROR');
     expect(
-      await data('settings.setSecret', { key: 'proxyPassword', value: 'hunter22' }),
+      await data('settings.setSecret', { key: 'textRewriteToken', value: 'hunter22' }),
     ).toBeNull();
     const s = await data<object>('settings.get');
     expect(JSON.stringify(s)).not.toContain('hunter22');
@@ -649,12 +649,38 @@ describe('channel behaviour with valid input', () => {
     expect((await error('updates.install')).code).toBe('UNSUPPORTED');
   });
 
-  it('settings.testProxy and settings.testTextRewrite report missing configuration', async () => {
-    expect(await error('settings.testProxy')).toMatchObject({
+  it('proxies.test and settings.testTextRewrite report missing configuration', async () => {
+    expect(await error('proxies.test', {})).toMatchObject({
       code: 'VALIDATION_ERROR',
-      message: 'Enter the proxy host first.',
+      message: 'Choose a proxy to test.',
     });
+    expect((await error('proxies.test', { id: 'nope' })).code).toBe('NOT_FOUND');
     expect((await error('settings.testTextRewrite')).code).toBe('VALIDATION_ERROR');
+  });
+
+  it('proxies.* save passwords as secrets and never return them', async () => {
+    const created = await data<{ id: string; hasPassword: boolean }>('proxies.create', {
+      protocol: 'socks5',
+      host: 'proxy.local',
+      port: 1080,
+      username: 'u',
+      password: 'pw-secret',
+    });
+    expect(created).toMatchObject({ host: 'proxy.local', hasPassword: true });
+    expect(JSON.stringify(created)).not.toContain('pw-secret');
+    expect((await error('proxies.create', { protocol: 'http', host: 'a b', port: 1 })).code).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect(
+      await data('proxies.update', { id: created.id, port: 1081, password: null }),
+    ).toMatchObject({ port: 1081, hasPassword: false });
+    const s = await data<{ network: { proxies: unknown[]; defaultProxyId: string } }>(
+      'settings.get',
+    );
+    expect(s.network.proxies).toHaveLength(1);
+    expect(s.network.defaultProxyId).toBe(created.id);
+    expect(await data('proxies.delete', { id: created.id })).toBeNull();
+    expect((await error('proxies.delete', { id: created.id })).code).toBe('NOT_FOUND');
   });
 
   it('maps AppFailure to its own code and message', () => {

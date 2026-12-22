@@ -55,12 +55,9 @@ test('desktop core: database, IPC router and the engine utility process', async 
     expect(realpathSync(userData)).toBe(realpathSync(profile));
 
     // Settings come from the database, with secrets hidden.
-    const settings = await invoke<{ network: { proxy: { hasPassword: boolean } } }>(
-      page,
-      'settings.get',
-    );
+    const settings = await invoke<{ network: { proxies: unknown[] } }>(page, 'settings.get');
     expect(settings.ok).toBe(true);
-    expect(settings.data.network.proxy.hasPassword).toBe(false);
+    expect(settings.data.network.proxies).toEqual([]);
     expect(existsSync(join(profile, 'scrapper.db'))).toBe(true);
     expect(existsSync(join(profile, 'logs', 'main.log'))).toBe(true);
 

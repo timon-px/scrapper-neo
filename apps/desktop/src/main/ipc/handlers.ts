@@ -204,12 +204,26 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         s.onSecretsChanged?.();
         return { path, presets, filters, sections, applied: true };
       })
-      .handle('settings.testProxy', async () => {
+      // proxies (saved in the network section; passwords encrypted in main)
+      .handle('proxies.create', (input) => {
+        const proxy = s.settings.createProxy(input);
+        s.onSecretsChanged?.();
+        return proxy;
+      })
+      .handle('proxies.update', ({ id, ...patch }) => {
+        const proxy = s.settings.updateProxy(id, patch);
+        s.onSecretsChanged?.();
+        return proxy;
+      })
+      .handle('proxies.delete', ({ id }) => {
+        s.settings.deleteProxy(id);
+        s.onSecretsChanged?.();
+      })
+      .handle('proxies.test', async (input) => {
+        const settings = s.settings.proxyTestSettings(input);
         const { testProxy } = await diagnostics();
         return engineCall(() =>
-          testProxy(s.settings.engineNetSettings(), {
-            ...(s.proxyTestUrl ? { url: s.proxyTestUrl } : {}),
-          }),
+          testProxy(settings, { ...(s.proxyTestUrl ? { url: s.proxyTestUrl } : {}) }),
         );
       })
       .handle('settings.testTextRewrite', async () => {
@@ -217,7 +231,7 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         if (!config) fail('VALIDATION_ERROR', 'Enter the endpoint first.');
         const { testTextRewrite, TEXT_REWRITE_SAMPLES } = await diagnostics();
         const { texts } = await engineCall(() =>
-          testTextRewrite(config, s.settings.engineNetSettings()),
+          testTextRewrite(config, s.settings.defaultNetSettings()),
         );
         return { samples: [...TEXT_REWRITE_SAMPLES], texts };
       })

@@ -27,7 +27,8 @@ describe('settings schema', () => {
       maxAssetBytes: 200 * 1024 * 1024,
       sendReferer: true,
     });
-    expect(s.network.proxy.enabled).toBe(false);
+    expect(s.network.proxies).toEqual([]);
+    expect(s.network.defaultProxyId).toBeUndefined();
     expect(s.scrape).toMatchObject({
       defaultMode: 'static',
       stripTrackers: true,
@@ -57,17 +58,13 @@ describe('settings schema', () => {
     });
   });
 
-  it('rejects a proxy port outside 1–65535', () => {
-    const base = NetworkSettings.parse({});
-    expect(NetworkSettings.safeParse({ ...base, proxy: { ...base.proxy, port: 0 } }).success).toBe(
-      false,
-    );
-    expect(
-      NetworkSettings.safeParse({ ...base, proxy: { ...base.proxy, port: 65536 } }).success,
-    ).toBe(false);
-    expect(
-      NetworkSettings.safeParse({ ...base, proxy: { ...base.proxy, port: 3128 } }).success,
-    ).toBe(true);
+  it('rejects a saved proxy port outside 1–65535 and a host with a scheme', () => {
+    const proxy = { id: 'p1', protocol: 'http', host: 'proxy.local', port: 3128 };
+    const ok = (p: object) => NetworkSettings.safeParse({ proxies: [p] }).success;
+    expect(ok(proxy)).toBe(true);
+    expect(ok({ ...proxy, port: 0 })).toBe(false);
+    expect(ok({ ...proxy, port: 65536 })).toBe(false);
+    expect(ok({ ...proxy, host: 'http://proxy.local' })).toBe(false);
   });
 
   it('enforces numeric bounds', () => {
@@ -84,13 +81,15 @@ describe('settings schema', () => {
 
   it('never exposes secrets in public settings', () => {
     const s = StoredSettings.parse({});
-    s.network.proxy.passwordEnc = 'c2VjcmV0';
+    s.network.proxies = [
+      { id: 'p1', name: '', protocol: 'http', host: 'h', port: 1, passwordEnc: 'c2VjcmV0' },
+    ];
     s.experimental.textRewrite.authTokenEnc = 'dG9rZW4=';
     const pub = toPublicSettings(s);
     const json = JSON.stringify(pub);
     expect(json).not.toContain('c2VjcmV0');
     expect(json).not.toContain('dG9rZW4=');
-    expect(pub.network.proxy.hasPassword).toBe(true);
+    expect(pub.network.proxies[0]!.hasPassword).toBe(true);
     expect(pub.experimental.textRewrite.hasToken).toBe(true);
   });
 });

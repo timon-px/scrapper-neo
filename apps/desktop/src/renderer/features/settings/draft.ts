@@ -29,12 +29,13 @@ export function getIn(obj: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((o, k) => (o as Plain | undefined)?.[k], obj);
 }
 
-/** The section as a patch: the renderer-only secret flags are dropped. */
+/** Keys saved outside the draft: secret flags, and the saved proxies and their default. */
+const NOT_IN_PATCH = new Set(['hasPassword', 'hasToken', 'proxies', 'defaultProxyId']);
+
+/** The section as a patch, without the keys the draft does not own. */
 export function toPatch(section: unknown): Plain {
   return JSON.parse(
-    JSON.stringify(section, (k, v: unknown) =>
-      k === 'hasPassword' || k === 'hasToken' ? undefined : v,
-    ),
+    JSON.stringify(section, (k, v: unknown) => (NOT_IN_PATCH.has(k) ? undefined : v)),
   ) as Plain;
 }
 

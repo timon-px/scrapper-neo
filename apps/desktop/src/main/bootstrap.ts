@@ -211,7 +211,7 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
   // CAP: interactive capture windows.
   const capture = new CaptureController({
     createWindow: (job, hooks) => {
-      const net = settings.engineNetSettings();
+      const net = settings.engineNetSettings((job.input as ScrapeInput).proxyId);
       const { proxy } = net;
       return createCaptureWindow({
         job,

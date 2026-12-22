@@ -53,7 +53,8 @@ specification; choices it leaves open are in [`DECISIONS.md`](DECISIONS.md).
   `window.api` (`invoke`, `on`, `pathForFile`, `platform`).
 - **Capture window** (`src/main/capture`). A `BaseWindow` with two views: a
   toolbar (renderer `src/renderer/capture`, bridge `captureApi`) and the page view, which loads
-  the site in an in-memory partition `capture:<jobId>` with the settings' user agent and proxy.
+  the site in an in-memory partition `capture:<jobId>` with the settings' user agent and the
+  proxy chosen for the capture.
   Permissions are denied and downloads cancelled. Snapshots are taken by a script injected from
   main (`capture/script.ts`), not by a preload.
 - **Preview window** (`src/main/preview`). Also a toolbar view (`previewApi`) and a
@@ -68,7 +69,7 @@ App windows deny navigation away from the bundle and new windows (external links
 `app.openExternal`). The IPC router validates every input with the contract's Zod schema and
 checks the sender: app channels accept only the main window's renderer, capture and preview
 channels only their own toolbar (by `webContents` id). `app.openPath` accepts only folders and
-files that a job recorded. Secrets (proxy password, text-rewrite key) are encrypted with
+files that a job recorded. Secrets (saved proxies' passwords, text-rewrite key) are encrypted with
 `safeStorage`, replaced by flags in `settings.get`, redacted from logs and left out of exports.
 Packaged builds set the Electron fuses (`electronFuses` in `electron-builder.config.cjs`; read back
 by `pnpm verify:fuses`).

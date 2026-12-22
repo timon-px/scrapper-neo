@@ -72,52 +72,197 @@ describe('Settings (SET)', () => {
     );
   });
 
-  it('tests the proxy with the saved settings and shows the result', async () => {
+  it('adds a proxy from a proxy string; the password is sent once and never shown', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/network');
+    await section('Network');
+    expect(screen.getByText('No proxies yet. Captures go direct.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add proxy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
+    const source = within(dialog).getByRole('textbox', { name: 'Proxy string' });
+    // An unrecognised string is reported when the field is left.
+    await user.type(source, 'not a proxy');
+    await user.tab();
+    expect(within(dialog).getByText('A proxy string has no spaces')).toBeInTheDocument();
+    await user.clear(source);
+    await user.click(source);
+    await user.paste('socks5://alice:s3cret@proxy.local:1080');
+    expect(within(dialog).queryByText('A proxy string has no spaces')).toBeNull();
+    expect(within(dialog).getByRole('textbox', { name: 'Host' })).toHaveValue('proxy.local');
+    expect(within(dialog).getByRole('textbox', { name: 'Port' })).toHaveValue('1080');
+    expect(within(dialog).getByRole('textbox', { name: 'Username' })).toHaveValue('alice');
+    expect(within(dialog).getByRole('combobox', { name: 'Protocol' })).toHaveTextContent('SOCKS5');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Office');
+    await expectAxeClean();
+    await user.click(within(dialog).getByRole('button', { name: 'Add proxy' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.calls.find((c) => c.channel === 'proxies.create')!.input).toEqual({
+      name: 'Office',
+      protocol: 'socks5',
+      host: 'proxy.local',
+      port: 1080,
+      username: 'alice',
+      password: 's3cret',
+    });
+    const list = await screen.findByRole('list', { name: 'Saved proxies' });
+    expect(within(list).getByText('Office')).toBeInTheDocument();
+    expect(within(list).getByText('socks5://proxy.local:1080 · alice')).toBeInTheDocument();
+    expect(within(list).getByText('Default')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Default proxy' })).toHaveTextContent('Office');
+    expect(screen.queryByDisplayValue('s3cret')).toBeNull();
+    await expectAxeClean();
+  });
+
+  it('validates the host and port before saving', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/network');
+    await section('Network');
+    await user.click(screen.getByRole('button', { name: 'Add proxy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
+    expect(within(dialog).getByRole('button', { name: 'Test connection' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Add proxy' }));
+    expect(within(dialog).getByText('Enter the proxy host')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter a whole number from 1 to 65535')).toBeInTheDocument();
+    expect(api.calls.some((c) => c.channel === 'proxies.create')).toBe(false);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), 'proxy.local');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Port' }), '3128');
+    await user.click(within(dialog).getByRole('button', { name: 'Add proxy' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.channel === 'proxies.create')?.input).toEqual({
+        name: '',
+        protocol: 'http',
+        host: 'proxy.local',
+        port: 3128,
+      }),
+    );
+    const list = await screen.findByRole('list', { name: 'Saved proxies' });
+    expect(within(list).getByText('proxy.local:3128')).toBeInTheDocument();
+  });
+
+  it('edits a proxy: an empty password keeps the saved one, Remove clears it', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/network', {}, (a) => {
+      a.settings.network.proxies = [
+        {
+          id: 'p1',
+          name: 'Office',
+          protocol: 'http',
+          host: 'proxy.local',
+          port: 3128,
+          username: 'alice',
+          hasPassword: true,
+        },
+      ];
+    });
+    await section('Network');
+    await user.click(screen.getByRole('button', { name: 'Edit Office' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Edit proxy' });
+    const port = within(dialog).getByRole('textbox', { name: 'Port' });
+    await user.clear(port);
+    await user.type(port, '8080');
+    await user.click(within(dialog).getByRole('button', { name: 'Save proxy' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.calls.filter((c) => c.channel === 'proxies.update').at(-1)!.input).toEqual({
+      id: 'p1',
+      name: 'Office',
+      protocol: 'http',
+      host: 'proxy.local',
+      port: 8080,
+      username: 'alice',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Office' }));
+    dialog = await screen.findByRole('dialog', { name: 'Edit proxy' });
+    await user.click(within(dialog).getByRole('button', { name: 'remove it' }));
+    expect(within(dialog).getByText(/The saved password is removed/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save proxy' }));
+    await waitFor(() =>
+      expect(api.calls.filter((c) => c.channel === 'proxies.update').at(-1)!.input).toMatchObject({
+        id: 'p1',
+        password: null,
+      }),
+    );
+  });
+
+  it('tests saved proxies and unsaved fields, and shows the result', async () => {
     const user = userEvent.setup();
     let answer: () => unknown = () => ({ latencyMs: 42, status: 200 });
     const { api } = renderApp('/settings/network', {}, (a) => {
-      a.handlers['settings.testProxy'] = () => answer();
+      a.settings.network.proxies = [
+        {
+          id: 'p1',
+          name: '',
+          protocol: 'http',
+          host: 'proxy.local',
+          port: 3128,
+          hasPassword: true,
+        },
+      ];
+      a.handlers['proxies.test'] = () => answer();
     });
     await section('Network');
-    await user.click(screen.getByRole('switch', { name: 'Use a proxy' }));
-    await user.type(screen.getByRole('textbox', { name: 'Host' }), 'proxy.local');
-    await user.click(screen.getByRole('button', { name: 'Test connection' }));
+    await user.click(screen.getByRole('button', { name: 'Test proxy.local:3128' }));
     expect(await screen.findByText('Connected · 42 ms')).toBeInTheDocument();
-    // Pending edits were saved before the test ran.
-    const order = api.calls.map((c) => c.channel).filter((c) => c.startsWith('settings.'));
-    expect(order.indexOf('settings.update')).toBeLessThan(order.indexOf('settings.testProxy'));
-    expect(api.settings.network.proxy).toMatchObject({ enabled: true, host: 'proxy.local' });
+    expect(api.calls.find((c) => c.channel === 'proxies.test')!.input).toEqual({ id: 'p1' });
     answer = () => {
       throw new FakeFailure('NETWORK_ERROR', 'The proxy rejected the username or password.');
     };
-    await user.click(screen.getByRole('button', { name: 'Test connection' }));
+    await user.click(screen.getByRole('button', { name: 'Test proxy.local:3128' }));
     expect(
       await screen.findByText('The proxy rejected the username or password.'),
     ).toBeInTheDocument();
+
+    // In the dialog the test uses the fields as typed, with the saved password of the proxy.
+    answer = () => ({ latencyMs: 7, status: 200 });
+    await user.click(screen.getByRole('button', { name: 'Edit proxy.local:3128' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit proxy' });
+    const port = within(dialog).getByRole('textbox', { name: 'Port' });
+    await user.clear(port);
+    await user.type(port, '9000');
+    await user.click(within(dialog).getByRole('button', { name: 'Test connection' }));
+    expect(await within(dialog).findByText('Connected · 7 ms')).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.channel === 'proxies.test').at(-1)!.input).toEqual({
+      id: 'p1',
+      draft: { name: '', protocol: 'http', host: 'proxy.local', port: 9000 },
+    });
   });
 
-  it('stores the proxy password as a secret and never shows it', async () => {
+  it('changes the default proxy and deletes a proxy after confirming', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/settings/network', {}, (a) => {
-      a.settings.network.proxy.enabled = true;
-      a.handlers['settings.setSecret'] = (input) => {
-        const hasPassword = (input as { value: string | null }).value !== null;
-        a.settings = {
-          ...a.settings,
-          network: { ...a.settings.network, proxy: { ...a.settings.network.proxy, hasPassword } },
-        };
-        return null;
-      };
+      a.settings.network.proxies = [
+        { id: 'p1', name: 'One', protocol: 'http', host: 'a.local', port: 1, hasPassword: false },
+        { id: 'p2', name: 'Two', protocol: 'http', host: 'b.local', port: 2, hasPassword: false },
+      ];
+      a.settings.network.defaultProxyId = 'p1';
     });
     await section('Network');
-    await user.type(screen.getByLabelText('Password'), 'hunter2');
-    await user.click(screen.getByRole('button', { name: 'Save password' }));
-    expect(await screen.findByRole('button', { name: 'Change password' })).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('hunter2')).toBeNull();
-    expect(api.calls.find((c) => c.channel === 'settings.setSecret')!.input).toEqual({
-      key: 'proxyPassword',
-      value: 'hunter2',
-    });
+    await user.click(screen.getByRole('button', { name: 'More actions for Two' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Set as default' }));
+    await waitFor(() =>
+      expect(updates(api).at(-1)).toEqual({
+        section: 'network',
+        patch: { defaultProxyId: 'p2' },
+      }),
+    );
+    expect(screen.getByRole('combobox', { name: 'Default proxy' })).toHaveTextContent('Two');
+
+    await user.click(screen.getByRole('button', { name: 'More actions for Two' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete this proxy?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.channel === 'proxies.delete')?.input).toEqual({ id: 'p2' }),
+    );
+    const list = screen.getByRole('list', { name: 'Saved proxies' });
+    await waitFor(() => expect(within(list).queryByText('Two')).toBeNull());
+    expect(screen.getByRole('combobox', { name: 'Default proxy' })).toHaveTextContent('No proxy');
+  });
+
+  it('never saves the proxy list or default through the draft', () => {
+    expect(
+      toPatch({ retries: 1, proxies: [{ id: 'p' }], defaultProxyId: 'p', hasPassword: true }),
+    ).toEqual({ retries: 1 });
   });
 
   it('edits filter rules: live selector validation, toggle, add and reset', async () => {

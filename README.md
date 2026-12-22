@@ -106,6 +106,14 @@ mandatory. `BUILD_VERSION` and `BUILD_OUTPUT` override the version and output fo
 a background download, a dot on the sidebar while an update is available, and an "Update ready —
 Restart to install" toast; Settings → About also offers Restart to install.
 
+**Proxies**: Settings → Network keeps a list of saved proxies (HTTP, HTTPS or SOCKS5, with an
+optional username and password). Add one by its fields or by pasting a proxy string such as
+`socks5://user:pass@host:1080`, `user:pass@host:port` or `host:port:user:pass`; edit, test or
+delete it later. Each capture picks a proxy (or none) on the Capture screen, starting from the
+default proxy; Uniqueize's text rewrite always uses the default. Passwords are encrypted with the
+OS secret store and are never shown again or exported. The single proxy of 2.0.3 and earlier
+becomes the first saved proxy.
+
 **Release notes for 2.0.0 on macOS** must tell users of 1.x to delete the old app
 (`com.timonpx.scrapper`) themselves: it has a different bundle ID, so 2.0 installs beside it.
 

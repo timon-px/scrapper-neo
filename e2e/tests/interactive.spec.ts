@@ -308,12 +308,16 @@ test('discard leaves no folder and cancels the job; Discard from the job detail 
   expect(await readdir(work)).toEqual([]);
 });
 
-test('CAP-1: the capture window uses the proxy and the user agent from settings', async () => {
+test('CAP-1: the capture window uses the chosen proxy and the user agent from settings', async () => {
   let proxy: ProxyFixture | undefined;
   try {
-    // The proxy password lives in the OS secret store. Linux CI may have none usable; then the
+    // Proxy passwords live in the OS secret store. Linux CI may have none usable; then the
     // proxy and user agent are still checked, without authentication (Windows and macOS cover it).
-    const stored = await invoke(page, 'settings.setSecret', { key: 'proxyPassword', value: 'pw' });
+    const stored = await invoke(page, 'settings.setSecret', {
+      key: 'textRewriteToken',
+      value: 'x',
+    });
+    await invoke(page, 'settings.setSecret', { key: 'textRewriteToken', value: null });
     const withAuth = stored.ok;
     if (!withAuth) {
       expect(process.platform, 'only Linux may lack a secret store').toBe('linux');
@@ -326,20 +330,24 @@ test('CAP-1: the capture window uses the proxy and the user agent from settings'
       });
     }
     proxy = await startHttpProxy(withAuth ? { username: 'u', password: 'pw' } : undefined);
+    const created = await invoke<{ id: string }>(page, 'proxies.create', {
+      name: 'Fixture',
+      protocol: 'http',
+      host: '127.0.0.1',
+      port: proxy.port,
+      ...(withAuth ? { username: 'u', password: 'pw' } : {}),
+    });
+    expect(created.ok).toBe(true);
     await invoke(page, 'settings.update', {
       section: 'network',
-      patch: {
-        userAgent: 'ScrapperE2E/7.0',
-        proxy: {
-          enabled: true,
-          protocol: 'http',
-          host: '127.0.0.1',
-          port: proxy.port,
-          username: withAuth ? 'u' : '',
-        },
-      },
+      patch: { userAgent: 'ScrapperE2E/7.0', defaultProxyId: null },
     });
     await page.reload();
+    // Picked on the Capture screen (it is not the default).
+    const select = page.getByRole('combobox', { name: 'Proxy' });
+    await expect(select).toHaveText('No proxy');
+    await select.click();
+    await page.getByRole('option', { name: 'Fixture' }).click();
     try {
       await openCaptureWindow(spaUrl());
     } catch (e) {

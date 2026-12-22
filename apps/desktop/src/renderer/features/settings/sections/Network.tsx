@@ -1,13 +1,27 @@
-import { defaultUserAgent as chromeUserAgent, type ProxyProtocol } from '@scrapper/contracts';
-import { CircleCheck, CircleX, PlugZap } from 'lucide-react';
+import {
+  defaultUserAgent as chromeUserAgent,
+  proxyLabel,
+  type PublicProxy,
+} from '@scrapper/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import { MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
-import { Field, Input, Textarea } from '../../../components/ui/input';
+import { Dialog } from '../../../components/ui/dialog';
+import { IconButton } from '../../../components/ui/icon-button';
+import { Field, Textarea } from '../../../components/ui/input';
+import { DropdownMenu, type MenuItem } from '../../../components/ui/menu';
+import { Skeleton } from '../../../components/ui/misc';
 import { Select } from '../../../components/ui/select';
 import { Switch } from '../../../components/ui/switch';
+import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
+import { keys, useSettings } from '../../../lib/queries';
 import { useSectionDraft } from '../draft';
-import { NumberField, SecretField, SettingsGroup } from '../fields';
+import { NumberField, SettingsGroup } from '../fields';
+import { ProxyDialog } from '../ProxyDialog';
+import { ProxyTestButton } from '../ProxyTest';
 import { SectionSkeleton } from '../SectionSkeleton';
 
 const MiB = 1024 * 1024;
@@ -17,32 +31,9 @@ export function defaultUserAgent(ua = navigator.userAgent): string {
   return chromeUserAgent(/Chrome\/(\d+)/.exec(ua)?.[1] ?? '140');
 }
 
-type TestResult = { ok: true; text: string } | { ok: false; text: string } | null;
-
 export function NetworkSection() {
-  const { draft, errors, set, flush, settings } = useSectionDraft('network');
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<TestResult>(null);
+  const { draft, errors, set } = useSectionDraft('network');
   if (!draft) return <SectionSkeleton />;
-  const proxy = draft.proxy;
-
-  const test = async () => {
-    setTesting(true);
-    setResult(null);
-    try {
-      // The test uses the saved settings: save pending edits first.
-      if (!(await flush())) {
-        setResult({ ok: false, text: 'Fix the highlighted fields first.' });
-        return;
-      }
-      const r = await call('settings.testProxy');
-      setResult({ ok: true, text: `Connected · ${r.latencyMs} ms` });
-    } catch (e) {
-      setResult({ ok: false, text: e instanceof ApiError ? e.message : 'The test failed.' });
-    } finally {
-      setTesting(false);
-    }
-  };
 
   const num = (path: string) => (v: number, error: string | null) => set(path, v, { error });
 
@@ -144,85 +135,186 @@ export function NetworkSection() {
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="Proxy">
-        <Switch
-          checked={proxy.enabled}
-          onCheckedChange={(v) => set('proxy.enabled', v)}
-          label="Use a proxy"
-          description="Every request of captures, the capture browser and the text-rewrite service goes through it."
-        />
-        <div className="grid grid-cols-[160px_1fr_120px] gap-4">
-          <Field label="Protocol">
-            <Select<ProxyProtocol>
-              value={proxy.protocol}
-              onValueChange={(v) => set('proxy.protocol', v)}
+      <ProxyList />
+    </div>
+  );
+}
+
+const NO_PROXY = 'none';
+
+/** The address of a saved proxy, as in a proxy string (without credentials). */
+export function proxyAddress(p: Pick<PublicProxy, 'protocol' | 'host' | 'port'>): string {
+  return `${p.protocol}://${p.host}:${p.port}`;
+}
+
+/** Saved proxies: add (fields or a proxy string), edit, test, delete, and the default one. */
+function ProxyList() {
+  const qc = useQueryClient();
+  const settings = useSettings();
+  const [editing, setEditing] = useState<PublicProxy | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<PublicProxy | null>(null);
+  const net = settings.data?.network;
+  const proxies = net?.proxies ?? [];
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.settings });
+
+  const setDefault = async (id: string | null, done: string) => {
+    try {
+      const next = await call('settings.update', {
+        section: 'network',
+        patch: { defaultProxyId: id },
+      });
+      qc.setQueryData(keys.settings, next);
+      notify.success(done);
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The default proxy couldn't be changed.");
+      void refresh();
+    }
+  };
+
+  const remove = async (p: PublicProxy) => {
+    try {
+      await call('proxies.delete', { id: p.id });
+      notify.success('Proxy deleted', { description: proxyLabel(p) });
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The proxy couldn't be deleted.");
+    }
+    setDeleting(null);
+    void refresh();
+  };
+
+  return (
+    <SettingsGroup
+      title="Proxies"
+      description="Save proxies here, then pick one for each capture on the Capture screen."
+    >
+      {settings.isPending ? (
+        <Skeleton className="h-11" />
+      ) : proxies.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border-strong px-4 py-5 text-center text-body text-muted">
+          No proxies yet. Captures go direct.
+        </p>
+      ) : (
+        <>
+          <Field
+            label="Default proxy"
+            description="New captures start with it, and the text-rewrite service always uses it."
+            className="w-72"
+          >
+            <Select
+              value={net?.defaultProxyId ?? NO_PROXY}
+              onValueChange={(v) =>
+                void setDefault(
+                  v === NO_PROXY ? null : v,
+                  v === NO_PROXY ? 'No default proxy' : 'Default proxy changed',
+                )
+              }
               options={[
-                { value: 'http', label: 'HTTP' },
-                { value: 'https', label: 'HTTPS' },
-                { value: 'socks5', label: 'SOCKS5' },
+                { value: NO_PROXY, label: 'No proxy' },
+                ...proxies.map((p) => ({ value: p.id, label: proxyLabel(p) })),
               ]}
             />
           </Field>
-          <Field label="Host" error={errors['proxy.host']}>
-            <Input
-              mono
-              spellCheck={false}
-              placeholder="proxy.example.com"
-              value={proxy.host}
-              onChange={(e) => set('proxy.host', e.target.value.trim())}
-            />
-          </Field>
-          <NumberField
-            label="Port"
-            value={proxy.port}
-            min={1}
-            max={65535}
-            error={errors['proxy.port']}
-            onChange={num('proxy.port')}
-          />
-        </div>
-        <Field label="Username" className="w-64">
-          <Input
-            autoComplete="off"
-            spellCheck={false}
-            value={proxy.username ?? ''}
-            onChange={(e) => set('proxy.username', e.target.value || null)}
-          />
-        </Field>
-        <SecretField
-          label="Password"
-          secret="proxyPassword"
-          saved={settings?.network.proxy.hasPassword ?? false}
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            icon={<PlugZap />}
-            loading={testing}
-            disabled={!proxy.host}
-            onClick={() => void test()}
+          <ul
+            aria-label="Saved proxies"
+            className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface"
           >
-            Test connection
-          </Button>
-          <span role="status" className="inline-flex items-center gap-1.5 text-body">
-            {result ? (
-              result.ok ? (
-                <>
-                  <CircleCheck aria-hidden className="size-4 text-success" />
-                  <span className="tabular text-fg">{result.text}</span>
-                </>
-              ) : (
-                <>
-                  <CircleX aria-hidden className="size-4 text-danger" />
-                  <span className="text-danger">{result.text}</span>
-                </>
-              )
-            ) : null}
-          </span>
-        </div>
+            {proxies.map((p) => {
+              const label = proxyLabel(p);
+              const isDefault = net?.defaultProxyId === p.id;
+              const items: Array<MenuItem | 'separator'> = [
+                isDefault
+                  ? {
+                      label: 'Clear default',
+                      onSelect: () => void setDefault(null, 'No default proxy'),
+                    }
+                  : {
+                      label: 'Set as default',
+                      icon: <Star />,
+                      onSelect: () => void setDefault(p.id, `${label} is the default`),
+                    },
+                'separator',
+                {
+                  label: 'Delete…',
+                  icon: <Trash2 />,
+                  danger: true,
+                  onSelect: () => setDeleting(p),
+                },
+              ];
+              return (
+                <li key={p.id} className="flex min-h-14 items-center gap-3 px-3 py-2">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-body font-medium text-fg">{label}</span>
+                      {isDefault ? <Badge tone="accent">Default</Badge> : null}
+                    </span>
+                    <span className="truncate font-mono text-small text-muted">
+                      {proxyAddress(p)}
+                      {p.username ? ` · ${p.username}` : ''}
+                    </span>
+                  </div>
+                  <ProxyTestButton
+                    size="sm"
+                    label={`Test ${label}`}
+                    run={() => call('proxies.test', { id: p.id })}
+                  />
+                  <IconButton
+                    label={`Edit ${label}`}
+                    icon={<Pencil />}
+                    size="sm"
+                    onClick={() => setEditing(p)}
+                  />
+                  <DropdownMenu
+                    items={items}
+                    trigger={
+                      <IconButton
+                        label={`More actions for ${label}`}
+                        icon={<MoreHorizontal />}
+                        size="sm"
+                      />
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      <div className="flex flex-col gap-2">
+        <Button icon={<Plus />} className="self-start" onClick={() => setAdding(true)}>
+          Add proxy
+        </Button>
         <p className="text-small text-muted">
-          The test opens https://example.com through the proxy and gives up after 10 seconds.
+          Test opens https://example.com through the proxy and gives up after 10 seconds.
         </p>
-      </SettingsGroup>
-    </div>
+      </div>
+      <ProxyDialog
+        open={adding || editing !== null}
+        proxy={editing}
+        onClose={(saved) => {
+          setAdding(false);
+          setEditing(null);
+          if (saved) void refresh();
+        }}
+      />
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete this proxy?"
+        description={
+          deleting
+            ? `${proxyLabel(deleting)}. Captures that used it can't be re-run with it.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button onClick={() => setDeleting(null)}>Keep proxy</Button>
+            <Button variant="danger" onClick={() => deleting && void remove(deleting)}>
+              Delete
+            </Button>
+          </>
+        }
+      />
+    </SettingsGroup>
   );
 }

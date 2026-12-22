@@ -33,6 +33,67 @@ describe('Capture screen', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Start capture/ })).toBeInTheDocument();
     expect(screen.getByText('Your captures will appear here.')).toBeInTheDocument();
+    // Without saved proxies there is nothing to choose.
+    expect(screen.queryByRole('combobox', { name: 'Proxy' })).not.toBeInTheDocument();
+  });
+
+  it('starts with the default proxy and captures through the one chosen', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/capture', {}, (a) => {
+      a.settings.network.proxies = [
+        {
+          id: 'p1',
+          name: 'Office',
+          protocol: 'http',
+          host: 'a.local',
+          port: 1,
+          hasPassword: false,
+        },
+        { id: 'p2', name: '', protocol: 'socks5', host: 'b.local', port: 2, hasPassword: true },
+      ];
+      a.settings.network.defaultProxyId = 'p1';
+    });
+    const input = await ready();
+    const proxy = screen.getByRole('combobox', { name: 'Proxy' });
+    expect(proxy).toHaveTextContent('Office');
+    await expectAxeClean();
+    await user.click(proxy);
+    await user.click(await screen.findByRole('option', { name: 'b.local:2' }));
+    await user.type(input, 'example.com');
+    await user.click(screen.getByRole('button', { name: /Start capture/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/J1'));
+    expect(api.calls.find((c) => c.channel === 'jobs.createScrape')?.input).toMatchObject({
+      proxyId: 'p2',
+    });
+  });
+
+  it('No proxy captures direct, and Manage proxies opens Settings → Network', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/capture', {}, (a) => {
+      a.settings.network.proxies = [
+        {
+          id: 'p1',
+          name: 'Office',
+          protocol: 'http',
+          host: 'a.local',
+          port: 1,
+          hasPassword: false,
+        },
+      ];
+    });
+    const input = await ready();
+    const proxy = screen.getByRole('combobox', { name: 'Proxy' });
+    expect(proxy).toHaveTextContent('No proxy');
+    await user.type(input, 'example.com');
+    await user.click(screen.getByRole('button', { name: /Start capture/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/J1'));
+    expect(api.calls.find((c) => c.channel === 'jobs.createScrape')?.input).not.toHaveProperty(
+      'proxyId',
+    );
+    await router.navigate({ to: '/capture' });
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Manage proxies' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/network'));
   });
 
   it('empty URL: inline error and focus on the field (journey 3)', async () => {

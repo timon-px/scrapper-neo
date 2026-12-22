@@ -98,6 +98,58 @@ export function installFakeApi(
         };
         return api.settings;
       }
+      // Saved proxies: kept in api.settings like main does; passwords become a flag.
+      case 'proxies.create': {
+        const { password, ...fields } = input as Record<string, unknown> & { password?: string };
+        const proxy = {
+          name: '',
+          ...fields,
+          id: `proxy-${api.settings.network.proxies.length + 1}`,
+          hasPassword: Boolean(password),
+        } as Settings['network']['proxies'][number];
+        const first = api.settings.network.proxies.length === 0;
+        api.settings = {
+          ...api.settings,
+          network: {
+            ...api.settings.network,
+            proxies: [...api.settings.network.proxies, proxy],
+            ...(first ? { defaultProxyId: proxy.id } : {}),
+          },
+        };
+        return proxy;
+      }
+      case 'proxies.update': {
+        const { id, password, username, ...fields } = input as Record<string, unknown> & {
+          id: string;
+          password?: string | null;
+          username?: string | null;
+        };
+        let updated: unknown;
+        const proxies = api.settings.network.proxies.map((p) => {
+          if (p.id !== id) return p;
+          const next = { ...p, ...fields } as typeof p;
+          if (username === null) delete next.username;
+          else if (username !== undefined) next.username = username;
+          if (password !== undefined) next.hasPassword = password !== null;
+          updated = next;
+          return next;
+        });
+        api.settings = { ...api.settings, network: { ...api.settings.network, proxies } };
+        return updated;
+      }
+      case 'proxies.delete': {
+        const { id } = input as { id: string };
+        const { defaultProxyId, ...network } = api.settings.network;
+        api.settings = {
+          ...api.settings,
+          network: {
+            ...network,
+            proxies: network.proxies.filter((p) => p.id !== id),
+            ...(defaultProxyId && defaultProxyId !== id ? { defaultProxyId } : {}),
+          },
+        };
+        return null;
+      }
       case 'jobs.list': {
         const f = (input ?? {}) as { type?: string; status?: string[]; limit?: number };
         const items = api.jobs

@@ -1,13 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import {
   ExperimentalSettings,
+  MAX_SAVED_PROXIES,
   GeneralSettings,
   NetworkSettings,
+  ProxyFields,
+  SavedProxy,
   ScrapeSettings,
   SETTINGS_SECTIONS,
   StoredSettings,
   toPublicSettings,
   UiSettings,
   UniqueizeSettings,
+  type ProxyInput,
+  type PublicProxy,
   type SecretKey,
   type Settings,
   type SettingsSection,
@@ -30,6 +36,8 @@ export interface SettingsDeps {
   defaults: StoredSettings;
   cipher: SecretCipher;
   now?: () => number;
+  /** Ids of new saved proxies (default: random UUIDs). */
+  newId?: () => string;
   onChange?: (settings: Settings) => void;
   warn?: (message: string) => void;
 }
@@ -58,12 +66,15 @@ export function deepMerge(base: Plain, patch: Plain): Plain {
   return out;
 }
 
-/** Removes encrypted fields from a patch: secrets only change through `setSecret`. */
+/**
+ * Removes encrypted fields from a patch: secrets only change through `setSecret`, and saved
+ * proxies (which carry passwords) only through the proxy methods.
+ */
 function stripSecrets(section: SettingsSection, patch: Plain): Plain {
   const copy = JSON.parse(JSON.stringify(patch)) as Plain;
-  if (section === 'network' && isPlain(copy.proxy)) {
-    delete copy.proxy.passwordEnc;
-    delete copy.proxy.hasPassword;
+  if (section === 'network') {
+    delete copy.proxies;
+    delete copy.proxy;
   }
   if (section === 'experimental' && isPlain(copy.textRewrite)) {
     delete copy.textRewrite.authTokenEnc;
@@ -71,6 +82,55 @@ function stripSecrets(section: SettingsSection, patch: Plain): Plain {
   }
   return copy;
 }
+
+/** The id of the proxy migrated from the single proxy of 2.0.3 and earlier. */
+export const LEGACY_PROXY_ID = 'proxy-1';
+
+/**
+ * Before 2.0.4 the network section held one proxy (`proxy: { enabled, protocol, host, … }`).
+ * It becomes the first saved proxy, and the default when it was enabled.
+ */
+export function migrateLegacyProxy(network: Plain): Plain {
+  const legacy = network.proxy;
+  if (!('proxy' in network)) return network;
+  const { proxy: _legacy, ...rest } = network;
+  if (!isPlain(legacy) || typeof legacy.host !== 'string' || !legacy.host.trim()) return rest;
+  if (Array.isArray(rest.proxies) && rest.proxies.length > 0) return rest;
+  const migrated = SavedProxy.safeParse({
+    id: LEGACY_PROXY_ID,
+    name: '',
+    protocol: legacy.protocol ?? 'http',
+    host: legacy.host,
+    port: legacy.port ?? 8080,
+    ...(typeof legacy.username === 'string' && legacy.username
+      ? { username: legacy.username }
+      : {}),
+    ...(typeof legacy.passwordEnc === 'string' ? { passwordEnc: legacy.passwordEnc } : {}),
+  });
+  if (!migrated.success) return rest;
+  return {
+    ...rest,
+    proxies: [migrated.data],
+    ...(legacy.enabled === true ? { defaultProxyId: LEGACY_PROXY_ID } : {}),
+  };
+}
+
+/** `proxies.update`: absent fields stay; `null` removes the username or password. */
+export interface ProxyUpdate {
+  name?: string | undefined;
+  protocol?: ProxyFields['protocol'] | undefined;
+  host?: string | undefined;
+  port?: number | undefined;
+  username?: string | null | undefined;
+  password?: string | null | undefined;
+}
+
+const publicProxy = ({ passwordEnc, ...p }: SavedProxy): PublicProxy => ({
+  ...p,
+  hasPassword: Boolean(passwordEnc),
+});
+
+const MISSING_PROXY = 'This proxy no longer exists. Choose another one.';
 
 export class SettingsService {
   private current: StoredSettings;
@@ -89,11 +149,17 @@ export class SettingsService {
     const rows = this.db.select().from(settingsTable).all();
     const byKey = new Map(rows.map((r) => [r.key, r.valueJson]));
     const out = structuredClone(this.deps.defaults) as Record<SettingsSection, unknown>;
+    let migrated = false;
     for (const section of SETTINGS_SECTIONS) {
       const raw = byKey.get(section);
       if (raw === undefined) continue;
       try {
-        const merged = deepMerge(out[section] as Plain, JSON.parse(raw) as Plain);
+        let stored = JSON.parse(raw) as Plain;
+        if (section === 'network' && isPlain(stored) && 'proxy' in stored) {
+          stored = migrateLegacyProxy(stored);
+          migrated = true;
+        }
+        const merged = deepMerge(out[section] as Plain, stored);
         const parsed = SECTION_SCHEMAS[section].safeParse(merged);
         if (parsed.success) out[section] = parsed.data;
         else this.deps.warn?.(`Invalid stored settings for "${section}"; using defaults`);
@@ -101,10 +167,12 @@ export class SettingsService {
         this.deps.warn?.(`Unreadable stored settings for "${section}"; using defaults`);
       }
     }
-    return StoredSettings.parse(out);
+    const loaded = StoredSettings.parse(out);
+    if (migrated) this.write('network', loaded.network);
+    return loaded;
   }
 
-  private save(section: SettingsSection, value: unknown): void {
+  private write(section: SettingsSection, value: unknown): void {
     const valueJson = JSON.stringify(value);
     const updatedAt = this.now();
     this.db
@@ -112,6 +180,10 @@ export class SettingsService {
       .values({ key: section, valueJson, updatedAt })
       .onConflictDoUpdate({ target: settingsTable.key, set: { valueJson, updatedAt } })
       .run();
+  }
+
+  private save(section: SettingsSection, value: unknown): void {
+    this.write(section, value);
     (this.current as Record<SettingsSection, unknown>)[section] = value;
     this.deps.onChange?.(this.get());
   }
@@ -136,6 +208,14 @@ export class SettingsService {
         issues: zodIssues(parsed.error.issues),
       });
     }
+    if (section === 'network') {
+      const net = parsed.data as StoredSettings['network'];
+      if (net.defaultProxyId && !net.proxies.some((p) => p.id === net.defaultProxyId)) {
+        fail('VALIDATION_ERROR', MISSING_PROXY, {
+          issues: [{ path: ['defaultProxyId'], message: 'Unknown proxy' }],
+        });
+      }
+    }
     if (section === 'experimental') {
       const tr = (parsed.data as StoredSettings['experimental']).textRewrite;
       if (tr.enabled && !isAllowedEndpoint(tr.endpoint)) {
@@ -148,28 +228,120 @@ export class SettingsService {
     return this.get();
   }
 
+  /** Resets a section; Network keeps the saved proxies (they are a list, not a setting). */
   reset(section: SettingsSection): Settings {
-    this.save(section, structuredClone(this.deps.defaults[section]));
+    const value = structuredClone(this.deps.defaults[section]);
+    if (section === 'network') {
+      (value as StoredSettings['network']).proxies = this.current.network.proxies;
+    }
+    this.save(section, value);
     return this.get();
   }
 
-  setSecret(key: SecretKey, value: string | null): void {
-    let encoded: string | undefined;
-    if (value !== null && value !== '') {
-      if (!this.deps.cipher.isAvailable()) {
-        fail(
-          'UNSUPPORTED',
-          "Secure storage isn't available on this system, so the secret can't be saved.",
-        );
-      }
-      encoded = this.deps.cipher.encrypt(value);
+  private encrypt(value: string): string {
+    if (!this.deps.cipher.isAvailable()) {
+      fail(
+        'UNSUPPORTED',
+        "Secure storage isn't available on this system, so the secret can't be saved.",
+      );
     }
-    if (key === 'proxyPassword') {
-      const network = structuredClone(this.current.network);
-      if (encoded) network.proxy.passwordEnc = encoded;
-      else delete network.proxy.passwordEnc;
-      this.save('network', network);
-    } else {
+    return this.deps.cipher.encrypt(value);
+  }
+
+  private decrypt(enc: string | undefined, what: string): string | undefined {
+    if (!enc) return undefined;
+    try {
+      return this.deps.cipher.decrypt(enc);
+    } catch {
+      this.deps.warn?.(`The stored ${what} could not be decrypted`);
+      return undefined;
+    }
+  }
+
+  private saveProxies(proxies: SavedProxy[], defaultProxyId?: string): void {
+    const network = structuredClone(this.current.network);
+    network.proxies = proxies;
+    if (defaultProxyId !== undefined) network.defaultProxyId = defaultProxyId;
+    if (network.defaultProxyId && !proxies.some((p) => p.id === network.defaultProxyId)) {
+      delete network.defaultProxyId;
+    }
+    this.save('network', network);
+  }
+
+  private proxy(id: string): SavedProxy {
+    const p = this.current.network.proxies.find((x) => x.id === id);
+    if (!p) fail('NOT_FOUND', MISSING_PROXY);
+    return p;
+  }
+
+  private validProxy(value: unknown): SavedProxy {
+    const parsed = SavedProxy.safeParse(value);
+    if (!parsed.success) {
+      fail('VALIDATION_ERROR', 'Some proxy fields are not valid.', {
+        issues: zodIssues(parsed.error.issues),
+      });
+    }
+    return parsed.data;
+  }
+
+  /** Saves a new proxy; the first one saved becomes the default. */
+  createProxy(input: ProxyInput): PublicProxy {
+    const proxies = this.current.network.proxies;
+    if (proxies.length >= MAX_SAVED_PROXIES) {
+      fail('VALIDATION_ERROR', `You can save up to ${MAX_SAVED_PROXIES} proxies.`);
+    }
+    const { password, ...fields } = input;
+    const proxy = this.validProxy({
+      ...fields,
+      id: (this.deps.newId ?? randomUUID)(),
+      ...(password ? { passwordEnc: this.encrypt(password) } : {}),
+    });
+    if (!proxy.username) delete proxy.username;
+    this.saveProxies(
+      [...proxies, proxy],
+      proxies.length === 0 && !this.current.network.defaultProxyId ? proxy.id : undefined,
+    );
+    return publicProxy(proxy);
+  }
+
+  /** `username`/`password`: a string replaces it, `null` removes it, absent keeps it. */
+  updateProxy(id: string, patch: ProxyUpdate): PublicProxy {
+    const current = this.proxy(id);
+    const { password, username, ...fields } = patch;
+    const next: Plain = { ...current };
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined) next[k] = v;
+    if (username === null || username === '') delete next.username;
+    else if (username !== undefined) next.username = username;
+    if (password === null || password === '') delete next.passwordEnc;
+    else if (password !== undefined) next.passwordEnc = this.encrypt(password);
+    const proxy = this.validProxy(next);
+    this.saveProxies(this.current.network.proxies.map((p) => (p.id === id ? proxy : p)));
+    return publicProxy(proxy);
+  }
+
+  /** Deletes a saved proxy; when it was the default, new captures go direct. */
+  deleteProxy(id: string): void {
+    this.proxy(id);
+    this.saveProxies(this.current.network.proxies.filter((p) => p.id !== id));
+  }
+
+  /** Fails when a capture names a proxy that is not saved. */
+  assertProxy(id: string | undefined): void {
+    if (id && !this.current.network.proxies.some((p) => p.id === id)) {
+      fail('VALIDATION_ERROR', MISSING_PROXY, {
+        issues: [{ path: ['proxyId'], message: 'Unknown proxy' }],
+      });
+    }
+  }
+
+  /** The id of the default proxy, if any. */
+  defaultProxyId(): string | undefined {
+    return this.current.network.defaultProxyId;
+  }
+
+  setSecret(key: SecretKey, value: string | null): void {
+    const encoded = value !== null && value !== '' ? this.encrypt(value) : undefined;
+    if (key === 'textRewriteToken') {
       const experimental = structuredClone(this.current.experimental);
       if (encoded) experimental.textRewrite.authTokenEnc = encoded;
       else delete experimental.textRewrite.authTokenEnc;
@@ -179,27 +351,68 @@ export class SettingsService {
 
   /** Decrypted secret, or undefined when absent or undecryptable. */
   getSecret(key: SecretKey): string | undefined {
-    const enc =
-      key === 'proxyPassword'
-        ? this.current.network.proxy.passwordEnc
-        : this.current.experimental.textRewrite.authTokenEnc;
-    if (!enc) return undefined;
-    try {
-      return this.deps.cipher.decrypt(enc);
-    } catch {
-      this.deps.warn?.(`The stored ${key} could not be decrypted`);
-      return undefined;
-    }
+    return this.decrypt(this.current.experimental.textRewrite.authTokenEnc, key);
   }
 
-  /** EngineSettings: network settings with the decrypted proxy password (never logged). */
-  engineNetSettings(): EngineNetSettings {
-    const { passwordEnc: _enc, ...proxy } = this.current.network.proxy;
-    const password = this.getSecret('proxyPassword');
+  private withProxy(
+    proxy: (ProxyFields & { password?: string | undefined }) | null,
+  ): EngineNetSettings {
+    const { proxies: _proxies, defaultProxyId: _default, ...net } = this.current.network;
     return {
-      ...this.current.network,
-      proxy: { ...proxy, ...(password ? { password } : {}) },
+      ...net,
+      proxy: proxy
+        ? {
+            enabled: true,
+            protocol: proxy.protocol,
+            host: proxy.host,
+            port: proxy.port,
+            ...(proxy.username ? { username: proxy.username } : {}),
+            ...(proxy.username && proxy.password ? { password: proxy.password } : {}),
+          }
+        : { enabled: false, protocol: 'http', host: '', port: 8080 },
     };
+  }
+
+  /**
+   * Network settings for the engine with a saved proxy (decrypted password, never logged), or
+   * direct without one. A proxy that was deleted fails.
+   */
+  engineNetSettings(proxyId: string | undefined): EngineNetSettings {
+    if (!proxyId) return this.withProxy(null);
+    const p = this.proxy(proxyId);
+    return this.withProxy({ ...p, password: this.decrypt(p.passwordEnc, 'proxy password') });
+  }
+
+  /** Network settings with the default proxy (text rewrite and other non-capture requests). */
+  defaultNetSettings(): EngineNetSettings {
+    const id = this.current.network.defaultProxyId;
+    return this.engineNetSettings(
+      id && this.current.network.proxies.some((p) => p.id === id) ? id : undefined,
+    );
+  }
+
+  /**
+   * SET proxy test: a saved proxy, or the dialog's unsaved fields; a draft without a password
+   * uses the saved password of `id`.
+   */
+  proxyTestSettings(opts: {
+    id?: string | undefined;
+    draft?: ProxyInput | undefined;
+  }): EngineNetSettings {
+    if (!opts.draft) {
+      if (!opts.id) fail('VALIDATION_ERROR', 'Choose a proxy to test.');
+      return this.engineNetSettings(opts.id);
+    }
+    const draft = ProxyFields.safeParse(opts.draft);
+    if (!draft.success) {
+      fail('VALIDATION_ERROR', 'Some proxy fields are not valid.', {
+        issues: zodIssues(draft.error.issues),
+      });
+    }
+    const saved = opts.id ? this.proxy(opts.id) : undefined;
+    const password =
+      opts.draft.password || this.decrypt(saved?.passwordEnc, 'proxy password') || undefined;
+    return this.withProxy({ ...draft.data, password });
   }
 
   /** The text-rewrite config when Experimental → text rewrite is enabled. */
@@ -218,15 +431,16 @@ export class SettingsService {
 
   /** Every decrypted secret (for log redaction). */
   secretValues(): string[] {
-    return [this.getSecret('proxyPassword'), this.getSecret('textRewriteToken')].filter(
-      (v): v is string => Boolean(v),
-    );
+    return [
+      ...this.current.network.proxies.map((p) => this.decrypt(p.passwordEnc, 'proxy password')),
+      this.getSecret('textRewriteToken'),
+    ].filter((v): v is string => Boolean(v));
   }
 
   /** Settings for export: secrets removed. */
   exportable(): Record<SettingsSection, unknown> {
     const s = this.getStored();
-    delete s.network.proxy.passwordEnc;
+    for (const p of s.network.proxies) delete p.passwordEnc;
     delete s.experimental.textRewrite.authTokenEnc;
     return s;
   }
@@ -235,7 +449,23 @@ export class SettingsService {
   importSections(data: Partial<Record<SettingsSection, unknown>>): void {
     for (const section of SETTINGS_SECTIONS) {
       if (data[section] === undefined) continue;
-      const patch = isPlain(data[section]) ? (data[section] as Plain) : {};
+      let patch = isPlain(data[section]) ? (data[section] as Plain) : {};
+      // Saved proxies come from the file without passwords; ones already saved keep theirs.
+      let proxies: SavedProxy[] | undefined;
+      if (section === 'network') {
+        patch = migrateLegacyProxy(patch);
+        if (Array.isArray(patch.proxies)) {
+          proxies = patch.proxies
+            .map((p) => SavedProxy.safeParse(isPlain(p) ? { ...p, passwordEnc: undefined } : p))
+            .filter((r) => r.success)
+            .map((r) => {
+              const enc = this.current.network.proxies.find((c) => c.id === r.data.id)?.passwordEnc;
+              const { passwordEnc: _none, ...p } = r.data;
+              return enc ? { ...p, passwordEnc: enc } : p;
+            })
+            .slice(0, MAX_SAVED_PROXIES);
+        }
+      }
       const parsed = SECTION_SCHEMAS[section].safeParse(
         deepMerge(
           structuredClone(this.deps.defaults[section]) as unknown as Plain,
@@ -244,8 +474,12 @@ export class SettingsService {
       );
       if (!parsed.success) continue;
       const value = parsed.data as Record<string, unknown>;
-      if (section === 'network' && this.current.network.proxy.passwordEnc) {
-        (value.proxy as Plain).passwordEnc = this.current.network.proxy.passwordEnc;
+      if (section === 'network') {
+        const net = value as StoredSettings['network'];
+        net.proxies = proxies ?? this.current.network.proxies;
+        if (net.defaultProxyId && !net.proxies.some((p) => p.id === net.defaultProxyId)) {
+          delete net.defaultProxyId;
+        }
       }
       if (section === 'experimental' && this.current.experimental.textRewrite.authTokenEnc) {
         (value.textRewrite as Plain).authTokenEnc =

@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { settings as settingsTable } from '../../src/main/db/schema';
 import { AppFailure } from '../../src/main/errors';
 import { DUPLICATE_PRESET } from '../../src/main/services/presets';
-import { SettingsService, deepMerge } from '../../src/main/services/settings';
+import {
+  LEGACY_PROXY_ID,
+  SettingsService,
+  deepMerge,
+  migrateLegacyProxy,
+} from '../../src/main/services/settings';
 import { buildExport, parseImport } from '../../src/main/services/transfer';
 import {
   createHarness,
@@ -34,27 +39,22 @@ describe('SettingsService', () => {
     const s = h.settings.get();
     expect(s.general.defaultOutputDir).toBe('/docs/Scrapper');
     expect(s.network.userAgent).toContain('Chrome/140.0.0.0');
-    expect(s.network.proxy.hasPassword).toBe(false);
+    expect(s.network.proxies).toEqual([]);
     expect(s.experimental.textRewrite.hasToken).toBe(false);
   });
 
   it('deep-merges a patch, persists it and emits settings.changed', () => {
-    h.settings.update('network', { proxy: { enabled: true, host: 'proxy.local', port: 3128 } });
+    h.settings.update('network', { retries: 4, sendReferer: false });
     const reopened = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: h.cipher });
-    expect(reopened.get().network.proxy).toMatchObject({
-      enabled: true,
-      host: 'proxy.local',
-      port: 3128,
-      protocol: 'http',
-    });
+    expect(reopened.get().network).toMatchObject({ retries: 4, sendReferer: false });
     expect(h.events.at(-1)?.event).toBe('settings.changed');
   });
 
   it('rejects out-of-range values with VALIDATION_ERROR and does not save (SET AC 1)', () => {
-    const e = failure(() => h.settings.update('network', { proxy: { port: 70000 } }));
+    const e = failure(() => h.settings.update('network', { retries: 9 }));
     expect(e.code).toBe('VALIDATION_ERROR');
-    expect(e.details?.issues).toEqual([{ path: ['proxy', 'port'], message: expect.any(String) }]);
-    expect(h.settings.get().network.proxy.port).toBe(8080);
+    expect(e.details?.issues).toEqual([{ path: ['retries'], message: expect.any(String) }]);
+    expect(h.settings.get().network.retries).toBe(2);
     expect(h.handle.db.select().from(settingsTable).all()).toHaveLength(0);
     expect(failure(() => h.settings.update('general', { maxConcurrentJobs: 9 })).code).toBe(
       'VALIDATION_ERROR',
@@ -81,12 +81,18 @@ describe('SettingsService', () => {
   });
 
   it('stores secrets encrypted and never returns them (SET AC 2)', () => {
-    h.settings.setSecret('proxyPassword', 'hunter22');
+    const proxy = h.settings.createProxy({
+      protocol: 'http',
+      host: 'proxy.local',
+      port: 3128,
+      username: 'u',
+      password: 'hunter22',
+    });
     h.settings.setSecret('textRewriteToken', 'tok-123');
     const pub = h.settings.get();
     expect(JSON.stringify(pub)).not.toContain('hunter22');
     expect(JSON.stringify(pub)).not.toContain('passwordEnc');
-    expect(pub.network.proxy.hasPassword).toBe(true);
+    expect(pub.network.proxies[0]!.hasPassword).toBe(true);
     expect(pub.experimental.textRewrite.hasToken).toBe(true);
     const raw = h.handle.db
       .select()
@@ -95,20 +101,31 @@ describe('SettingsService', () => {
       .map((r) => r.valueJson)
       .join();
     expect(raw).not.toContain('hunter22');
-    expect(h.settings.engineNetSettings().proxy.password).toBe('hunter22');
+    expect(h.settings.engineNetSettings(proxy.id).proxy.password).toBe('hunter22');
     expect(h.settings.secretValues().sort()).toEqual(['hunter22', 'tok-123']);
-    // A patch can neither set nor clear an encrypted field.
-    h.settings.update('network', { proxy: { passwordEnc: 'forged', hasPassword: false } });
-    expect(h.settings.getSecret('proxyPassword')).toBe('hunter22');
-    h.settings.setSecret('proxyPassword', null);
-    expect(h.settings.get().network.proxy.hasPassword).toBe(false);
-    expect(h.settings.engineNetSettings().proxy.password).toBeUndefined();
+    // A patch can neither set nor replace the saved proxies or the encrypted fields.
+    h.settings.update('network', {
+      proxies: [{ id: proxy.id, protocol: 'http', host: 'evil', port: 1, passwordEnc: 'forged' }],
+      proxy: { passwordEnc: 'forged' },
+    });
+    expect(h.settings.engineNetSettings(proxy.id).proxy).toMatchObject({
+      host: 'proxy.local',
+      password: 'hunter22',
+    });
+    h.settings.updateProxy(proxy.id, { password: null });
+    expect(h.settings.get().network.proxies[0]!.hasPassword).toBe(false);
+    expect(h.settings.engineNetSettings(proxy.id).proxy.password).toBeUndefined();
   });
 
   it('returns UNSUPPORTED when safe storage is unavailable', () => {
     const s = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: fakeCipher(false) });
-    expect(failure(() => s.setSecret('proxyPassword', 'x')).code).toBe('UNSUPPORTED');
-    s.setSecret('proxyPassword', null);
+    expect(failure(() => s.setSecret('textRewriteToken', 'x')).code).toBe('UNSUPPORTED');
+    s.setSecret('textRewriteToken', null);
+    expect(
+      failure(() => s.createProxy({ protocol: 'http', host: 'h', port: 1, password: 'x' })).code,
+    ).toBe('UNSUPPORTED');
+    // Without a password nothing needs secure storage.
+    expect(s.createProxy({ protocol: 'http', host: 'h', port: 1 }).hasPassword).toBe(false);
   });
 
   it('replaces invalid stored JSON with defaults and warns', () => {
@@ -273,7 +290,14 @@ describe('PresetService', () => {
 describe('export and import (SET AC 3)', () => {
   it('reproduces presets and filters on a clean profile, without secrets', () => {
     h.settings.update('general', { theme: 'dark' });
-    h.settings.setSecret('proxyPassword', 'hunter22');
+    h.settings.createProxy({
+      name: 'Office',
+      protocol: 'socks5',
+      host: 'proxy.local',
+      port: 1080,
+      username: 'u',
+      password: 'hunter22',
+    });
     h.filters.create({ list: 'inline_keyword', value: 'myTracker(' });
     const builtin = h.filters.list('src_keyword')[0]!;
     h.filters.update({ id: builtin.id, enabled: false });
@@ -288,7 +312,12 @@ describe('export and import (SET AC 3)', () => {
     expect(clean.filters.importRules(data.filters)).toBe(2);
     expect(clean.presets.importPresets(data.presets)).toBe(1);
     expect(clean.settings.get().general.theme).toBe('dark');
-    expect(clean.settings.get().network.proxy.hasPassword).toBe(false);
+    expect(clean.settings.get().network.proxies).toEqual([
+      expect.objectContaining({ name: 'Office', host: 'proxy.local', hasPassword: false }),
+    ]);
+    expect(clean.settings.get().network.defaultProxyId).toBe(
+      clean.settings.get().network.proxies[0]!.id,
+    );
     expect(clean.filters.snapshot()).toEqual(h.filters.snapshot());
     expect(clean.presets.list('scrape')).toEqual([
       expect.objectContaining({ name: 'Mine', isDefault: true, options: SCRAPE_OPTIONS }),
@@ -304,5 +333,188 @@ describe('export and import (SET AC 3)', () => {
     expect(failure(() => parseImport('nope')).code).toBe('VALIDATION_ERROR');
     expect(failure(() => parseImport('{"schemaVersion": 99}')).code).toBe('VALIDATION_ERROR');
     expect(parseImport('{"schemaVersion": 1}').presets).toEqual([]);
+  });
+});
+
+describe('saved proxies', () => {
+  const base = { protocol: 'http', host: 'proxy.local', port: 3128 } as const;
+
+  it('creates, edits and deletes proxies; the first becomes the default', () => {
+    const a = h.settings.createProxy({ ...base, name: ' Office ' });
+    const b = h.settings.createProxy({
+      ...base,
+      host: 'other.local',
+      username: 'u',
+      password: 'p',
+    });
+    expect(a).toMatchObject({ name: 'Office', hasPassword: false });
+    expect(b).toMatchObject({ username: 'u', hasPassword: true });
+    expect(h.settings.get().network.defaultProxyId).toBe(a.id);
+
+    expect(h.settings.updateProxy(b.id, { port: 8080, username: null })).toMatchObject({
+      host: 'other.local',
+      port: 8080,
+      hasPassword: true,
+    });
+    expect(h.settings.get().network.proxies[1]!.username).toBeUndefined();
+    // Without a username the password is not sent.
+    expect(h.settings.engineNetSettings(b.id).proxy).toEqual({
+      enabled: true,
+      protocol: 'http',
+      host: 'other.local',
+      port: 8080,
+    });
+    expect(failure(() => h.settings.updateProxy(b.id, { host: 'http://x' })).code).toBe(
+      'VALIDATION_ERROR',
+    );
+
+    h.settings.deleteProxy(a.id);
+    expect(h.settings.get().network.proxies.map((p) => p.id)).toEqual([b.id]);
+    expect(h.settings.get().network.defaultProxyId).toBeUndefined();
+    expect(failure(() => h.settings.deleteProxy(a.id)).code).toBe('NOT_FOUND');
+    expect(failure(() => h.settings.engineNetSettings(a.id)).code).toBe('NOT_FOUND');
+  });
+
+  it('goes direct without a proxy and uses the default for other requests', () => {
+    expect(h.settings.engineNetSettings(undefined).proxy.enabled).toBe(false);
+    expect(h.settings.defaultNetSettings().proxy.enabled).toBe(false);
+    const p = h.settings.createProxy(base);
+    expect(h.settings.defaultNetSettings().proxy).toMatchObject({ enabled: true, port: 3128 });
+    h.settings.update('network', { defaultProxyId: null });
+    expect(h.settings.defaultNetSettings().proxy.enabled).toBe(false);
+    expect(failure(() => h.settings.update('network', { defaultProxyId: 'nope' })).code).toBe(
+      'VALIDATION_ERROR',
+    );
+    h.settings.update('network', { defaultProxyId: p.id });
+    expect(h.settings.defaultProxyId()).toBe(p.id);
+    expect(() => h.settings.assertProxy(p.id)).not.toThrow();
+    expect(() => h.settings.assertProxy(undefined)).not.toThrow();
+    expect(failure(() => h.settings.assertProxy('nope')).details?.issues).toEqual([
+      { path: ['proxyId'], message: 'Unknown proxy' },
+    ]);
+  });
+
+  it('tests a draft with the saved password of the proxy being edited', () => {
+    const p = h.settings.createProxy({ ...base, username: 'u', password: 'saved' });
+    const draft = { ...base, port: 9000, username: 'u' };
+    expect(h.settings.proxyTestSettings({ id: p.id, draft }).proxy).toMatchObject({
+      port: 9000,
+      password: 'saved',
+    });
+    expect(
+      h.settings.proxyTestSettings({ id: p.id, draft: { ...draft, password: 'new' } }).proxy
+        .password,
+    ).toBe('new');
+    expect(h.settings.proxyTestSettings({ draft }).proxy.password).toBeUndefined();
+    expect(h.settings.proxyTestSettings({ id: p.id }).proxy.port).toBe(3128);
+    expect(failure(() => h.settings.proxyTestSettings({})).code).toBe('VALIDATION_ERROR');
+    expect(failure(() => h.settings.proxyTestSettings({ draft: { ...base, host: '' } })).code).toBe(
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it('keeps the saved proxies when Network is reset', () => {
+    h.settings.createProxy(base);
+    h.settings.update('network', { retries: 5 });
+    h.settings.reset('network');
+    expect(h.settings.get().network.retries).toBe(2);
+    expect(h.settings.get().network.proxies).toHaveLength(1);
+  });
+
+  it('limits the list to 200 proxies', () => {
+    for (let i = 0; i < 200; i++) h.settings.createProxy(base);
+    expect(failure(() => h.settings.createProxy(base)).message).toMatch(/up to 200/);
+  });
+
+  it('migrates the single proxy of 2.0.3 into the list, password included', () => {
+    const enc = h.cipher.encrypt('pw');
+    h.handle.db
+      .insert(settingsTable)
+      .values({
+        key: 'network',
+        valueJson: JSON.stringify({
+          retries: 3,
+          proxy: {
+            enabled: true,
+            protocol: 'socks5',
+            host: 'old.local',
+            port: 1080,
+            username: 'u',
+            passwordEnc: enc,
+          },
+        }),
+        updatedAt: 1,
+      })
+      .run();
+    const s = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: h.cipher });
+    expect(s.get().network).toMatchObject({
+      retries: 3,
+      defaultProxyId: LEGACY_PROXY_ID,
+      proxies: [
+        {
+          id: LEGACY_PROXY_ID,
+          protocol: 'socks5',
+          host: 'old.local',
+          port: 1080,
+          username: 'u',
+          hasPassword: true,
+        },
+      ],
+    });
+    expect(s.engineNetSettings(LEGACY_PROXY_ID).proxy.password).toBe('pw');
+    // The migration is saved at once.
+    const raw = h.handle.db.select().from(settingsTable).all()[0]!.valueJson;
+    expect(JSON.parse(raw)).not.toHaveProperty('proxy');
+  });
+
+  it('drops a legacy proxy without a host and keeps a disabled one as non-default', () => {
+    expect(migrateLegacyProxy({ retries: 1, proxy: { enabled: true, host: '' } })).toEqual({
+      retries: 1,
+    });
+    expect(migrateLegacyProxy({ proxy: 'junk' })).toEqual({});
+    expect(migrateLegacyProxy({ proxy: { host: 'bad host!', port: 1 } })).toEqual({});
+    expect(
+      migrateLegacyProxy({ proxy: { enabled: false, host: 'h', port: 1, protocol: 'http' } }),
+    ).toEqual({
+      proxies: [{ id: LEGACY_PROXY_ID, name: '', protocol: 'http', host: 'h', port: 1 }],
+    });
+    const kept = { proxies: [{ id: 'x' }], proxy: { host: 'h' } };
+    expect(migrateLegacyProxy(kept)).toEqual({ proxies: [{ id: 'x' }] });
+    expect(migrateLegacyProxy({ retries: 1 })).toEqual({ retries: 1 });
+  });
+
+  it('imports proxies without passwords and keeps the passwords of ones already saved', () => {
+    const p = h.settings.createProxy({ ...base, username: 'u', password: 'pw' });
+    const exported = h.settings.exportable();
+    expect(JSON.stringify(exported)).not.toContain('passwordEnc');
+    h.settings.importSections({
+      network: {
+        ...(exported.network as object),
+        proxies: [
+          { ...(exported.network as { proxies: object[] }).proxies[0], passwordEnc: 'forged' },
+          { id: 'new', protocol: 'http', host: 'n.local', port: 1 },
+          { id: 'bad', protocol: 'ftp', host: 'n.local', port: 1 },
+        ],
+        defaultProxyId: 'missing',
+      },
+    });
+    const net = h.settings.get().network;
+    expect(net.proxies.map((x) => [x.id, x.hasPassword])).toEqual([
+      [p.id, true],
+      ['new', false],
+    ]);
+    expect(net.defaultProxyId).toBeUndefined();
+    expect(h.settings.engineNetSettings(p.id).proxy.password).toBe('pw');
+    // An export of 2.0.3 carries the single proxy.
+    h.settings.importSections({
+      network: { proxy: { enabled: true, host: 'old.local', port: 3128, protocol: 'http' } },
+    });
+    expect(h.settings.get().network).toMatchObject({
+      defaultProxyId: LEGACY_PROXY_ID,
+      proxies: [{ id: LEGACY_PROXY_ID, host: 'old.local' }],
+    });
+    // A file without proxies keeps the saved ones.
+    h.settings.importSections({ network: { retries: 1 } });
+    expect(h.settings.get().network.proxies).toHaveLength(1);
   });
 });

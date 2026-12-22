@@ -91,7 +91,7 @@ export function NumberField({
 
 /**
  * A secret stored encrypted in main: never shown, only "••••• Saved · Change / Remove"
- * (PART 9 §6.6 Network → Proxy password, Experimental → token).
+ * (PART 9 §6.6 Experimental → token; saved proxies keep their passwords the same way).
  */
 export function SecretField({
   label,

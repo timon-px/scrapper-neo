@@ -200,6 +200,84 @@ describe('JobService with a scripted host', () => {
     ).toBe('2 files');
   });
 
+  it('runs a capture through its own proxy and other jobs through the default', async () => {
+    const office = h.settings.createProxy({
+      protocol: 'http',
+      host: 'office.local',
+      port: 3128,
+      username: 'u',
+      password: 'pw',
+    });
+    const home = h.settings.createProxy({ protocol: 'socks5', host: 'home.local', port: 1080 });
+    const viaHome = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+      proxyId: home.id,
+    });
+    expect(viaHome.input).toMatchObject({ proxyId: home.id });
+    const direct = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    expect(host.runs[0]!.job.settings.proxy).toEqual({
+      enabled: true,
+      protocol: 'socks5',
+      host: 'home.local',
+      port: 1080,
+    });
+    expect(host.runs[1]!.job.settings.proxy.enabled).toBe(false);
+    host.finish(viaHome.id);
+    host.finish(direct.id);
+    // Uniqueize (text rewrite) uses the default proxy: the first one saved.
+    await h.jobs.createUniqueize(uniqueizeInput());
+    expect(host.runs[2]!.job.settings.proxy).toMatchObject({
+      host: 'office.local',
+      username: 'u',
+      password: 'pw',
+    });
+    expect(h.settings.defaultProxyId()).toBe(office.id);
+  });
+
+  it('refuses a capture with an unknown proxy and fails a queued one whose proxy was deleted', async () => {
+    const bad = await failure(() =>
+      h.jobs.createScrape({
+        url: 'example.com',
+        mode: 'static',
+        outputDir: dir,
+        options: SCRAPE_OPTIONS,
+        proxyId: 'gone',
+      }),
+    );
+    expect(bad.code).toBe('VALIDATION_ERROR');
+    expect(bad.details?.issues).toEqual([{ path: ['proxyId'], message: 'Unknown proxy' }]);
+
+    const p = h.settings.createProxy({ protocol: 'http', host: 'p.local', port: 1 });
+    h.settings.update('general', { maxConcurrentJobs: 1 });
+    const first = await h.jobs.createUniqueize(uniqueizeInput());
+    const queued = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+      proxyId: p.id,
+    });
+    expect(queued.status).toBe('queued');
+    h.settings.deleteProxy(p.id);
+    host.finish(first.id);
+    expect(h.jobs.get(queued.id).job).toMatchObject({
+      status: 'failed',
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'This proxy no longer exists. Choose another one.',
+      },
+    });
+    expect(host.runs.map((r) => r.jobId)).toEqual([first.id]);
+  });
+
   it('runs at most maxConcurrentJobs; the third starts when one finishes (JOB AC 1)', async () => {
     const a = await h.jobs.createUniqueize(uniqueizeInput());
     const b = await h.jobs.createUniqueize(uniqueizeInput());

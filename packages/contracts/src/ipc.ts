@@ -11,6 +11,7 @@ import {
   type JobOutput,
 } from './jobs';
 import { PresetName, PresetOptions, type Preset } from './presets';
+import { ProxyFields, ProxyInput, type PublicProxy } from './proxy';
 import { SecretKey, SettingsSection, type Settings } from './settings';
 
 const Id = z.string().min(1).max(64);
@@ -43,8 +44,6 @@ export const IpcInputs = {
   'settings.setSecret': z.object({ key: SecretKey, value: z.string().max(4096).nullable() }),
   'settings.reset': z.object({ section: SettingsSection }),
   'settings.export': Empty,
-  /** SET: GET https://example.com through the saved proxy settings (10 s, no retries). */
-  'settings.testProxy': Empty,
   /** SET Experimental: posts two sample strings to the saved text-rewrite endpoint. */
   'settings.testTextRewrite': Empty,
   /**
@@ -52,6 +51,19 @@ export const IpcInputs = {
    * is applied); with the `path` just previewed, merges it.
    */
   'settings.import': z.object({ path: z.string().min(1).optional() }).optional(),
+  'proxies.create': ProxyInput,
+  /** `password`: a string replaces it, `null` removes it, absent keeps it. */
+  'proxies.update': ProxyFields.partial().extend({
+    id: Id,
+    username: z.string().max(255).nullable().optional(),
+    password: z.string().max(4096).nullable().optional(),
+  }),
+  'proxies.delete': z.object({ id: Id }),
+  /**
+   * SET: GET https://example.com through a proxy (10 s, no retries): a saved one (`id`), or the
+   * dialog's `draft`, which keeps the saved password of `id` when it has none of its own.
+   */
+  'proxies.test': z.object({ id: Id.optional(), draft: ProxyInput.optional() }),
   'filters.list': z.object({ list: FilterList.optional() }).optional(),
   'filters.create': z.object({
     list: FilterList,
@@ -222,7 +234,6 @@ export interface IpcOutputs {
   'settings.setSecret': void;
   'settings.reset': Settings;
   'settings.export': { path: string } | null;
-  'settings.testProxy': { latencyMs: number; status: number };
   'settings.testTextRewrite': { samples: string[]; texts: string[] };
   'settings.import': {
     path: string;
@@ -232,6 +243,10 @@ export interface IpcOutputs {
     sections: number;
     applied: boolean;
   } | null;
+  'proxies.create': PublicProxy;
+  'proxies.update': PublicProxy;
+  'proxies.delete': void;
+  'proxies.test': { latencyMs: number; status: number };
   'filters.list': FilterRule[];
   'filters.create': FilterRule;
   'filters.update': FilterRule;
