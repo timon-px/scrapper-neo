@@ -48,7 +48,15 @@ test.afterAll(async () => {
 test.beforeEach(async () => {
   profile = await mkdtemp(join(tmpdir(), 'scrapper-e2e-interactive-'));
   work = await mkdtemp(join(tmpdir(), 'scrapper-e2e-out-'));
-  app = await electron.launch({ args: [appDir, `--user-data-dir=${profile}`] });
+  app = await electron.launch({
+    args: [
+      appDir,
+      `--user-data-dir=${profile}`,
+      // Linux CI has no desktop session, so Chromium would not pick the keyring the workflow
+      // starts; CAP-1 stores the proxy password with safeStorage.
+      ...(process.platform === 'linux' ? ['--password-store=gnome-libsecret'] : []),
+    ],
+  });
   page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await invoke(page, 'settings.update', {

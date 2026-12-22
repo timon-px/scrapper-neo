@@ -23,6 +23,7 @@ export function PreviewToolbarApp() {
       }),
     [],
   );
+  useEffect(() => () => host.dispose(), [host]);
   return (
     <LayerContext.Provider value={host}>
       <TooltipProvider>

@@ -36,11 +36,15 @@ const FLASH_MS = 120;
 export function createOverlayHost(
   setOverlay: (open: boolean) => void,
   releaseMs = OVERLAY_RELEASE_MS,
-): LayerHost {
+): LayerHost & { dispose(): void } {
   let count = 0;
   let shown = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
+    /** Cancels a pending release, so nothing is sent after the toolbar unmounts. */
+    dispose() {
+      clearTimeout(timer);
+    },
     acquire() {
       count++;
       clearTimeout(timer);
@@ -75,6 +79,7 @@ export function CaptureToolbarApp() {
       }),
     [],
   );
+  useEffect(() => () => host.dispose(), [host]);
   return (
     <LayerContext.Provider value={host}>
       <TooltipProvider>

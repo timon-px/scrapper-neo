@@ -314,4 +314,14 @@ describe('createOverlayHost', () => {
     vi.advanceTimersByTime(100);
     expect(calls).toEqual([true, false]);
   });
+
+  it('sends nothing after dispose (the toolbar unmounted during the release delay)', () => {
+    vi.useFakeTimers();
+    const calls: boolean[] = [];
+    const host = createOverlayHost((open) => calls.push(open), 100);
+    host.acquire()();
+    host.dispose();
+    vi.advanceTimersByTime(200);
+    expect(calls).toEqual([true]);
+  });
 });
