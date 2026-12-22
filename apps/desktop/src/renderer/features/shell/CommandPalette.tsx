@@ -1,4 +1,5 @@
 import {
+  CircleArrowUp,
   Contrast,
   FolderOpen,
   Globe,
@@ -17,6 +18,7 @@ import { useRecentJobs } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
 import { useUi } from '../../lib/store';
 import { useAppActions } from '../../app/actions';
+import { installUpdate } from '../../app/events';
 
 const GROUPS = ['Actions', 'Recent jobs', 'Navigation', 'Settings'] as const;
 
@@ -26,6 +28,7 @@ export function CommandPalette() {
   const setOpen = useUi((s) => s.setPaletteOpen);
   const setShortcutsOpen = useUi((s) => s.setShortcutsOpen);
   const a = useAppActions();
+  const updateReady = useUi((s) => (s.update.status === 'ready' ? (s.update.version ?? '') : null));
   const recent = useRecentJobs(10);
 
   const entries = useMemo<CommandEntry[]>(() => {
@@ -72,13 +75,22 @@ export function CommandPalette() {
         keywords: ['dark', 'light'],
         onSelect: a.toggleTheme,
       },
-      {
-        id: 'check-updates',
-        group: 'Actions',
-        label: 'Check for updates',
-        icon: <RefreshCw />,
-        onSelect: () => void a.checkForUpdates(),
-      },
+      updateReady === null
+        ? {
+            id: 'check-updates',
+            group: 'Actions',
+            label: 'Check for updates',
+            icon: <RefreshCw />,
+            onSelect: () => void a.checkForUpdates(),
+          }
+        : {
+            id: 'install-update',
+            group: 'Actions',
+            label: `Restart to install ${updateReady}`.trim(),
+            icon: <CircleArrowUp />,
+            keywords: ['update', 'install', 'check for updates'],
+            onSelect: () => void installUpdate(),
+          },
       {
         id: 'shortcuts',
         group: 'Actions',
@@ -135,7 +147,7 @@ export function CommandPalette() {
       });
     }
     return list;
-  }, [a, recent.data, setShortcutsOpen]);
+  }, [a, recent.data, setShortcutsOpen, updateReady]);
 
   return <CommandDialog open={open} onOpenChange={setOpen} entries={entries} groups={GROUPS} />;
 }

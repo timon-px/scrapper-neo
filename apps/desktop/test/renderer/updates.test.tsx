@@ -7,23 +7,61 @@ import { FakeFailure } from './fake-api';
 import { renderApp } from './render-app';
 
 describe('auto-update in the renderer (REL-4)', () => {
-  it('shows the sidebar dot, then "Update ready — Restart to install" once', async () => {
+  it('shows the download in the sidebar, then a Restart to install card and one toast', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/uniqueize');
     await screen.findByRole('heading', { level: 1, name: 'Uniqueize' });
-    expect(screen.queryByRole('img', { name: 'Update available' })).toBeNull();
+    const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
+    expect(within(sidebar).queryByRole('img', { name: /Downloading update/ })).toBeNull();
 
     act(() => api.emit('updates.state', { status: 'available', version: '2.0.1' }));
-    expect(screen.getByRole('img', { name: 'Update available' })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('img', { name: 'Downloading update' })).toBeInTheDocument();
     act(() =>
       api.emit('updates.state', { status: 'downloading', version: '2.0.1', progress: 0.4 }),
     );
+    expect(
+      within(sidebar).getByRole('img', { name: 'Downloading update 40%' }),
+    ).toBeInTheDocument();
+    expect(within(sidebar).getByText('Downloading 40%')).toBeInTheDocument();
+    expect(within(sidebar).queryByRole('button', { name: /^Restart to install/ })).toBeNull();
+
     act(() => api.emit('updates.state', { status: 'ready', version: '2.0.1' }));
     act(() => api.emit('updates.state', { status: 'ready', version: '2.0.1' }));
+    expect(within(sidebar).queryByRole('img', { name: /Downloading update/ })).toBeNull();
     const toasts = await screen.findAllByText('Update ready');
     expect(toasts).toHaveLength(1);
     expect(screen.getByText('Version 2.0.1 has been downloaded.')).toBeInTheDocument();
+
+    const card = within(sidebar).getByRole('button', {
+      name: 'Restart to install Version 2.0.1 is ready',
+    });
+    await user.click(card);
+    await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain('updates.install'));
     await user.click(screen.getByRole('button', { name: 'Restart to install' }));
+    await waitFor(() =>
+      expect(api.calls.filter((c) => c.channel === 'updates.install')).toHaveLength(2),
+    );
+  });
+
+  it('the collapsed sidebar keeps the update button, named for the version', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/uniqueize');
+    await screen.findByRole('heading', { level: 1, name: 'Uniqueize' });
+    await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    act(() => api.emit('updates.state', { status: 'ready', version: '2.0.1' }));
+    await user.click(screen.getByRole('button', { name: 'Restart to install version 2.0.1' }));
+    await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain('updates.install'));
+  });
+
+  it('the command palette offers Restart to install once it is ready', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/uniqueize');
+    await screen.findByRole('heading', { level: 1, name: 'Uniqueize' });
+    act(() => api.emit('updates.state', { status: 'ready', version: '2.0.1' }));
+    await user.keyboard('{Control>}k{/Control}');
+    const palette = await screen.findByRole('dialog', { name: 'Command palette' });
+    expect(within(palette).queryByRole('option', { name: /Check for updates/ })).toBeNull();
+    await user.click(within(palette).getByRole('option', { name: /Restart to install 2.0.1/ }));
     await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain('updates.install'));
   });
 

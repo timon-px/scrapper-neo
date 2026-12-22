@@ -1,5 +1,14 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Globe, History, PanelLeft, Settings, Shuffle, Square } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  CircleArrowUp,
+  Globe,
+  History,
+  PanelLeft,
+  Settings,
+  Shuffle,
+  Square,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { StatusPill } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
@@ -9,6 +18,7 @@ import { Progress } from '../../components/ui/progress';
 import { Spinner } from '../../components/ui/spinner';
 import { notify } from '../../components/ui/toast';
 import { Tooltip } from '../../components/ui/tooltip';
+import { installUpdate } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { useActiveJobs, useAppInfo } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
@@ -130,11 +140,55 @@ function Activity({ collapsed }: { collapsed: boolean }) {
   );
 }
 
+/** REL-4: a downloaded update waits for a restart; it also installs when the app quits. */
+function UpdateReady({ collapsed, version }: { collapsed: boolean; version?: string }) {
+  const target = version ? `version ${version}` : 'the new version';
+  const button = (
+    <button
+      type="button"
+      aria-label={collapsed ? `Restart to install ${target}` : undefined}
+      onClick={() => void installUpdate()}
+      className={cn(
+        'flex w-full items-center gap-2.5 rounded-md border border-warning/40 bg-warning-soft text-left',
+        'transition-colors duration-[120ms] hover:border-warning',
+        collapsed ? 'h-8 justify-center' : 'px-2.5 py-2',
+      )}
+    >
+      <CircleArrowUp aria-hidden className="size-5 shrink-0 stroke-[1.75] text-warning" />
+      {collapsed ? null : (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-body font-medium text-fg">Restart to install</span>{' '}
+          <span className="truncate text-caption text-muted">
+            {version ? `Version ${version} is ready` : 'A new version is ready'}
+          </span>
+        </span>
+      )}
+    </button>
+  );
+  return (
+    <Tooltip
+      side={collapsed ? 'right' : 'top'}
+      content={
+        collapsed
+          ? `Restart to install ${target}. It also installs when you quit.`
+          : 'It also installs when you quit Scrapper.'
+      }
+    >
+      {button}
+    </Tooltip>
+  );
+}
+
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const info = useAppInfo();
   const update = useUi((s) => s.update);
-  const updateReady = update.status === 'ready' || update.status === 'available';
+  const updateReady = update.status === 'ready';
+  const downloading = update.status === 'available' || update.status === 'downloading';
+  const percent =
+    update.status === 'downloading' && update.progress !== undefined
+      ? ` ${Math.round(update.progress * 100)}%`
+      : '';
   const is = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
   return (
@@ -189,6 +243,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
 
       <div className="mt-auto flex flex-col gap-1 px-2 pb-3">
         <Activity collapsed={collapsed} />
+        {updateReady ? <UpdateReady collapsed={collapsed} version={update.version} /> : null}
         <NavItem
           to="/settings/general"
           icon={<Settings />}
@@ -205,12 +260,21 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         >
           <span className="relative inline-flex items-center gap-1.5 text-caption text-muted">
             {collapsed ? null : <span className="tabular">v{info.data?.version ?? ''}</span>}
-            {updateReady ? (
-              <span
-                className="size-1.5 rounded-full bg-accent"
-                role="img"
-                aria-label="Update available"
-              />
+            {downloading ? (
+              <Tooltip
+                side={collapsed ? 'right' : 'top'}
+                content={`Downloading ${update.version ? `version ${update.version}` : 'an update'}${percent}`}
+              >
+                <span
+                  role="img"
+
+                  aria-label={`Downloading update${percent}`}
+                  className="inline-flex items-center gap-1 rounded-sm"
+                >
+                  <ArrowDownToLine aria-hidden className="size-3.5 text-warning" />
+                  {collapsed ? null : <span className="tabular">Downloading{percent}</span>}
+                </span>
+              </Tooltip>
             ) : null}
           </span>
           <IconButton

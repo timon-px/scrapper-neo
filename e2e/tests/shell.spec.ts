@@ -194,6 +194,44 @@ test.describe('app shell', () => {
     }
   });
 
+  test('update states: download indicator, then the Restart to install card (axe, both themes)', async () => {
+    const { app, page } = await launch(profile);
+    try {
+      const sendUpdate = (payload: unknown) =>
+        app.evaluate(({ BrowserWindow }, p) => {
+          BrowserWindow.getAllWindows()[0]!.webContents.send('event', {
+            type: 'updates.state',
+            payload: p,
+          });
+        }, payload);
+      await invoke(page, 'settings.update', {
+        section: 'general',
+        patch: { confirmResponsibleUse: true },
+      });
+      await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+      const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(page, theme);
+        await sendUpdate({ status: 'downloading', version: '9.9.9', progress: 0.42 });
+        await expect(sidebar.getByText('Downloading 42%')).toBeVisible();
+        expect((await scanA11y(page)).violations, `${theme} downloading`).toEqual([]);
+
+        await sendUpdate({ status: 'ready', version: '9.9.9' });
+        const card = sidebar.getByRole('button', {
+          name: 'Restart to install Version 9.9.9 is ready',
+        });
+        await expect(card).toBeVisible();
+        await expect(card).toContainText('Version 9.9.9 is ready');
+        await expect(sidebar.getByText(/Downloading/)).toHaveCount(0);
+        expect((await scanA11y(page)).violations, `${theme} ready`).toEqual([]);
+        await sendUpdate({ status: 'idle' });
+        await expect(card).toHaveCount(0);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   test('a database that cannot be opened shows the start-up error screen', async () => {
     await writeFile(join(profile, 'scrapper.db'), 'this is not a SQLite database'.repeat(200));
     const { app, page } = await launch(profile);
