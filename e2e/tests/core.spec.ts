@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -51,7 +51,8 @@ test('desktop core: database, IPC router and the engine utility process', async 
   try {
     const page = await app.firstWindow();
     const userData = await app.evaluate(({ app }) => app.getPath('userData'));
-    expect(resolve(userData)).toBe(resolve(profile));
+    // Real paths: macOS's temp folder is a symlink (/var → /private/var).
+    expect(realpathSync(userData)).toBe(realpathSync(profile));
 
     // Settings come from the database, with secrets hidden.
     const settings = await invoke<{ network: { proxy: { hasPassword: boolean } } }>(

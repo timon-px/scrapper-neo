@@ -97,9 +97,9 @@ export async function launch(
 
 /** Captures `url` statically from the Capture screen and waits for the job to finish. */
 export async function captureStatic(page: Page, url: string, status = /^(Succeeded|Partial)$/) {
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   await page.getByLabel('Page address').fill(url);
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page).toHaveURL(/#\/jobs\/[0-9A-Z]{26}$/);
   await expect(page.locator('header').getByText(status)).toBeVisible({ timeout: 30_000 });
   return page.url().split('/').pop()!;
@@ -113,4 +113,45 @@ export async function stubDialogs(app: ElectronApplication, path: string | strin
     const save = async () => ({ canceled: false, filePath: paths[0] });
     Object.assign(dialog, { showOpenDialog: open, showSaveDialog: save });
   }, path);
+}
+
+/**
+ * Sets the main window's content size and waits until the page reports both dimensions. CI
+ * screens are smaller than 1280 px, so the window opens narrower (sidebar as a rail) and a resize
+ * applies in steps; screenshots and layout checks must start from the final size.
+ */
+export async function setViewport(
+  app: ElectronApplication,
+  page: Page,
+  width: number,
+  height: number,
+) {
+  await app.evaluate(
+    ({ BrowserWindow }, [w, h]) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win?.unmaximize();
+      win?.setContentSize(w as number, h as number);
+    },
+    [width, height] as const,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const g = globalThis as unknown as { innerWidth: number; innerHeight: number };
+        return `${g.innerWidth}x${g.innerHeight}`;
+      }),
+    )
+    .toBe(`${width}x${height}`);
+}
+
+/** Scrolls every scrolled element back to the top (clicks scroll their target into view). */
+export function scrollToTop(page: Page) {
+  return page.evaluate(() => {
+    const d = (
+      globalThis as unknown as {
+        document: { querySelectorAll(s: string): Iterable<{ scrollTop: number }> };
+      }
+    ).document;
+    for (const el of d.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0;
+  });
 }

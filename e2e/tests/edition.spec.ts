@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { invoke, launch, uniqueizerEntry, type Launched } from './support/app';
+import { invoke, launch, setViewport, uniqueizerEntry, type Launched } from './support/app';
 
 let l: Launched;
 test.beforeAll(() => {
@@ -14,7 +14,9 @@ test.beforeEach(async () => {
 test.afterEach(() => l.close());
 
 test('journey 11: the Uniqueizer edition has no capture features', async () => {
-  const { page } = l;
+  const { app, page } = l;
+  // Full width, so the sidebar shows the edition's name (narrow windows show the rail).
+  await setViewport(app, page, 1280, 720);
   // Home is Uniqueize; there is no Capture in the navigation.
   await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
   const nav = page.getByRole('navigation').first();
@@ -45,7 +47,7 @@ test('journey 11: the Uniqueizer edition has no capture features', async () => {
   expect((await invoke(page, 'app.getInfo')).data).toMatchObject({ edition: 'uniqueizer' });
 
   // Settings: no Filters or Capture defaults; presets show the Uniqueize list only.
-  await page.keyboard.press('Control+,');
+  await page.keyboard.press('ControlOrMeta+,');
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(sections.getByRole('link')).toHaveText([
     'General',

@@ -1,9 +1,9 @@
 // PART 13 §7–8: every screen in light and dark — axe with 0 serious or critical issues — and
 // screenshot baselines of the key screens at 900 and 1280 px.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
-import { captureStatic, invoke, launch, type Launched } from './support/app';
+import { captureStatic, invoke, launch, setViewport, type Launched } from './support/app';
 
 let sites: SiteServers;
 let l: Launched;
@@ -33,17 +33,6 @@ const SECTIONS = [
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await invoke(page, 'settings.update', { section: 'general', patch: { theme } });
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-}
-
-async function setWindowSize(app: ElectronApplication, width: number, height: number) {
-  await app.evaluate(
-    ({ BrowserWindow }, [w, h]) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      win?.unmaximize();
-      win?.setContentSize(w as number, h as number);
-    },
-    [width, height] as const,
-  );
 }
 
 function go(page: Page, hash: string) {
@@ -98,7 +87,7 @@ test('axe: every screen, dialog and tab in light and dark has no serious or crit
     }
 
     // Command palette and keyboard shortcuts sheet.
-    await page.keyboard.press('Control+K');
+    await page.keyboard.press('ControlOrMeta+K');
     await expect(page.getByRole('dialog')).toBeVisible();
     issues.push(...(await seriousIssues(page, `command palette (${theme})`)));
     await page.keyboard.press('Escape');
@@ -151,10 +140,7 @@ test('screenshot baselines: key screens at 900 and 1280 px, light and dark', asy
     ],
   ];
   for (const width of [900, 1280]) {
-    await setWindowSize(app, width, 720);
-    await expect
-      .poll(() => page.evaluate(() => (globalThis as unknown as { innerWidth: number }).innerWidth))
-      .toBe(width);
+    await setViewport(app, page, width, 720);
     for (const theme of THEMES) {
       await setTheme(page, theme);
       for (const [name, hash, ready] of screens) {
@@ -188,10 +174,10 @@ test('reduced motion: animations and transitions shrink to 1 ms (PART 9 §8)', a
       };
       return g.getComputedStyle(el).animationDuration;
     });
-  await page.keyboard.press('Control+K');
+  await page.keyboard.press('ControlOrMeta+K');
   expect(await animation()).not.toBe('0.001s');
   await page.keyboard.press('Escape');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.keyboard.press('Control+K');
+  await page.keyboard.press('ControlOrMeta+K');
   expect(await animation()).toBe('0.001s');
 });

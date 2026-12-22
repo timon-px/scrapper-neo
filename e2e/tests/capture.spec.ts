@@ -125,7 +125,7 @@ test('journey 2: static capture without a scheme', async () => {
   });
 
   // Back on Capture, the job is listed under Recent captures.
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   const recent = page.getByRole('region', { name: 'Recent captures' });
   await expect(recent.getByRole('link', { name: `localhost:${sites.main.port}` })).toBeVisible();
 
@@ -166,7 +166,7 @@ test('journey 3: validation errors move the focus', async () => {
 
 test('journey 5: cancel a slow capture leaves no folder', async () => {
   await page.getByLabel('Page address').fill(`localhost:${sites.main.port}/slow/index.html`);
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByText('Running', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/Assets 0 \/ 12/)).toBeVisible({ timeout: 15_000 });
 

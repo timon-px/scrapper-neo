@@ -26,9 +26,9 @@ test.afterAll(async () => {
 test('journey 12: killing the app mid-job → after relaunch the job is Interrupted', async () => {
   const first: Launched = await launch();
   const { page, app, profile, work } = first;
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   await page.getByLabel('Page address').fill(`${sites.main.origin}/slow`);
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page).toHaveURL(/#\/jobs\/[0-9A-Z]{26}$/);
   const id = page.url().split('/').pop()!;
   await expect(page.locator('header').getByText('Running', { exact: true })).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, type Launched } from './support/app';
+import { launch, scrollToTop, setViewport, type Launched } from './support/app';
 
 let l: Launched;
 test.beforeEach(async () => {
@@ -7,19 +7,12 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => l.close());
 
-type Marked = { e2eNoReload?: boolean; innerWidth: number };
+type Marked = { e2eNoReload?: boolean };
 
 test('journey 10: dark, light and system switch without a reload; screenshots match', async () => {
   const { page, app } = l;
-  await app.evaluate(({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    win?.unmaximize();
-    win?.setContentSize(1280, 720);
-  });
-  await expect
-    .poll(() => page.evaluate(() => (globalThis as unknown as Marked).innerWidth))
-    .toBe(1280);
-  await page.keyboard.press('Control+,');
+  await setViewport(app, page, 1280, 720);
+  await page.keyboard.press('ControlOrMeta+,');
   await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
   // A marker on the page global: it disappears if the window reloads.
   await page.evaluate(() => {
@@ -38,6 +31,7 @@ test('journey 10: dark, light and system switch without a reload; screenshots ma
   ] as const) {
     await theme.getByRole('radio', { name: label }).click();
     await expect(html).toHaveAttribute('data-theme', value);
+    await scrollToTop(page);
     await page.mouse.move(1279, 719);
     await expect(page).toHaveScreenshot(`settings-general-1280-${value}.png`, {
       animations: 'disabled',

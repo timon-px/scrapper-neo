@@ -83,7 +83,7 @@ test('journey 8: search, filter by status, re-run, delete with files to the tras
     { id: string; title: string; outputDir: string },
   ];
 
-  await page.keyboard.press('Control+3');
+  await page.keyboard.press('ControlOrMeta+3');
   const table = page.getByRole('table', { name: 'Jobs' });
   await expect(table.getByRole('row')).toHaveCount(3);
   const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
@@ -123,7 +123,7 @@ test('journey 8: search, filter by status, re-run, delete with files to the tras
   expect(rerun.data.job.parentJobId).toBe(cross.id);
 
   // Delete the capture and the re-run (newest first, so the first row of that title) with files.
-  await page.keyboard.press('Control+3');
+  await page.keyboard.press('ControlOrMeta+3');
   await expect(table.getByRole('row')).toHaveCount(4);
   await page.getByRole('checkbox', { name: `Select ${kitchen.title}` }).check();
   await page

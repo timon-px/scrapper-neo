@@ -80,7 +80,22 @@ async function openCaptureWindow(url: string, opts: { computedStyles?: boolean }
   ).toBeVisible();
   await expect.poll(() => app.windows().some((p) => p.url().startsWith(url))).toBe(true);
   const view = app.windows().find((p) => p.url().startsWith(url))!;
-  await expect(view.locator('#state')).toHaveText('state-home');
+  try {
+    await expect(view.locator('#state')).toHaveText('state-home');
+  } catch (e) {
+    // Show what the view loaded instead (an error page, a proxy response…).
+    const html = await view.content().catch((err: Error) => `(no content: ${err.message})`);
+    const status = await toolbar
+      .getByRole('status')
+      .textContent()
+      .catch(() => '?');
+    throw new Error(
+      `${(e as Error).message}
+view: ${view.url()}
+toolbar status: ${status}
+html: ${html.slice(0, 2000)}`,
+    );
+  }
   await expect(toolbar.getByRole('status')).toHaveText('Ready');
   return { toolbar, view };
 }
@@ -262,7 +277,7 @@ test('discard leaves no folder and cancels the job; Discard from the job detail 
   expect(await readdir(work)).toEqual([]);
 
   // From the job detail: no snapshots, so no confirmation.
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   await openCaptureWindow(spaUrl());
   await page.getByRole('button', { name: 'Discard' }).click();
   await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();

@@ -68,7 +68,7 @@ test.describe('during the big job (kitchen-sink-200)', () => {
     const l = await launch();
     try {
       const { page, app } = l;
-      await page.keyboard.press('Control+1');
+      await page.keyboard.press('ControlOrMeta+1');
       // Long tasks are observed from before the job starts until it has finished, with the
       // phase they fell in (marked from the test) so a regression points at its screen.
       await page.evaluate(() => {
@@ -156,7 +156,7 @@ test.describe('during the big job (kitchen-sink-200)', () => {
       const t0 = performance.now();
       await page.getByLabel('Page address').fill(site.url('/kitchen-sink-200'));
       await phase('job');
-      await page.keyboard.press('Control+Enter');
+      await page.keyboard.press('ControlOrMeta+Enter');
       await expect(page).toHaveURL(/#\/jobs\/[0-9A-Z]{26}$/);
       await expect(page.locator('header').getByText('Succeeded', { exact: true })).toBeVisible({
         timeout: 60_000,

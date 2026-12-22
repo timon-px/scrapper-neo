@@ -272,14 +272,16 @@ describe('Capture toolbar (CAP UI)', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(list).toHaveTextContent('Step 2');
     expect(list).toHaveTextContent('https://shop.example/step/2');
-    expect(api.overlay()).toEqual([true]);
+    // The state counts, not the call sequence: the button's tooltip is a layer too, and on slow
+    // machines its open/close interleaves with the popover's.
+    await waitFor(() => expect(api.overlay().at(-1)).toBe(true));
     await user.click(within(list).getByRole('button', { name: 'Delete snapshot 2' }));
     expect(api.calls.find((c) => c.channel === 'capture.removeSnapshot')?.input).toEqual({
       index: 1,
     });
     await user.keyboard('{Escape}');
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(api.overlay()).toEqual([true, false]));
+    await waitFor(() => expect(api.overlay().at(-1)).toBe(false));
   });
 
   it('an empty Snapshots popover explains the shortcut', async () => {

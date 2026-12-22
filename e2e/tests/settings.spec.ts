@@ -37,7 +37,7 @@ async function start(opts: Parameters<typeof launch>[0] = {}) {
 }
 
 async function openSection(l: Launched, name: string) {
-  await l.page.keyboard.press('Control+,');
+  await l.page.keyboard.press('ControlOrMeta+,');
   await l.page
     .getByRole('navigation', { name: 'Settings sections' })
     .getByRole('link', { name })

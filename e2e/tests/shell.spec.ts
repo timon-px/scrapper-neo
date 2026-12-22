@@ -9,6 +9,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { setViewport } from './support/app';
 
 const appDir = resolve(import.meta.dirname, '../../apps/desktop');
 
@@ -34,17 +35,6 @@ async function launch(profile: string): Promise<{ app: ElectronApplication; page
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await invoke(page, 'settings.update', { section: 'general', patch: { theme } });
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-}
-
-async function setWindowSize(app: ElectronApplication, width: number, height: number) {
-  await app.evaluate(
-    ({ BrowserWindow }, [w, h]) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      win?.unmaximize();
-      win?.setContentSize(w as number, h as number);
-    },
-    [width, height] as const,
-  );
 }
 
 test.describe('app shell', () => {
@@ -75,9 +65,9 @@ test.describe('app shell', () => {
       await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
 
       // The shell works with the keyboard.
-      await page.keyboard.press('Control+3');
+      await page.keyboard.press('ControlOrMeta+3');
       await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
-      await page.keyboard.press('Control+k');
+      await page.keyboard.press('ControlOrMeta+k');
       const palette = page.getByRole('dialog', { name: 'Command palette' });
       await expect(palette).toBeVisible();
       await page.keyboard.type('uniqueize files');
@@ -136,12 +126,7 @@ test.describe('app shell', () => {
           .document.fonts.ready;
       });
       for (const width of [900, 1280]) {
-        await setWindowSize(app, width, 720);
-        await expect
-          .poll(() =>
-            page.evaluate(() => (globalThis as unknown as { innerWidth: number }).innerWidth),
-          )
-          .toBe(width);
+        await setViewport(app, page, width, 720);
         for (const theme of ['light', 'dark'] as const) {
           await setTheme(page, theme);
           await page.mouse.move(width - 1, 719);

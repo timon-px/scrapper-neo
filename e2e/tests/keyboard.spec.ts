@@ -36,7 +36,7 @@ test('journey 9: journeys 2 and 6 without a mouse; the palette opens a job', asy
   const { page, app } = l;
 
   // Journey 2: the URL field has the focus when Capture opens.
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   const address = `localhost:${sites.main.port}/kitchen-sink/index.html`;
   await expect(page.getByLabel('Page address')).toBeFocused();
   await page.keyboard.type(address);
@@ -53,7 +53,7 @@ test('journey 9: journeys 2 and 6 without a mouse; the palette opens a job', asy
   await copyFile(join(fixtures, 'landing.html'), b);
   await writeFile(bad, 'not html');
   await stubDialogs(app, [a, b, bad]);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
   await tabTo(page, page.getByRole('button', { name: 'browse', exact: true }));
   await page.keyboard.press('Enter');
@@ -72,7 +72,7 @@ test('journey 9: journeys 2 and 6 without a mouse; the palette opens a job', asy
   ]);
 
   // The command palette opens the capture job.
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog');
   await expect(palette).toBeVisible();
   await page.keyboard.type(`localhost:${sites.main.port}`);

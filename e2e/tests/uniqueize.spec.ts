@@ -98,7 +98,7 @@ test('journey 6: drop 3 files (one invalid), homoglyphs on → 2 outputs', async
   await copyFile(join(fixtures, 'landing.html'), b);
   await writeFile(bad, 'not html');
 
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Uniqueize files' })).toBeDisabled();
 
@@ -148,7 +148,7 @@ test('journey 6: drop 3 files (one invalid), homoglyphs on → 2 outputs', async
 
 test('journey 6: "Uniqueize output" from a capture pre-fills the files and folder', async () => {
   await page.getByLabel('Page address').fill(`${sites.main.origin}/spa/index.html`);
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
@@ -164,7 +164,7 @@ test('journey 6: "Uniqueize output" from a capture pre-fills the files and folde
   await expect(table.getByRole('row').filter({ hasText: 'index.html' })).toContainText('Ready');
   await expect(page.getByLabel('Save to')).toHaveValue(jobDir);
 
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });

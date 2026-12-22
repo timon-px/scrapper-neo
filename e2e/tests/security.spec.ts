@@ -181,8 +181,13 @@ test('SEC: hardened windows, CSP, no Node, isolated partitions (security checkli
   // A popup from the captured page loads in place: no new window (CAP-1, security checklist).
   const windowsBefore = app.windows().length;
   const target = `${sites.main.origin}/recover/index.html`;
+  // Deferred: the navigation would otherwise destroy the context before evaluate returns.
   await view.evaluate((url) => {
-    (globalThis as unknown as { open(u: string): unknown }).open(url);
+    const g = globalThis as unknown as {
+      open(u: string): unknown;
+      setTimeout(fn: () => void, ms: number): unknown;
+    };
+    g.setTimeout(() => g.open(url), 0);
   }, target);
   await expect.poll(() => view.url()).toBe(target);
   expect(app.windows().length).toBe(windowsBefore);
@@ -192,7 +197,7 @@ test('SEC: hardened windows, CSP, no Node, isolated partitions (security checkli
   await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
 
   // Preview window of a finished capture.
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('ControlOrMeta+1');
   await page.getByRole('radio', { name: 'Static' }).click();
   await captureStatic(page, `${sites.main.origin}/recover/index.html`, /^Partial$/);
   const previewEvent = app.waitForEvent('window', (p) => p.url().includes('/renderer/preview/'));
