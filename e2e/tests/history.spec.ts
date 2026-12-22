@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Handler } from '../../packages/engine/test/helpers/server';
 import { send } from '../../packages/engine/test/helpers/server';
 import { SITES_DIR, startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
-import { captureStatic, invoke, launch, type Launched } from './support/app';
+import { captureStatic, invoke, launch, type Launched, scanA11y } from './support/app';
 
 const state = { down: true };
 const flaky: Handler = (req, res) => {
@@ -86,7 +85,7 @@ test('journey 8: search, filter by status, re-run, delete with files to the tras
   await page.keyboard.press('ControlOrMeta+3');
   const table = page.getByRole('table', { name: 'Jobs' });
   await expect(table.getByRole('row')).toHaveCount(3);
-  const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
 
   // Search by URL.

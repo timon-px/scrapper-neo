@@ -274,7 +274,9 @@ describe('Capture toolbar (CAP UI)', () => {
     expect(list).toHaveTextContent('https://shop.example/step/2');
     // The state counts, not the call sequence: the button's tooltip is a layer too, and on slow
     // machines its open/close interleaves with the popover's.
-    await waitFor(() => expect(api.overlay().at(-1)).toBe(true));
+    await waitFor(() =>
+      expect(api.overlay().at(-1), `overlay calls: ${JSON.stringify(api.overlay())}`).toBe(true),
+    );
     await user.click(within(list).getByRole('button', { name: 'Delete snapshot 2' }));
     expect(api.calls.find((c) => c.channel === 'capture.removeSnapshot')?.input).toEqual({
       index: 1,

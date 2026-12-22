@@ -1,7 +1,6 @@
 import { chmod, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import {
   _electron as electron,
   expect,
@@ -9,6 +8,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { scanA11y } from './support/app';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
 
 const appDir = resolve(import.meta.dirname, '../../apps/desktop');
@@ -129,7 +129,7 @@ test('journey 2: static capture without a scheme', async () => {
   const recent = page.getByRole('region', { name: 'Recent captures' });
   await expect(recent.getByRole('link', { name: `localhost:${sites.main.port}` })).toBeVisible();
 
-  const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
 });
 
@@ -160,7 +160,7 @@ test('journey 3: validation errors move the focus', async () => {
 
   const list = await invoke<{ total: number }>(page, 'jobs.list');
   expect(list.data.total).toBe(0);
-  const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
 });
 

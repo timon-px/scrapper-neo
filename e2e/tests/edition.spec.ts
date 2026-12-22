@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { invoke, launch, setViewport, uniqueizerEntry, type Launched } from './support/app';
+import {
+  invoke,
+  launch,
+  setViewport,
+  uniqueizerEntry,
+  type Launched,
+  scanA11y,
+} from './support/app';
 
 let l: Launched;
 test.beforeAll(() => {
@@ -65,6 +71,6 @@ test('journey 11: the Uniqueizer edition has no capture features', async () => {
   await expect(page.getByText('Uniqueize presets')).toBeVisible();
   await expect(page.getByText('Capture presets')).toHaveCount(0);
 
-  const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
 });

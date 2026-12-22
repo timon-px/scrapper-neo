@@ -1,7 +1,6 @@
 import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import {
   _electron as electron,
   expect,
@@ -9,6 +8,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { scanA11y } from './support/app';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
 
 const appDir = resolve(import.meta.dirname, '../../apps/desktop');
@@ -120,7 +120,7 @@ test('journey 6: drop 3 files (one invalid), homoglyphs on → 2 outputs', async
   await expect(table.getByRole('row')).toHaveCount(4);
 
   await page.getByRole('switch', { name: 'Look-alike characters (Latin ↔ Cyrillic)' }).click();
-  const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
 
   await page.getByRole('button', { name: 'Uniqueize 2 files' }).click();

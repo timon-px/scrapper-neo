@@ -1,9 +1,8 @@
 // PART 13 §7–8: every screen in light and dark — axe with 0 serious or critical issues — and
 // screenshot baselines of the key screens at 900 and 1280 px.
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
-import { captureStatic, invoke, launch, setViewport, type Launched } from './support/app';
+import { captureStatic, invoke, launch, setViewport, type Launched, scanA11y } from './support/app';
 
 let sites: SiteServers;
 let l: Launched;
@@ -43,7 +42,7 @@ function go(page: Page, hash: string) {
 
 /** Serious and critical axe violations only (PART 10 §1), as readable strings. */
 async function seriousIssues(page: Page, where: string): Promise<string[]> {
-  const r = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const r = await scanA11y(page);
   return r.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map(

@@ -1,7 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import {
   _electron as electron,
   expect,
@@ -9,7 +8,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { setViewport } from './support/app';
+import { setViewport, scanA11y } from './support/app';
 
 const appDir = resolve(import.meta.dirname, '../../apps/desktop');
 
@@ -94,7 +93,7 @@ test.describe('app shell', () => {
       for (const theme of ['light', 'dark'] as const) {
         await setTheme(page, theme);
         await expect(page.getByRole('dialog', { name: 'Before you start' })).toBeVisible();
-        const notice = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+        const notice = await scanA11y(page);
         expect(notice.violations, `${theme} notice`).toEqual([]);
       }
       await invoke(page, 'settings.update', {
@@ -104,7 +103,7 @@ test.describe('app shell', () => {
       for (const theme of ['light', 'dark'] as const) {
         await setTheme(page, theme);
         await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
-        const shell = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+        const shell = await scanA11y(page);
         expect(shell.violations, `${theme} shell`).toEqual([]);
       }
     } finally {
@@ -161,7 +160,7 @@ test.describe('app shell', () => {
       await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
       const r = (await invoke(page, 'settings.get')) as { ok: boolean; error?: { code: string } };
       expect(r.error?.code).toBe('UNSUPPORTED');
-      const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+      const axe = await scanA11y(page);
       expect(axe.violations).toEqual([]);
     } finally {
       await app.close();

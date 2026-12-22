@@ -306,7 +306,13 @@ test('CAP-1: the capture window uses the proxy and the user agent from settings'
     });
     await invoke(page, 'settings.setSecret', { key: 'proxyPassword', value: 'pw' });
     await page.reload();
-    await openCaptureWindow(spaUrl());
+    try {
+      await openCaptureWindow(spaUrl());
+    } catch (e) {
+      // What reached the proxy (status, auth, user agent) explains a blank or failed page.
+      throw new Error(`${(e as Error).message}
+proxy records: ${JSON.stringify(proxy.records)}`);
+    }
     const expected = `Basic ${Buffer.from('u:pw').toString('base64')}`;
     const seen = proxy.records.filter((r) => r.target.includes('/spa/index.html'));
     expect(seen.length).toBeGreaterThan(0);

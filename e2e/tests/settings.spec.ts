@@ -1,12 +1,11 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startHttpProxy, type ProxyFixture } from '../../packages/engine/test/helpers/proxy';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
 import { send } from '../../packages/engine/test/helpers/server';
-import { captureStatic, invoke, launch, stubDialogs, type Launched } from './support/app';
+import { captureStatic, invoke, launch, stubDialogs, type Launched, scanA11y } from './support/app';
 
 const MARKER = 'e2eInlineMarker';
 
@@ -57,7 +56,7 @@ test('journey 7: proxy test, a custom inline filter, export and import on a fres
   await page.getByRole('button', { name: 'Test connection' }).click();
   await expect(page.getByText(/^Connected · \d+ ms$/)).toBeVisible({ timeout: 15_000 });
   expect(proxy.records.some((r) => r.target.includes('/inline-filter'))).toBe(true);
-  const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
   // The capture below goes direct.
   await page.getByRole('switch', { name: 'Use a proxy' }).click();

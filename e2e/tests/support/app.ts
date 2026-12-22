@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import {
   _electron as electron,
   expect,
@@ -116,7 +117,7 @@ export async function stubDialogs(app: ElectronApplication, path: string | strin
 }
 
 /**
- * Sets the main window's content size and waits until the page reports both dimensions. CI
+ * Sets the main window's content size and waits until the page reports it. CI
  * screens are smaller than 1280 px, so the window opens narrower (sidebar as a rail) and a resize
  * applies in steps; screenshots and layout checks must start from the final size.
  */
@@ -134,14 +135,20 @@ export async function setViewport(
     },
     [width, height] as const,
   );
+  // The OS may clamp the height to the screen (macOS runners fit ~677 px of content): wait for
+  // the requested width and for the page to match the window's actual content height.
   await expect
-    .poll(() =>
-      page.evaluate(() => {
+    .poll(async () => {
+      const [, actualHeight = 0] = await app.evaluate(
+        ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentSize() ?? [0, 0],
+      );
+      const inner = await page.evaluate(() => {
         const g = globalThis as unknown as { innerWidth: number; innerHeight: number };
-        return `${g.innerWidth}x${g.innerHeight}`;
-      }),
-    )
-    .toBe(`${width}x${height}`);
+        return [g.innerWidth, g.innerHeight];
+      });
+      return inner[0] === width && inner[1] === actualHeight && actualHeight <= height;
+    })
+    .toBe(true);
 }
 
 /** Scrolls every scrolled element back to the top (clicks scroll their target into view). */
@@ -154,4 +161,13 @@ export function scrollToTop(page: Page) {
     ).document;
     for (const el of d.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0;
   });
+}
+
+/**
+ * axe scan of an app page. Toasts are left out: Sonner stacks them on top of each other and
+ * animates them, so axe reads a description over the action button of the toast behind it. Their
+ * colours are checked by the token contrast test (see docs/DECISIONS.md).
+ */
+export function scanA11y(page: Page) {
+  return new AxeBuilder({ page }).setLegacyMode(true).exclude('[data-sonner-toaster]').analyze();
 }
