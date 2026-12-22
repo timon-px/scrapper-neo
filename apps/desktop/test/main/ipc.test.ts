@@ -679,6 +679,14 @@ describe('channel behaviour with valid input', () => {
     );
     expect(s.network.proxies).toHaveLength(1);
     expect(s.network.defaultProxyId).toBe(created.id);
+    const imported = await data<{ created: Array<{ name: string }> }>('proxies.import', {
+      proxies: [
+        { name: 'One', protocol: 'http', host: 'one.local', port: 1 },
+        { name: 'Two', protocol: 'https', host: 'two.local', port: 2 },
+      ],
+    });
+    expect(imported.created.map((p) => p.name)).toEqual(['One', 'Two']);
+    expect((await error('proxies.import', { proxies: [] })).code).toBe('VALIDATION_ERROR');
     expect(await data('proxies.delete', { id: created.id })).toBeNull();
     expect((await error('proxies.delete', { id: created.id })).code).toBe('NOT_FOUND');
   });

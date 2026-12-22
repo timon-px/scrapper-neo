@@ -122,7 +122,9 @@ describe('SettingsService', () => {
     expect(failure(() => s.setSecret('textRewriteToken', 'x')).code).toBe('UNSUPPORTED');
     s.setSecret('textRewriteToken', null);
     expect(
-      failure(() => s.createProxy({ protocol: 'http', host: 'h', port: 1, password: 'x' })).code,
+      failure(() =>
+        s.createProxy({ protocol: 'http', host: 'h', port: 1, username: 'u', password: 'x' }),
+      ).code,
     ).toBe('UNSUPPORTED');
     // Without a password nothing needs secure storage.
     expect(s.createProxy({ protocol: 'http', host: 'h', port: 1 }).hasPassword).toBe(false);
@@ -419,6 +421,35 @@ describe('saved proxies', () => {
     h.settings.reset('network');
     expect(h.settings.get().network.retries).toBe(2);
     expect(h.settings.get().network.proxies).toHaveLength(1);
+  });
+
+  it('imports a list all at once, or nothing when one entry is invalid or too many', () => {
+    const created = h.settings.createProxies([
+      { name: 'A', protocol: 'http', host: 'a.local', port: 1, username: 'u', password: 'pa' },
+      { protocol: 'socks5', host: 'b.local', port: 2, password: 'ignored-without-user' },
+    ]);
+    expect(created.map((p) => [p.name, p.hasPassword])).toEqual([
+      ['A', true],
+      ['', false],
+    ]);
+    expect(h.settings.get().network.defaultProxyId).toBe(created[0]!.id);
+    expect(h.settings.secretValues()).toEqual(['pa']);
+
+    expect(
+      failure(() =>
+        h.settings.createProxies([
+          { protocol: 'http', host: 'c.local', port: 3 },
+          { protocol: 'http', host: 'bad host', port: 4 },
+        ]),
+      ).code,
+    ).toBe('VALIDATION_ERROR');
+    expect(h.settings.get().network.proxies).toHaveLength(2);
+
+    const many = Array.from({ length: 199 }, () => ({ ...base }));
+    expect(failure(() => h.settings.createProxies(many)).message).toBe(
+      'You can save up to 200 proxies: 198 more fit.',
+    );
+    expect(h.settings.get().network.proxies).toHaveLength(2);
   });
 
   it('limits the list to 200 proxies', () => {

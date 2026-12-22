@@ -286,22 +286,40 @@ export class SettingsService {
 
   /** Saves a new proxy; the first one saved becomes the default. */
   createProxy(input: ProxyInput): PublicProxy {
+    return this.createProxies([input])[0]!;
+  }
+
+  /**
+   * Saves several proxies at once (bulk import): all of them or, when one is invalid or the list
+   * would pass the limit, none. The first proxy ever saved becomes the default.
+   */
+  createProxies(inputs: ProxyInput[]): PublicProxy[] {
     const proxies = this.current.network.proxies;
-    if (proxies.length >= MAX_SAVED_PROXIES) {
-      fail('VALIDATION_ERROR', `You can save up to ${MAX_SAVED_PROXIES} proxies.`);
+    if (proxies.length + inputs.length > MAX_SAVED_PROXIES) {
+      const room = MAX_SAVED_PROXIES - proxies.length;
+      fail(
+        'VALIDATION_ERROR',
+        room > 0
+          ? `You can save up to ${MAX_SAVED_PROXIES} proxies: ${room} more fit.`
+          : `You can save up to ${MAX_SAVED_PROXIES} proxies.`,
+      );
     }
-    const { password, ...fields } = input;
-    const proxy = this.validProxy({
-      ...fields,
-      id: (this.deps.newId ?? randomUUID)(),
-      ...(password ? { passwordEnc: this.encrypt(password) } : {}),
+    // Validate everything before encrypting anything.
+    const valid = inputs.map(({ password, ...fields }) => ({
+      proxy: this.validProxy({ ...fields, id: 'pending' }),
+      password,
+    }));
+    const created = valid.map(({ proxy, password }) => {
+      const p: SavedProxy = { ...proxy, id: (this.deps.newId ?? randomUUID)() };
+      if (!p.username) delete p.username;
+      if (password && p.username) p.passwordEnc = this.encrypt(password);
+      return p;
     });
-    if (!proxy.username) delete proxy.username;
     this.saveProxies(
-      [...proxies, proxy],
-      proxies.length === 0 && !this.current.network.defaultProxyId ? proxy.id : undefined,
+      [...proxies, ...created],
+      proxies.length === 0 && !this.current.network.defaultProxyId ? created[0]?.id : undefined,
     );
-    return publicProxy(proxy);
+    return created.map(publicProxy);
   }
 
   /** `username`/`password`: a string replaces it, `null` removes it, absent keeps it. */

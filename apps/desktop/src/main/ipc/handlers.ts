@@ -210,6 +210,11 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         s.onSecretsChanged?.();
         return proxy;
       })
+      .handle('proxies.import', ({ proxies }) => {
+        const created = s.settings.createProxies(proxies);
+        s.onSecretsChanged?.();
+        return { created };
+      })
       .handle('proxies.update', ({ id, ...patch }) => {
         const proxy = s.settings.updateProxy(id, patch);
         s.onSecretsChanged?.();

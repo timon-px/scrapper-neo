@@ -69,6 +69,25 @@ test('journey 7: a proxy from a proxy string, a custom inline filter, export and
   await expect(saved).toContainText(address);
   await expect(saved).toContainText('Default');
   expect((await scanA11y(page)).violations).toEqual([]);
+
+  // Import list… with an Octo Browser CSV export: one new proxy, one already saved.
+  await page.getByRole('button', { name: 'Import list…' }).click();
+  const imp = page.getByRole('dialog', { name: 'Import proxies' });
+  await imp.getByLabel('Proxy list file').setInputFiles({
+    name: 'octo.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      `name,proxy_url,change_ip_url
+Octo DE,socks5://10.0.0.9:1080,https://rotate.invalid/x
+Same,http://${address},
+`,
+    ),
+  });
+  await expect(imp.getByRole('status')).toHaveText('1 proxy found · 1 duplicate left out');
+  expect((await scanA11y(page)).violations).toEqual([]);
+  await imp.getByRole('button', { name: 'Import 1 proxy' }).click();
+  await expect(imp).toBeHidden();
+  await expect(saved).toContainText('Octo DE');
   // The capture below goes direct.
   await page.getByRole('combobox', { name: 'Default proxy' }).click();
   await page.getByRole('option', { name: 'No proxy' }).click();

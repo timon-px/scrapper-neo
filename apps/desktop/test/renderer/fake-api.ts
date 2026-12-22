@@ -118,6 +118,10 @@ export function installFakeApi(
         };
         return proxy;
       }
+      case 'proxies.import': {
+        const { proxies } = input as { proxies: unknown[] };
+        return { created: proxies.map((p) => answer('proxies.create', p)) };
+      }
       case 'proxies.update': {
         const { id, password, username, ...fields } = input as Record<string, unknown> & {
           id: string;

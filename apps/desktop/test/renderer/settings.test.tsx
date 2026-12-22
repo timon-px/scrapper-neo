@@ -259,6 +259,116 @@ describe('Settings (SET)', () => {
     expect(screen.getByRole('combobox', { name: 'Default proxy' })).toHaveTextContent('No proxy');
   });
 
+  it('imports an Octo Browser CSV file with a preview; change-IP links are ignored', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/network', {}, (a) => {
+      a.settings.network.proxies = [
+        { id: 'p1', name: '', protocol: 'http', host: 'old.local', port: 1, hasPassword: false },
+      ];
+    });
+    await section('Network');
+    await user.click(screen.getByRole('button', { name: 'Import list…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
+    const csv = [
+      'name,proxy_url,change_ip_url',
+      'US 1,socks5://alice:pw1@1.2.3.4:1080,https://rotate.example/x',
+      'Again,http://old.local:1,',
+      'Bad,ftp://x:21,',
+    ].join('\n');
+    await user.upload(
+      within(dialog).getByLabelText('Proxy list file'),
+      new File([csv], 'octo.csv', { type: 'text/csv' }),
+    );
+    const preview = await within(dialog).findByRole('region', { name: 'Import preview' });
+    expect(preview).toHaveTextContent(
+      'Recognised: Table with a proxy column (CSV, e.g. Octo Browser). Ignored columns: change_ip_url.',
+    );
+    expect(within(preview).getByRole('status')).toHaveTextContent(
+      '1 proxy found · 1 duplicate left out · 1 line skipped',
+    );
+    const list = within(preview).getByRole('list', { name: 'Proxies to import' });
+    expect(list).toHaveTextContent('Line 2US 1 · socks5://1.2.3.4:1080 · alice');
+    expect(within(list).getByLabelText('With password')).toBeInTheDocument();
+    expect(preview).not.toHaveTextContent('pw1');
+    await expectAxeClean();
+    await user.click(within(dialog).getByRole('button', { name: 'Import 1 proxy' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.calls.find((c) => c.channel === 'proxies.import')!.input).toEqual({
+      proxies: [
+        {
+          name: 'US 1',
+          protocol: 'socks5',
+          host: '1.2.3.4',
+          port: 1080,
+          username: 'alice',
+          password: 'pw1',
+        },
+      ],
+    });
+    expect(await screen.findByRole('list', { name: 'Saved proxies' })).toHaveTextContent('US 1');
+  });
+
+  it('imports a pasted list or the clipboard, and drops the text when closed', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/network');
+    await section('Network');
+    await user.click(screen.getByRole('button', { name: 'Import list…' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
+    const box = within(dialog).getByRole('textbox', { name: 'Proxies' });
+    expect(within(dialog).getByRole('button', { name: 'Import' })).toBeDisabled();
+    await user.click(box);
+    await user.paste('a.local:1\nb.local:2:u:p\nnope');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      '2 proxies found · 1 line skipped',
+    );
+    await user.click(within(dialog).getByText('Skipped lines'));
+    expect(
+      within(dialog).getByText('Line 3: Add the port after the host, like host:8080'),
+    ).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(api.calls.some((c) => c.channel === 'proxies.import')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Import list…' }));
+    dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
+    expect(within(dialog).getByRole('textbox', { name: 'Proxies' })).toHaveValue('');
+    await navigator.clipboard.writeText('socks5://c.local:3');
+    await user.click(within(dialog).getByRole('button', { name: 'Paste from clipboard' }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: 'Proxies' })).toHaveValue(
+        'socks5://c.local:3',
+      ),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Import 1 proxy' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.channel === 'proxies.import')?.input).toEqual({
+        proxies: [{ name: '', protocol: 'socks5', host: 'c.local', port: 3 }],
+      }),
+    );
+  });
+
+  it('refuses an import that would pass 200 proxies', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings/network', {}, (a) => {
+      a.settings.network.proxies = Array.from({ length: 199 }, (_, i) => ({
+        id: `p${i}`,
+        name: '',
+        protocol: 'http' as const,
+        host: `h${i}.local`,
+        port: 1,
+        hasPassword: false,
+      }));
+    });
+    await section('Network');
+    await user.click(screen.getByRole('button', { name: 'Import list…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
+    await user.click(within(dialog).getByRole('textbox', { name: 'Proxies' }));
+    await user.paste('x.local:1\ny.local:2');
+    expect(
+      within(dialog).getByText('Only 1 more proxy fit (up to 200). Remove some lines.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Import 2 proxies' })).toBeDisabled();
+  });
+
   it('never saves the proxy list or default through the draft', () => {
     expect(
       toPatch({ retries: 1, proxies: [{ id: 'p' }], defaultProxyId: 'p', hasPassword: true }),

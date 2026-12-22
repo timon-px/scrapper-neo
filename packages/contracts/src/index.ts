@@ -6,5 +6,6 @@ export * from './ipc';
 export * from './jobs';
 export * from './presets';
 export * from './proxy';
+export * from './proxy-import';
 export * from './settings';
 export * from './engine';

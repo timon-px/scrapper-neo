@@ -11,7 +11,7 @@ import {
   type JobOutput,
 } from './jobs';
 import { PresetName, PresetOptions, type Preset } from './presets';
-import { ProxyFields, ProxyInput, type PublicProxy } from './proxy';
+import { MAX_SAVED_PROXIES, ProxyFields, ProxyInput, type PublicProxy } from './proxy';
 import { SecretKey, SettingsSection, type Settings } from './settings';
 
 const Id = z.string().min(1).max(64);
@@ -52,6 +52,8 @@ export const IpcInputs = {
    */
   'settings.import': z.object({ path: z.string().min(1).optional() }).optional(),
   'proxies.create': ProxyInput,
+  /** Bulk import (a pasted list or CSV, parsed in the renderer): saves all of them or none. */
+  'proxies.import': z.object({ proxies: z.array(ProxyInput).min(1).max(MAX_SAVED_PROXIES) }),
   /** `password`: a string replaces it, `null` removes it, absent keeps it. */
   'proxies.update': ProxyFields.partial().extend({
     id: Id,
@@ -244,6 +246,7 @@ export interface IpcOutputs {
     applied: boolean;
   } | null;
   'proxies.create': PublicProxy;
+  'proxies.import': { created: PublicProxy[] };
   'proxies.update': PublicProxy;
   'proxies.delete': void;
   'proxies.test': { latencyMs: number; status: number };

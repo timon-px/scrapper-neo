@@ -156,6 +156,19 @@ export function parseProxyString(input: string): ParseProxyResult {
     return result(protocol, parts[0]!, undefined);
   }
   if (parts.length === 2) return result(protocol, parts[0]!, parts[1]);
+  // Both host:port:user:pass and user:pass:host:port fit (e.g. a:1:b:2): no guessing.
+  if (
+    parts.length === 4 &&
+    isPort(parts[1]!) &&
+    isHost(parts[0]!) &&
+    isPort(parts[3]!) &&
+    isHost(parts[2]!)
+  ) {
+    return {
+      ok: false,
+      message: "Can't tell the host from the username here; write it as user:pass@host:port",
+    };
+  }
   // host:port:user:pass — the password may contain colons.
   if (isPort(parts[1]!) && isHost(parts[0]!)) {
     return result(protocol, parts[0]!, parts[1], parts[2], parts.slice(3).join(':'));

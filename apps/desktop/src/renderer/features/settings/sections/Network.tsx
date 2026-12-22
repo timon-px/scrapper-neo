@@ -4,7 +4,7 @@ import {
   type PublicProxy,
 } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { ListPlus, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
@@ -20,6 +20,7 @@ import { ApiError, call } from '../../../lib/api';
 import { keys, useSettings } from '../../../lib/queries';
 import { useSectionDraft } from '../draft';
 import { NumberField, SettingsGroup } from '../fields';
+import { ImportProxiesDialog } from '../ImportProxiesDialog';
 import { ProxyDialog } from '../ProxyDialog';
 import { ProxyTestButton } from '../ProxyTest';
 import { SectionSkeleton } from '../SectionSkeleton';
@@ -153,6 +154,7 @@ function ProxyList() {
   const settings = useSettings();
   const [editing, setEditing] = useState<PublicProxy | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<PublicProxy | null>(null);
   const net = settings.data?.network;
   const proxies = net?.proxies ?? [];
@@ -281,9 +283,14 @@ function ProxyList() {
         </>
       )}
       <div className="flex flex-col gap-2">
-        <Button icon={<Plus />} className="self-start" onClick={() => setAdding(true)}>
-          Add proxy
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button icon={<Plus />} onClick={() => setAdding(true)}>
+            Add proxy
+          </Button>
+          <Button icon={<ListPlus />} onClick={() => setImporting(true)}>
+            Import list…
+          </Button>
+        </div>
         <p className="text-small text-muted">
           Test opens https://example.com through the proxy and gives up after 10 seconds.
         </p>
@@ -295,6 +302,14 @@ function ProxyList() {
           setAdding(false);
           setEditing(null);
           if (saved) void refresh();
+        }}
+      />
+      <ImportProxiesDialog
+        open={importing}
+        saved={proxies}
+        onClose={(imported) => {
+          setImporting(false);
+          if (imported) void refresh();
         }}
       />
       <Dialog

@@ -109,7 +109,12 @@ Restart to install" toast; Settings → About also offers Restart to install.
 **Proxies**: Settings → Network keeps a list of saved proxies (HTTP, HTTPS or SOCKS5, with an
 optional username and password). Add one by its fields or by pasting a proxy string such as
 `socks5://user:pass@host:1080`, `user:pass@host:port` or `host:port:user:pass`; edit, test or
-delete it later. Each capture picks a proxy (or none) on the Capture screen, starting from the
+delete it later. **Import list…** takes many at once: paste them, read the clipboard or open a
+CSV/TXT file (up to 1 MB). It recognises only formats it can read for certain: proxy strings one
+per line, a table whose header names a proxy column (Octo Browser's
+`name,proxy_url,change_ip_url` export; the change-IP links are ignored), or a table with `host`
+and `port` columns. A preview shows what will be imported; skipped lines are listed by number only,
+duplicates are left out, and the import saves all of them or none. Each capture picks a proxy (or none) on the Capture screen, starting from the
 default proxy; Uniqueize's text rewrite always uses the default. Passwords are encrypted with the
 OS secret store and are never shown again or exported. The single proxy of 2.0.3 and earlier
 becomes the first saved proxy.
