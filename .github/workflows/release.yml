@@ -1,16 +1,125 @@
 name: Release
 
-# REL-2: a v* tag builds both editions on every OS and publishes them to a draft GitHub release.
-# REL-3: signing and notarisation credentials come from repository secrets only.
+# REL-2: builds both editions on every OS, checks each package, then puts them all in one draft
+# GitHub release for review. Two ways to start it:
+#   - Actions → Release → Run workflow (on main): bumps apps/desktop/package.json, commits, tags.
+#   - Pushing a tag vX.Y.Z that matches apps/desktop/package.json.
+# REL-3: signing and notarisation credentials come from repository secrets only. Each OS is
+# signed when its secrets exist; until then its builds are unsigned and the notes say so.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version: patch, minor, major, or an exact X.Y.Z (e.g. 2.1.0-beta.1)'
+        required: true
+        default: patch
 
 permissions:
   contents: write
 
+# One release at a time; never cancel a release half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      sign_win: ${{ steps.signing.outputs.win }}
+      sign_mac: ${{ steps.signing.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Version
+        id: version
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          current=$(node -p "require('./apps/desktop/package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Run the release from main (it commits the version bump there)."
+              exit 1
+            fi
+            version=$(node scripts/next-version.mjs "$current" "$REQUESTED")
+            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "::error::Tag v$version already exists."
+              exit 1
+            fi
+          else
+            version="${GITHUB_REF_NAME#v}"
+            if [ "$version" != "$current" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match apps/desktop/package.json version $current."
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+          echo "Releasing v$version (was $current)" >> "$GITHUB_STEP_SUMMARY"
+
+      # A tag pushed with the workflow token does not start this workflow again: the run goes on.
+      - name: Commit and tag the version bump
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'apps/desktop/package.json';
+            const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            pkg.version = process.env.VERSION;
+            fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+          "
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "chore(release): v$VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+
+      - name: Signing available
+        id: signing
+        shell: bash
+        env:
+          WIN: ${{ secrets.WIN_CSC_LINK != '' && secrets.WIN_CSC_KEY_PASSWORD != '' }}
+          MAC: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
+        run: |
+          echo "win=$WIN" >> "$GITHUB_OUTPUT"
+          echo "mac=$MAC" >> "$GITHUB_OUTPUT"
+          echo "Signing: Windows $WIN, macOS $MAC" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  build:
+    needs: [prepare, test]
     strategy:
       fail-fast: false
       matrix:
@@ -19,13 +128,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       APP_EDITION: ${{ matrix.edition }}
-      # REL-4 feed: this repository's GitHub releases.
+      # REL-4 feed: this repository's GitHub releases (baked into the app as app-update.yml).
       UPDATE_PROVIDER: github
       UPDATE_OWNER: ${{ github.repository_owner }}
       UPDATE_REPO: ${{ github.event.repository.name }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -33,35 +143,26 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      - name: The tag matches the app version
-        shell: bash
-        run: |
-          version=$(node -p "require('./apps/desktop/package.json').version")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match apps/desktop/package.json version $version"
-            exit 1
-          fi
-
-      - run: pnpm test
-
       - name: Build
         working-directory: apps/desktop
         run: pnpm exec electron-vite build
 
-      - name: Package, sign and publish (Windows)
+      # Packages are built here and published by the release job, after every check passed.
+      - name: Package (Windows)
         if: runner.os == 'Windows'
         working-directory: apps/desktop
         env:
-          RELEASE: 'true'
+          RELEASE: ${{ needs.prepare.outputs.sign_win }}
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: pnpm exec electron-builder --config electron-builder.config.cjs --win --publish always
+        run: pnpm exec electron-builder --config electron-builder.config.cjs --win --publish never
 
-      - name: Package, sign, notarise and publish (macOS)
+      - name: Package (macOS)
         if: runner.os == 'macOS'
         working-directory: apps/desktop
         env:
-          RELEASE: 'true'
+          RELEASE: ${{ needs.prepare.outputs.sign_mac }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ needs.prepare.outputs.sign_mac }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -70,14 +171,14 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: pnpm exec electron-builder --config electron-builder.config.cjs --mac --publish always
+        run: pnpm exec electron-builder --config electron-builder.config.cjs --mac --publish never
 
-      - name: Package and publish (Linux)
+      - name: Package (Linux)
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         env:
           LINUX_MAINTAINER: ${{ vars.LINUX_MAINTAINER }}
-        run: pnpm exec electron-builder --config electron-builder.config.cjs --linux --publish always
+        run: pnpm exec electron-builder --config electron-builder.config.cjs --linux --publish never
 
       # Checks on the packaged app of this runner's architecture.
       - name: Fuses
@@ -92,3 +193,77 @@ jobs:
           else
             node scripts/smoke-packaged.mjs ${{ matrix.edition }}
           fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}-${{ matrix.edition }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            apps/desktop/release/${{ matrix.edition }}/*.exe
+            apps/desktop/release/${{ matrix.edition }}/*.dmg
+            apps/desktop/release/${{ matrix.edition }}/*.zip
+            apps/desktop/release/${{ matrix.edition }}/*.deb
+            apps/desktop/release/${{ matrix.edition }}/*.AppImage
+            apps/desktop/release/${{ matrix.edition }}/*.blockmap
+            apps/desktop/release/${{ matrix.edition }}/*.yml
+            !apps/desktop/release/${{ matrix.edition }}/builder-debug.yml
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+      SIGN_WIN: ${{ needs.prepare.outputs.sign_win }}
+      SIGN_MAC: ${{ needs.prepare.outputs.sign_mac }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Release notes
+        shell: bash
+        run: |
+          {
+            echo "## Downloads"
+            echo
+            echo "- **Windows** (10/11, x64 and arm64): \`Scrapper-Setup-$VERSION.exe\` or \`Uniqueizer-Setup-$VERSION.exe\`"
+            echo "- **macOS** (Intel and Apple silicon): the \`.dmg\` for your Mac (\`arm64\` = Apple silicon)"
+            echo "- **Linux** (x64): \`.deb\` or \`.AppImage\`"
+            echo
+            if [ "$SIGN_WIN" != "true" ] || [ "$SIGN_MAC" != "true" ]; then
+              echo "## Unsigned builds"
+              echo
+              [ "$SIGN_WIN" != "true" ] && echo "- Windows installers are **not signed**: SmartScreen warns on first run (More info → Run anyway)."
+              [ "$SIGN_MAC" != "true" ] && echo "- macOS apps are **not signed or notarised**: open with right-click → Open the first time; automatic updates do not work on macOS until builds are signed."
+              echo
+            fi
+            if [ "$VERSION" = "2.0.0" ]; then
+              echo "## Upgrading from 1.x"
+              echo
+              echo "- **macOS:** 2.0 installs beside the old app. Delete the old Scrapper (\`com.timonpx.scrapper\`) yourself."
+              echo "- **Windows:** the installer offers to uninstall 1.x first. **Linux:** the \`scrapper\` package upgrades in place."
+              echo
+            fi
+          } > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Re-runs reuse the draft and replace its files.
+      - name: Draft release
+        shell: bash
+        run: |
+          ls -la dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            flags=(--draft --verify-tag --title "Scrapper $TAG" --notes-file notes.md --generate-notes)
+            [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+            gh release create "$TAG" "${flags[@]}" dist/*
+          fi
+          echo "Draft release: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"

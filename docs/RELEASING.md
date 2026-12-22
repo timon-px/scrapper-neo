@@ -1,12 +1,13 @@
 # Releasing
 
-How to publish a new version of Scrapper (Full) and Uniqueizer. Releases are built, signed and
-uploaded by `.github/workflows/release.yml`; nothing is signed on a developer machine.
+How to publish a new version of Scrapper (Full) and Uniqueizer. Releases are built, checked,
+signed and uploaded by `.github/workflows/release.yml`; nothing is signed on a developer machine.
 
-## 1. Secrets (once)
+## 1. Secrets (optional, but needed for trusted installers)
 
-Signing credentials and tokens come from repository secrets only. Never commit them, and never
-put them in `electron-builder.config.cjs` or `.env` files in the repository.
+Signing credentials and tokens come from repository secrets only (Settings → Secrets and
+variables → Actions). Never commit them, and never put them in `electron-builder.config.cjs` or
+`.env` files in the repository.
 
 | Secret                                                     | Used for                                                               |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -15,12 +16,18 @@ put them in `electron-builder.config.cjs` or `.env` files in the repository.
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarisation with an Apple ID, or…                                     |
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`    | …notarisation with an App Store Connect API key                        |
 
-`GH_TOKEN` is the workflow's own `GITHUB_TOKEN`. The repository variable `LINUX_MAINTAINER`
-(`Name <email>`) sets the deb maintainer. The workflow builds with `RELEASE=true`, which makes
-signing mandatory: a missing certificate fails the build instead of producing an unsigned
-installer.
+Each OS is signed when its certificate secrets exist. Then the build runs with `RELEASE=true`,
+which makes signing mandatory: a broken certificate fails the build instead of producing an
+unsigned installer. Without them the OS's builds are **unsigned** and the release notes say so:
 
-## 2. Before tagging
+- Windows: SmartScreen warns on first run; automatic updates still work.
+- macOS: Gatekeeper blocks the first open (right-click → Open); automatic updates do not work
+  until builds are signed, because the updater requires a signed app.
+
+The repository variable `LINUX_MAINTAINER` (`Name <email>`) sets the deb maintainer. The
+workflow's own `GITHUB_TOKEN` creates the release; no other token is needed.
+
+## 2. Before releasing
 
 1. On `main`, CI is green on Windows, macOS and Linux (lint, typecheck, format, tests with coverage
    thresholds, build, edition check, audit, engine performance, E2E, packaged smoke test).
@@ -30,34 +37,46 @@ installer.
    pnpm build
    pnpm perf:e2e
    ```
-3. Set the new version in `apps/desktop/package.json` (`X.Y.Z`) and commit it.
 
-## 3. Tag and draft release
+## 3. Start the release
+
+**From GitHub (usual):** Actions → **Release** → Run workflow, on `main`. Enter `patch`, `minor`,
+`major` or an exact version such as `2.1.0-beta.1`. The workflow sets the version in
+`apps/desktop/package.json`, commits `chore(release): vX.Y.Z` to `main` and tags it. A version
+with a suffix (`-beta.1`) becomes a pre-release.
+
+With the GitHub CLI: `gh workflow run release.yml -f version=minor`.
+
+**By tag:** set the version in `apps/desktop/package.json` yourself, commit, then
 
 ```sh
 git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The workflow then, for each OS and each edition:
+The tag must match the version in `apps/desktop/package.json`.
 
-1. checks that the tag matches `apps/desktop/package.json`, then runs the unit tests;
-2. builds the edition and packages it: NSIS on Windows (x64 + arm64, signed), dmg + zip on macOS
-   (x64 + arm64, signed, hardened runtime, notarised), deb + AppImage on Linux (x64);
-3. uploads the installers and update metadata to a **draft** GitHub release (`latest*.yml` for
-   Full, `uniqueizer*.yml` for Uniqueizer);
-4. reads the Electron fuses back from the packaged app and starts it once.
+The workflow then:
+
+1. runs lint, typecheck and the unit tests on the tagged commit;
+2. for each OS and edition, builds and packages: NSIS on Windows (x64 + arm64), dmg + zip on macOS
+   (x64 + arm64, hardened runtime; notarised when signed), deb + AppImage on Linux (x64);
+3. reads the Electron fuses back from each packaged app and starts it once;
+4. only when all six builds passed, creates **one draft** GitHub release with every installer and
+   the update metadata (`latest*.yml` for Full, `uniqueizer*.yml` for Uniqueizer), release notes
+   (downloads, unsigned warnings, the 1.x upgrade note for 2.0.0) and the generated changelog.
+   Running the workflow again for the same tag replaces the files of the existing draft.
+
+Only one release runs at a time.
 
 ## 4. Check the draft, then publish
 
 - All installers are present: Scrapper and Uniqueizer for Windows (x64, arm64), macOS (x64, arm64;
   dmg and zip) and Linux (deb, AppImage), plus the `.yml` and `.blockmap` files.
-- Windows installers are signed (file properties → Digital signatures). macOS apps pass
-  `spctl -a -vv` and `xcrun stapler validate`.
-- Write the release notes. **2.0.0 on macOS:** tell users of 1.x to delete the old app
-  (`com.timonpx.scrapper`) themselves; it has a different bundle ID, so 2.0 installs beside it.
-  On Windows, the installer offers to uninstall 1.x; the Linux package upgrades it.
-- Publish the release. Installed apps find it at their next check (at start-up and every 6 hours).
+- When signed: Windows installers show a signature (file properties → Digital signatures); macOS
+  apps pass `spctl -a -vv` and `xcrun stapler validate`.
+- Edit the release notes if needed, then **Publish release**. Installed apps find it at their next
+  check (at start-up and every 6 hours). A draft is invisible to the updater.
 
 ## 5. Verify the update from N to N+1 (manual, once per release line)
 

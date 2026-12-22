@@ -10,7 +10,7 @@ Everything runs locally. The full specification is in [`project-analysis/MASTER_
 | Document                                       | Contents                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------- |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Process model, modules, data flow, security boundaries         |
-| [`docs/RELEASING.md`](docs/RELEASING.md)       | Secrets, tagging, the draft release, the update check          |
+| [`docs/RELEASING.md`](docs/RELEASING.md)       | Secrets, starting a release, the draft, the update check       |
 | [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | Final verification with evidence: tests, coverage, performance |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md)       | Every gap-filling decision, dated                              |
 
@@ -81,13 +81,15 @@ notarised), Linux deb + AppImage (x64). The Linux package name stays `scrapper` 
 the old package. On Windows the installer finds an old 1.x installation and offers to uninstall it
 first.
 
-**Release workflow.** Pushing a tag `vX.Y.Z` that matches `apps/desktop/package.json` runs
-`.github/workflows/release.yml`: both editions are built, signed, notarised and uploaded to a
-**draft** GitHub release on every OS, then their fuses are checked and the packaged app is started.
-Review the draft and publish it; installed apps then update from it (Full from `latest*.yml`,
-Uniqueizer from `uniqueizer*.yml`).
+**Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
+version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
+hand works too.) `.github/workflows/release.yml` then tests the tagged commit, builds both editions
+on every OS, checks each package's fuses and starts it, and only when all six builds pass puts them
+in one **draft** GitHub release. Review the draft and publish it; installed apps then update from it
+(Full from `latest*.yml`, Uniqueizer from `uniqueizer*.yml`). Steps: [`docs/RELEASING.md`](docs/RELEASING.md).
 
-Repository secrets (never commit them; unsigned builds are for local development only):
+Repository secrets (never commit them). Each OS is signed when its secrets exist; without them its
+release builds are unsigned and the release notes say so:
 
 | Secret                                                     | Used for                                                               |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -96,7 +98,7 @@ Repository secrets (never commit them; unsigned builds are for local development
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarisation with an Apple ID, or…                                     |
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`    | …notarisation with an App Store Connect API key                        |
 
-`GH_TOKEN` is the workflow's own `GITHUB_TOKEN`. The repository variable `LINUX_MAINTAINER`
+The workflow's own `GITHUB_TOKEN` creates the release. The repository variable `LINUX_MAINTAINER`
 (`Name <email>`) sets the deb maintainer.
 
 Build-time variables: `APP_EDITION`; the update feed `UPDATE_PROVIDER` + `UPDATE_OWNER` +
