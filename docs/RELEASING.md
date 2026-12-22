@@ -26,25 +26,19 @@ unsigned installer. Without them the OS's builds are **unsigned** and the releas
 
 The repository variable `LINUX_MAINTAINER` (`Name <email>`) sets the deb maintainer.
 
-## 1a. Public update feed (once)
+## 1a. Update feed
 
-Installed apps check for updates without signing in, so they can only read the releases of a
-**public** repository. While this source repository is private, releases go to a separate public
-repository that holds nothing but releases:
+Installed apps check for updates without signing in, so they read the releases of a **public**
+repository: this one. The release workflow bakes this repository into every build
+(`app-update.yml`) and creates the draft here with its own `GITHUB_TOKEN`; no token or variable
+is needed.
 
-1. Create a public repository, for example `scrapper-releases`, with a README (it needs one commit:
-   a published release tags its default branch).
-2. Create a fine-grained personal access token limited to that repository, with **Contents: Read
-   and write**. Save it in this repository as the secret `RELEASES_TOKEN`.
-3. Set the repository variable `RELEASES_REPO` to `owner/scrapper-releases`.
-
-The release workflow then bakes that feed into every build (`app-update.yml`) and creates the
-draft in the public repository, without the private commit history in its notes. Apps installed
-from a build made before the feed was set keep checking the old feed and must be reinstalled once.
-
-Without `RELEASES_REPO`, the draft goes to this repository with the workflow's own `GITHUB_TOKEN`;
-that only works for updates if this repository is public. A `RELEASES_REPO` without the token
-stops the release before anything is tagged.
+Versions 2.0.0 and 2.0.1 were released while this repository was private, from the separate public
+repository `scrapper-releases`, and they check that repository for updates. Their first update
+must be published there too: copy the published release that follows them (2.0.2, which checks this
+repository) into `scrapper-releases` with the same files. Once it is there, installed apps move to
+this feed on their next update, and `scrapper-releases` can be archived. Deleting it strands every
+install that has not updated yet.
 
 ## 2. Before releasing
 
@@ -83,8 +77,7 @@ The workflow then:
 3. reads the Electron fuses back from each packaged app and starts it once;
 4. only when all six builds passed, creates **one draft** GitHub release with every installer and
    the update metadata (`latest*.yml`), release notes
-   (downloads, unsigned warnings, the 1.x upgrade note for 2.0.0) and, in this repository, the
-   generated changelog. With `RELEASES_REPO` set, the draft is in that public repository.
+   (downloads, unsigned warnings, the 1.x upgrade note for 2.0.0) and the generated changelog.
    Running the workflow again for the same tag replaces the files of the existing draft.
 
 Only one release runs at a time.

@@ -6,9 +6,7 @@ name: Release
 #   - Pushing a tag vX.Y.Z that matches apps/desktop/package.json.
 # REL-3: signing and notarisation credentials come from repository secrets only. Each OS is
 # signed when its secrets exist; until then its builds are unsigned and the notes say so.
-# REL-4 feed: installed apps update from the GitHub releases of the public repository named by the
-# repository variable RELEASES_REPO (owner/name; the draft is created there, with the secret
-# RELEASES_TOKEN). Without the variable, the draft goes to this repository.
+# REL-4 feed: installed apps update from the GitHub releases of this (public) repository.
 on:
   push:
     tags: ['v*']
@@ -36,9 +34,6 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
       sign_win: ${{ steps.signing.outputs.win }}
       sign_mac: ${{ steps.signing.outputs.mac }}
-      feed_owner: ${{ steps.feed.outputs.owner }}
-      feed_repo: ${{ steps.feed.outputs.repo }}
-      feed_external: ${{ steps.feed.outputs.external }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,29 +41,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
-      # Checked before anything is tagged or built.
-      - name: Update feed
-        id: feed
-        shell: bash
-        env:
-          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
-          HAS_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
-        run: |
-          feed="${RELEASES_REPO:-$GITHUB_REPOSITORY}"
-          case "$feed" in */*) ;; *) echo "::error::RELEASES_REPO must be owner/name, got '$feed'."; exit 1 ;; esac
-          external=false
-          if [ "$feed" != "$GITHUB_REPOSITORY" ]; then
-            external=true
-            if [ "$HAS_TOKEN" != "true" ]; then
-              echo "::error::RELEASES_REPO is set but the RELEASES_TOKEN secret is missing."
-              exit 1
-            fi
-          fi
-          echo "owner=${feed%%/*}" >> "$GITHUB_OUTPUT"
-          echo "repo=${feed#*/}" >> "$GITHUB_OUTPUT"
-          echo "external=$external" >> "$GITHUB_OUTPUT"
-          echo "Update feed: https://github.com/$feed/releases" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Version
         id: version
@@ -157,8 +129,8 @@ jobs:
     env:
       # REL-4 feed, baked into the app as app-update.yml.
       UPDATE_PROVIDER: github
-      UPDATE_OWNER: ${{ needs.prepare.outputs.feed_owner }}
-      UPDATE_REPO: ${{ needs.prepare.outputs.feed_repo }}
+      UPDATE_OWNER: ${{ github.repository_owner }}
+      UPDATE_REPO: ${{ github.event.repository.name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -248,10 +220,8 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     env:
-      # The workflow token cannot write to another repository.
-      GH_TOKEN: ${{ needs.prepare.outputs.feed_external == 'true' && secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ needs.prepare.outputs.feed_owner }}/${{ needs.prepare.outputs.feed_repo }}
-      EXTERNAL: ${{ needs.prepare.outputs.feed_external }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.prepare.outputs.tag }}
       VERSION: ${{ needs.prepare.outputs.version }}
       PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
@@ -299,15 +269,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            flags=(--draft --title "Scrapper $TAG" --notes-file notes.md)
-            # In this repository the tag exists and the changes are listed. In the public feed
-            # repository the tag is created on its default branch when the draft is published, and
-            # the private history stays out of the notes.
-            if [ "$EXTERNAL" = "true" ]; then
-              flags+=(--target "$(gh repo view "$GH_REPO" --json defaultBranchRef --jq .defaultBranchRef.name)")
-            else
-              flags+=(--verify-tag --generate-notes)
-            fi
+            flags=(--draft --title "Scrapper $TAG" --notes-file notes.md --verify-tag --generate-notes)
             [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
             gh release create "$TAG" "${flags[@]}" dist/*
           fi

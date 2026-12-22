@@ -279,12 +279,12 @@ engine host, lazy diagnostics, minified renderer, bundled main dependencies).
 
 ## 11. Release
 
-| Item                                             | Status                                                                                                                                                                  |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release workflow (button or tag → checked draft) | Run 50966086105 for `v2.0.0` (draft in the public `scrapper-releases` feed repository): tests, six builds (fuses and start-up checked on each), one draft               |
-| Draft release with all installers                | Draft `v2.0.0` has all 38 files (installers for both editions on 3 OSes, `.yml`, `.blockmap`) and notes; **unsigned**: signing **pending (release)**, needs the secrets |
-| Fuses and packaged smoke test                    | Windows Full verified locally ("Fuses OK", "Smoke test OK"); CI packaged job on 3 OSes                                                                                  |
-| Auto-update N → N+1                              | `pnpm verify:update` verified download and signature check locally (Phase 10); the install and restart step is **pending (release)**                                    |
+| Item                                             | Status                                                                                                                                                                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release workflow (button or tag → checked draft) | Run 50966086105 for `v2.0.0` and run 50973919695 for `v2.0.1` (drafts in the public `scrapper-releases` feed repository): tests, six builds (fuses and start-up checked on each), one draft. From 2.0.2 the draft is in this repository |
+| Draft release with all installers                | Draft `v2.0.0` has all 38 files (installers for both editions on 3 OSes, `.yml`, `.blockmap`) and notes; **unsigned**: signing **pending (release)**, needs the secrets                                                                 |
+| Fuses and packaged smoke test                    | Windows Full verified locally ("Fuses OK", "Smoke test OK"); CI packaged job on 3 OSes                                                                                                                                                  |
+| Auto-update N → N+1                              | Verified by the user on 2026-12-22: an installed 2.0.0 found the published 2.0.1, downloaded it and restarted as 2.0.1 (Windows, unsigned). `pnpm verify:update` also passes locally                                                    |
 
 ## 12. Docs
 
