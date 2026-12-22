@@ -1,12 +1,37 @@
-import { proxyAddress, proxyLabel, type UsedProxy } from '@scrapper/contracts';
+import {
+  proxyAddress,
+  proxyLabel,
+  type JobDTO,
+  type ScrapeInput,
+  type UsedProxy,
+} from '@scrapper/contracts';
+import { useSettings } from '../../lib/queries';
 import { proxyOptionIcon } from '../../components/ui/flag';
 import { Tooltip } from '../../components/ui/tooltip';
 import { cn } from '../../lib/utils';
 import { proxyPlace } from './ProxySelect';
 
+/** Shown for a capture whose proxy was not recorded (older captures) and is no longer saved. */
+const UNRECORDED: UsedProxy = { name: 'Saved proxy', protocol: 'http', host: '', port: 1 };
+const UNRECORDED_TEXT =
+  'This capture went through a saved proxy that has since been deleted; captures made before 2.0.5 did not record which.';
+
+/**
+ * The proxy of a job: the one it recorded or, for a capture made before captures recorded it,
+ * the saved proxy it names (if still saved). Undefined for a direct capture or another job.
+ */
+export function useJobProxy(job: JobDTO): UsedProxy | undefined {
+  const settings = useSettings();
+  if (job.proxy) return job.proxy;
+  const id = job.type === 'scrape' ? (job.input as ScrapeInput).proxyId : undefined;
+  if (!id) return undefined;
+  return settings.data?.network.proxies.find((p) => p.id === id) ?? UNRECORDED;
+}
+
 /** "Through Office · http://host:port · Frankfurt, Germany", or how a direct capture connected. */
 export function usedProxyText(proxy: UsedProxy | undefined): string {
   if (!proxy) return 'Connected directly, without a proxy';
+  if (proxy === UNRECORDED) return UNRECORDED_TEXT;
   return [`Through ${proxyLabel(proxy)}`, proxyAddress(proxy), proxyPlace(proxy)]
     .filter(Boolean)
     .join(' · ');

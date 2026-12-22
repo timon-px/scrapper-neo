@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { canPreview, openFolder, openPreview } from '../../app/events';
-import { UsedProxyTag } from '../proxies/UsedProxy';
+import { UsedProxyTag, useJobProxy } from '../proxies/UsedProxy';
 import { StatusPill } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -449,6 +449,7 @@ function HistoryRow({
     { label: 'Delete…', icon: <Trash2 />, danger: true, disabled: active, onSelect: onDelete },
   ];
   const started = job.startedAt ?? job.createdAt;
+  const proxy = useJobProxy(job);
   return (
     <Tr
       interactive
@@ -491,13 +492,13 @@ function HistoryRow({
             {secondLine(job)}
           </span>
           {/* While the Type column is hidden, the proxy (if any) follows the address. */}
-          <UsedProxyTag proxy={job.proxy} compact className="shrink-0 min-[1000px]:hidden" />
+          <UsedProxyTag proxy={proxy} compact className="shrink-0 min-[1000px]:hidden" />
         </span>
       </Td>
       <Td className="text-muted max-[1000px]:hidden">
         <span className="block truncate">{typeLabel(job)}</span>
         {/* The proxy a capture went through; nothing for a direct one. */}
-        <UsedProxyTag proxy={job.proxy} className="flex max-w-full text-small" />
+        <UsedProxyTag proxy={proxy} className="flex max-w-full text-small" />
       </Td>
       <Td className="tabular text-muted">{resultText(job)}</Td>
       {/* Started, with how long the job took below it (the Title column gets the room). */}

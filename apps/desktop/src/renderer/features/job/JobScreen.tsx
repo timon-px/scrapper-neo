@@ -1,4 +1,4 @@
-import type { JobDTO, JobOutput, JobProgress } from '@scrapper/contracts';
+import type { JobDTO, JobOutput, JobProgress, ScrapeInput } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import {
@@ -36,7 +36,7 @@ import { formatBytes, formatDuration, formatNumber, formatRelative } from '../..
 import { keys, useCaptureState, useJob } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
-import { UsedProxyTag, usedProxyText } from '../proxies/UsedProxy';
+import { UsedProxyTag, useJobProxy, usedProxyText } from '../proxies/UsedProxy';
 import { JobTabs } from './JobTabs';
 
 const ACTIVE = new Set(['queued', 'running', 'awaiting_capture']);
@@ -81,7 +81,11 @@ export function summaryText(job: JobDTO, outputs: JobOutput[]): string {
   const lines = [`${job.title} — ${job.status}`, jobMeta(job)];
   if (job.type === 'scrape') {
     lines.push(
-      job.proxy ? `Proxy: ${usedProxyText(job.proxy).replace(/^Through /, '')}` : 'Proxy: none',
+      job.proxy
+        ? `Proxy: ${usedProxyText(job.proxy).replace(/^Through /, '')}`
+        : (job.input as ScrapeInput).proxyId
+          ? 'Proxy: a saved proxy (not recorded)'
+          : 'Proxy: none',
     );
   }
   if (job.outputDir) lines.push(`Output: ${job.outputDir}`);
@@ -167,6 +171,7 @@ function Header({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState<'cancel' | 'rerun' | 'retry' | null>(null);
   const active = ACTIVE.has(job.status);
+  const proxy = useJobProxy(job);
 
   const cancel = async () => {
     setBusy('cancel');
@@ -263,7 +268,7 @@ function Header({
                 <span aria-hidden className="shrink-0">
                   &nbsp;·&nbsp;
                 </span>
-                <UsedProxyTag proxy={job.proxy} direct />
+                <UsedProxyTag proxy={proxy} direct />
               </>
             ) : null}
           </p>

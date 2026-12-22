@@ -115,6 +115,36 @@ describe('Job detail', () => {
     expect(summaryText(job(), [])).toContain('Proxy: none');
   });
 
+  it('for an older capture without a recorded proxy, shows the saved one or says it was not recorded', async () => {
+    const old = job({ input: { ...job().input, proxyId: 'P1' } as never });
+    const first = renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [old];
+      api.settings.network.proxies = [
+        {
+          id: 'P1',
+          name: 'Home',
+          protocol: 'socks5',
+          host: 'home.local',
+          port: 1080,
+          hasPassword: false,
+        },
+      ];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    expect(await screen.findByText('Home')).toBeInTheDocument();
+    first.unmount();
+
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [old];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    expect(screen.getByText('Saved proxy').closest('[data-used-proxy]')).toHaveTextContent(
+      'Proxy: Saved proxy',
+    );
+    expect(screen.queryByText('No proxy')).toBeNull();
+    expect(summaryText(old, [])).toContain('Proxy: a saved proxy (not recorded)');
+  });
+
   it('says "No proxy" for a direct capture', async () => {
     renderApp('/jobs/J1', {}, (api) => {
       api.jobs = [job()];
