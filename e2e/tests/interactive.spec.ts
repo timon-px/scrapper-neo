@@ -7,6 +7,7 @@ import {
   expect,
   test,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { startHttpProxy, type ProxyFixture } from '../../packages/engine/test/helpers/proxy';
@@ -109,6 +110,18 @@ html: ${html.slice(0, 2000)}`,
 }
 
 /**
+ * Clicks a toolbar control that closes the capture window. The window (and the toolbar page with
+ * it) can close before Playwright's click returns; that is the expected outcome, not a failure.
+ */
+async function clickClosingToolbar(toolbar: Page, target: Locator) {
+  const closed = toolbar.waitForEvent('close');
+  await target.click().catch((e: unknown) => {
+    if (!toolbar.isClosed()) throw e;
+  });
+  await closed;
+}
+
+/**
  * Sends a key to a view as native input. Playwright's CDP key events skip Electron's
  * `before-input-event` (where Ctrl/Cmd+B is handled) and need a natively focused view; this does not.
  */
@@ -203,7 +216,7 @@ test('journey 4: three states, one duplicate press, Finish → three pages', asy
     )
     .toBe(48);
 
-  await toolbar.getByRole('button', { name: 'Finish & process' }).click();
+  await clickClosingToolbar(toolbar, toolbar.getByRole('button', { name: 'Finish & process' }));
   await expect(page.getByText(/Succeeded|Partial/).first()).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(() => app.windows().some((p) => p.url().includes('/renderer/capture/')))
@@ -245,7 +258,7 @@ test('journey 4: closing with 0 snapshots → Capture & process → one page', a
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Capture the current page and process it?');
   await expect(dialog.getByRole('button', { name: 'Keep browsing' })).toBeFocused();
-  await dialog.getByRole('button', { name: 'Capture & process' }).click();
+  await clickClosingToolbar(toolbar, dialog.getByRole('button', { name: 'Capture & process' }));
 
   await expect(page.getByText(/Succeeded|Partial/).first()).toBeVisible({ timeout: 30_000 });
   const dir = await jobFolder();
@@ -258,7 +271,7 @@ test('I-12 through the window: computed styles inline CSS-in-JS and keep the cro
   const { toolbar } = await openCaptureWindow(spaUrl(), { computedStyles: true });
   await toolbar.getByRole('button', { name: /^Capture/ }).click();
   await expect(toolbar.getByRole('status')).toHaveText('Snapshot 1 captured');
-  await toolbar.getByRole('button', { name: 'Finish & process' }).click();
+  await clickClosingToolbar(toolbar, toolbar.getByRole('button', { name: 'Finish & process' }));
   await expect(page.getByText(/Succeeded|Partial/).first()).toBeVisible({ timeout: 30_000 });
 
   const html = await readFile(join(await jobFolder(), 'index.html'), 'utf8');
@@ -279,7 +292,7 @@ test('discard leaves no folder and cancels the job; Discard from the job detail 
   await toolbar.getByRole('menuitem', { name: 'Discard capture' }).click();
   const confirm = toolbar.getByRole('dialog', { name: 'Discard this capture?' });
   await expect(confirm).toContainText('The 1 snapshot will be deleted');
-  await confirm.getByRole('button', { name: 'Discard' }).click();
+  await clickClosingToolbar(toolbar, confirm.getByRole('button', { name: 'Discard' }));
 
   await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
   expect(await readdir(work)).toEqual([]);
