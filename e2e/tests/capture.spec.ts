@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -141,7 +141,10 @@ test('journey 3: validation errors move the focus', async () => {
   await expect(url).toBeFocused();
 
   await url.fill('example.com');
-  await dir.fill(join(work, 'does-not-exist'));
+  // A missing folder is created when the job starts; one below a file cannot be.
+  const blocker = join(work, 'a-file');
+  await writeFile(blocker, '');
+  await dir.fill(join(blocker, 'does-not-exist'));
   await page.getByRole('button', { name: /Start capture/ }).click();
   await expect(page.getByText("This folder doesn't exist")).toBeVisible();
   await expect(dir).toBeFocused();

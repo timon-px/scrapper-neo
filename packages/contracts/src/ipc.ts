@@ -207,7 +207,8 @@ export interface IpcOutputs {
   'dialog.pickDirectory': { path: string } | null;
   'dialog.pickHtmlFiles': { paths: string[] };
   'validate.url': { normalized: string; host: string };
-  'validate.directory': { exists: boolean; writable: boolean };
+  /** `creatable`: missing, but the app creates it when a job starts. */
+  'validate.directory': { exists: boolean; writable: boolean; creatable: boolean };
   'validate.htmlFiles': {
     results: Array<{
       path: string;

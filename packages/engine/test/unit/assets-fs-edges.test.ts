@@ -123,7 +123,13 @@ describe('file system edge cases', () => {
   it('a file is not a usable output folder; removing a missing path is quiet', async () => {
     const file = join(dir, 'not-a-dir');
     await writeFile(file, '');
-    expect(await checkDirectory(file)).toEqual({ exists: false, writable: false });
+    expect(await checkDirectory(file)).toEqual({
+      exists: false,
+      writable: false,
+      creatable: false,
+    });
+    // Nor is any folder below a file.
+    expect((await checkDirectory(join(file, 'sub'))).creatable).toBe(false);
     await expect(removeQuietly(join(dir, 'missing', 'deeper'))).resolves.toBeUndefined();
   });
 });

@@ -36,26 +36,76 @@ export async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-/** SCR-IN-2: exists, is a directory, and is writable (create and delete a temp file). */
-export async function checkDirectory(
-  path: string,
-): Promise<{ exists: boolean; writable: boolean }> {
+/** A directory accepts new files: create and delete a temp file in it. */
+async function canWriteIn(dir: string): Promise<boolean> {
+  const probe = resolve(dir, `.scrapper-write-test-${randomBytes(4).toString('hex')}`);
   try {
-    const s = await stat(path);
-    if (!s.isDirectory()) return { exists: false, writable: false };
-  } catch {
-    return { exists: false, writable: false };
-  }
-  const probe = resolve(path, `.scrapper-write-test-${randomBytes(4).toString('hex')}`);
-  try {
-    await access(path, constants.W_OK);
+    await access(dir, constants.W_OK);
     await writeFile(probe, '');
     await unlink(probe);
-    return { exists: true, writable: true };
+    return true;
   } catch {
     await unlink(probe).catch(() => undefined);
-    return { exists: true, writable: false };
+    return false;
   }
+}
+
+async function isDirectory(path: string): Promise<boolean | null> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * SCR-IN-2: exists, is a directory, and is writable (create and delete a temp file).
+ * `creatable`: a missing folder that the app may create before a job starts: the path is
+ * absolute and its nearest existing ancestor is a writable directory (not a file, not a
+ * missing drive).
+ */
+export async function checkDirectory(
+  path: string,
+): Promise<{ exists: boolean; writable: boolean; creatable: boolean }> {
+  const self = await isDirectory(path);
+  if (self === true) {
+    const writable = await canWriteIn(path);
+    return { exists: true, writable, creatable: writable };
+  }
+  if (self === false || !path.trim() || !isAbsolute(path)) {
+    return { exists: false, writable: false, creatable: false };
+  }
+  let ancestor = dirname(resolve(path));
+  for (;;) {
+    const kind = await isDirectory(ancestor);
+    if (kind !== null) {
+      const creatable = kind && (await canWriteIn(ancestor));
+      return { exists: false, writable: false, creatable };
+    }
+    const up = dirname(ancestor);
+    if (up === ancestor) return { exists: false, writable: false, creatable: false };
+    ancestor = up;
+  }
+}
+
+/**
+ * Creates the output folder when it is missing but creatable, then checks it again.
+ * Returns the final state, so callers report "doesn't exist" / "can't write" as before.
+ */
+export async function prepareOutputDirectory(
+  path: string,
+): Promise<{ exists: boolean; writable: boolean; created: boolean }> {
+  const check = await checkDirectory(path);
+  if (check.exists || !check.creatable) {
+    return { exists: check.exists, writable: check.writable, created: false };
+  }
+  try {
+    await ensureDir(path);
+  } catch {
+    return { exists: false, writable: false, created: false };
+  }
+  const after = await checkDirectory(path);
+  return { exists: after.exists, writable: after.writable, created: after.exists };
 }
 
 /** True when `child` is `root` itself or inside it. */

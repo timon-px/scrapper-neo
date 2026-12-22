@@ -22,6 +22,7 @@ import { Segmented } from '../../components/ui/segmented';
 import { Switch } from '../../components/ui/switch';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { folderError } from '../../lib/folder';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
@@ -32,8 +33,6 @@ type Mode = 'static' | 'interactive';
 /** SCR-IN-1 copy; other cases come from `validate.url`. */
 const URL_EMPTY = 'Enter a web address';
 const URL_ERROR = 'Enter a web address that starts with http:// or https://';
-const DIR_MISSING = "This folder doesn't exist";
-const DIR_READONLY = "Scrapper can't write to this folder";
 export const RERUN_DIR_GONE = 'The original output folder no longer exists — choose a new one';
 
 const MODE_HELP: Record<Mode, string> = {
@@ -146,12 +145,7 @@ export function CaptureScreen({
   };
 
   const checkDir = async (path: string): Promise<boolean> => {
-    if (!path.trim()) {
-      setDirError(DIR_MISSING);
-      return false;
-    }
-    const r = await call('validate.directory', { path });
-    const error = !r.exists ? DIR_MISSING : !r.writable ? DIR_READONLY : null;
+    const error = await folderError(path);
     setDirError(error);
     return error === null;
   };

@@ -135,7 +135,10 @@ export function installFakeApi(
       }
       case 'validate.directory': {
         const path = (input as { path: string }).path;
-        return { exists: !path.includes('missing'), writable: !path.includes('readonly') };
+        // 'missing': gone and can't be created; 'new-folder': missing, the job creates it.
+        const exists = !path.includes('missing') && !path.includes('new-folder');
+        const writable = exists && !path.includes('readonly');
+        return { exists, writable, creatable: writable || path.includes('new-folder') };
       }
       case 'jobs.createScrape': {
         const i = input as { url: string; mode: 'static' | 'interactive'; outputDir: string };

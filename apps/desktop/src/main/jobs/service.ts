@@ -14,7 +14,7 @@ import {
   type ScrapeInput,
   type UniqueizeInput,
 } from '@scrapper/contracts';
-import { checkDirectory, normalizeUrl } from '@scrapper/engine';
+import { checkDirectory, normalizeUrl, prepareOutputDirectory } from '@scrapper/engine';
 import type { HostJob, HostToMain } from '../../engine-host/protocol';
 import { fail } from '../errors';
 import type { FilterService } from '../services/filters';
@@ -168,8 +168,9 @@ export class JobService {
     return this.dto(job.id);
   }
 
+  /** Creates a missing output folder when its parent allows it, then requires it writable. */
   private async assertWritable(dir: string): Promise<void> {
-    const check = await checkDirectory(dir);
+    const check = await prepareOutputDirectory(dir);
     if (!check.exists || !check.writable) {
       fail(
         'FS_ERROR',
@@ -529,7 +530,9 @@ export class JobService {
   async rerun(id: string): Promise<JobDTO> {
     const job = this.dto(id);
     const exists = this.deps.pathExists ?? (async (p: string) => (await checkDirectory(p)).exists);
-    if (!(await exists(job.input.outputDir))) {
+    // A deleted folder is created again (in createScrape/createUniqueize) when its parent allows.
+    const dir = job.input.outputDir;
+    if (!(await exists(dir)) && !(await checkDirectory(dir)).creatable) {
       fail('VALIDATION_ERROR', 'The original output folder no longer exists — choose a new one', {
         issues: [{ path: ['outputDir'], message: 'Missing' }],
         input: job.input,

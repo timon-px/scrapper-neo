@@ -5,20 +5,11 @@ import { Dialog } from '../../../components/ui/dialog';
 import { Field, Input } from '../../../components/ui/input';
 import { Segmented } from '../../../components/ui/segmented';
 import { call } from '../../../lib/api';
+import { folderError } from '../../../lib/folder';
 import { PRODUCT_NAME } from '../../../lib/edition';
 import { useSectionDraft } from '../draft';
 import { NumberField, SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
-
-export const DIR_MISSING = "This folder doesn't exist";
-export const DIR_READONLY = "Scrapper can't write to this folder";
-
-/** Checks a folder; returns the inline error or null. */
-export async function folderError(path: string): Promise<string | null> {
-  if (!path.trim()) return DIR_MISSING;
-  const r = await call('validate.directory', { path });
-  return !r.exists ? DIR_MISSING : !r.writable ? DIR_READONLY : null;
-}
 
 export function GeneralSection() {
   const { draft, errors, set, setError } = useSectionDraft('general');

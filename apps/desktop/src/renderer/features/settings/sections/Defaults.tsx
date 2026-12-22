@@ -9,7 +9,7 @@ import { TransformGroups } from '../../uniqueize/TransformGroups';
 import { useSectionDraft } from '../draft';
 import { SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
-import { folderError } from './General';
+import { folderError } from '../../../lib/folder';
 
 const PLACEHOLDER_ERROR = 'Enter a placeholder of 1 to 200 characters';
 const placeholderError = (v: string) => (v.length < 1 || v.length > 200 ? PLACEHOLDER_ERROR : null);

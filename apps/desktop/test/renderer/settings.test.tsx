@@ -44,6 +44,21 @@ describe('Settings (SET)', () => {
     expect(updates(api)).toEqual([]);
   });
 
+  it('saves a default folder that does not exist yet but can be created', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/general');
+    const folder = await screen.findByRole('textbox', { name: 'Default output folder' });
+    await user.clear(folder);
+    await user.type(folder, 'D:\\new-folder');
+    await waitFor(() =>
+      expect(updates(api).at(-1)).toMatchObject({
+        section: 'general',
+        patch: { defaultOutputDir: 'D:\\new-folder' },
+      }),
+    );
+    expect(screen.queryByText("This folder doesn't exist")).not.toBeInTheDocument();
+  });
+
   it('navigates between sections with the side nav', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/settings/general');

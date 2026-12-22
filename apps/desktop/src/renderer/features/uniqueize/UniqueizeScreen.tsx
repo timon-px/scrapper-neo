@@ -25,6 +25,7 @@ import { Spinner } from '../../components/ui/spinner';
 import { PathText, TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { folderError } from '../../lib/folder';
 import { formatBytes } from '../../lib/format';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
@@ -40,9 +41,6 @@ import {
   uniqueName,
   type FileRow,
 } from './files';
-
-const DIR_MISSING = "This folder doesn't exist";
-const DIR_READONLY = "Scrapper can't write to this folder";
 
 type Collision = UniqueizeOptions['onCollision'];
 
@@ -282,12 +280,7 @@ export function UniqueizeScreen({
   };
 
   const checkDir = async (path: string): Promise<boolean> => {
-    if (!path.trim()) {
-      setDirError(DIR_MISSING);
-      return false;
-    }
-    const r = await call('validate.directory', { path });
-    const error = !r.exists ? DIR_MISSING : !r.writable ? DIR_READONLY : null;
+    const error = await folderError(path);
     setDirError(error);
     return error === null;
   };

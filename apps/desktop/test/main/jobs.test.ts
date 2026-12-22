@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JobDTO, JobLog, JobProgress, JobStatus } from '@scrapper/contracts';
 import { JOB_TRANSITIONS, canTransition } from '@scrapper/contracts';
@@ -157,15 +157,19 @@ describe('JobService with a scripted host', () => {
     );
     expect(bad.code).toBe('VALIDATION_ERROR');
     expect(bad.message).toBe('Enter a web address that starts with http:// or https://');
+    // A folder under a file can't be created.
+    const blocker = join(dir, 'a-file');
+    await writeFile(blocker, '');
     const missing = await failure(() =>
       h.jobs.createScrape({
         url: 'example.com',
         mode: 'static',
-        outputDir: join(dir, 'nope'),
+        outputDir: join(blocker, 'nope'),
         options: SCRAPE_OPTIONS,
       }),
     );
     expect(missing.code).toBe('FS_ERROR');
+    expect(missing.message).toBe("This folder doesn't exist");
     const interactive = await failure(() =>
       h.jobs.createScrape({
         url: 'example.com',
@@ -176,6 +180,15 @@ describe('JobService with a scripted host', () => {
     );
     expect(interactive.code).toBe('UNSUPPORTED');
     expect(h.jobs.list().total).toBe(0);
+    // A missing folder whose parent is writable is created, with its missing parents.
+    const created = join(dir, 'new', 'deeper');
+    await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: created,
+      options: SCRAPE_OPTIONS,
+    });
+    expect((await stat(created)).isDirectory()).toBe(true);
   });
 
   it('titles uniqueize jobs by file name or count', async () => {
@@ -367,7 +380,15 @@ describe('JobService with a scripted host', () => {
     await mkdir(sub);
     const c = await h.jobs.createUniqueize({ ...uniqueizeInput(), outputDir: sub });
     host.finish(c.id);
+    // A deleted folder is created again.
     await rm(sub, { recursive: true });
+    const d = await h.jobs.rerun(c.id);
+    expect(d.parentJobId).toBe(c.id);
+    expect((await stat(sub)).isDirectory()).toBe(true);
+    host.finish(d.id);
+    // A folder that can't be created (a file took its place) still asks for a new one.
+    await rm(sub, { recursive: true });
+    await writeFile(sub, '');
     const e = await failure(() => h.jobs.rerun(c.id));
     expect(e.code).toBe('VALIDATION_ERROR');
     expect(e.message).toBe('The original output folder no longer exists — choose a new one');

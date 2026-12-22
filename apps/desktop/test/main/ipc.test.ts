@@ -449,10 +449,17 @@ describe('channel behaviour with valid input', () => {
     expect(await data('validate.directory', { path: dir })).toEqual({
       exists: true,
       writable: true,
+      creatable: true,
     });
     expect(await data('validate.directory', { path: join(dir, 'nope') })).toEqual({
       exists: false,
       writable: false,
+      creatable: true,
+    });
+    expect(await data('validate.directory', { path: join(file, 'nope') })).toEqual({
+      exists: false,
+      writable: false,
+      creatable: false,
     });
     const r = await data<{ results: Array<Record<string, unknown>> }>('validate.htmlFiles', {
       paths: [file, join(dir, 'x.txt')],
@@ -606,7 +613,7 @@ describe('channel behaviour with valid input', () => {
         await error('jobs.createScrape', {
           url: 'example.com',
           mode: 'static',
-          outputDir: join(dir, 'nope'),
+          outputDir: join(file, 'nope'),
           options: SCRAPE_OPTIONS,
         })
       ).code,

@@ -63,6 +63,23 @@ describe('Capture screen', () => {
     expect(api.calls.some((c) => c.channel === 'jobs.createScrape')).toBe(false);
   });
 
+  it('a folder that does not exist yet but can be created starts the capture', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/capture');
+    const input = await ready();
+    await user.type(input, 'example.com');
+    const dir = screen.getByLabelText('Save to');
+    await user.clear(dir);
+    await user.type(dir, 'D:\\new-folder');
+    await user.click(screen.getByRole('button', { name: /Start capture/ }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.channel === 'jobs.createScrape')?.input).toMatchObject({
+        outputDir: 'D:\\new-folder',
+      }),
+    );
+    expect(screen.queryByText("This folder doesn't exist")).not.toBeInTheDocument();
+  });
+
   it('shows the validation message from the main process', async () => {
     const user = userEvent.setup();
     renderApp('/capture', {}, (api) => {

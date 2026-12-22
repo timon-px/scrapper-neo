@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fc from 'fast-check';
@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   NameAllocator,
   checkDirectory,
+  prepareOutputDirectory,
   fileNameFromUrl,
   isInside,
   safeJoin,
@@ -100,8 +101,39 @@ describe('fs helpers', () => {
   it('checks that a directory exists and is writable', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'scrapper-'));
     dirs.push(dir);
-    expect(await checkDirectory(dir)).toEqual({ exists: true, writable: true });
-    expect(await checkDirectory(join(dir, 'missing'))).toEqual({ exists: false, writable: false });
+    expect(await checkDirectory(dir)).toEqual({ exists: true, writable: true, creatable: true });
+    // Missing, under a writable folder: the app may create it (also several levels deep).
+    expect(await checkDirectory(join(dir, 'missing'))).toEqual({
+      exists: false,
+      writable: false,
+      creatable: true,
+    });
+    expect((await checkDirectory(join(dir, 'a', 'b', 'c'))).creatable).toBe(true);
+    // Relative or empty paths are never created.
+    expect((await checkDirectory('relative/folder')).creatable).toBe(false);
+    expect((await checkDirectory('  ')).creatable).toBe(false);
+  });
+
+  it('creates a missing output folder only when it is creatable', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'scrapper-'));
+    dirs.push(dir);
+    const target = join(dir, 'new', 'deeper');
+    expect(await prepareOutputDirectory(target)).toEqual({
+      exists: true,
+      writable: true,
+      created: true,
+    });
+    expect((await stat(target)).isDirectory()).toBe(true);
+    // Already there: nothing is created.
+    expect((await prepareOutputDirectory(target)).created).toBe(false);
+    // Under a file: refused, nothing is created.
+    const file = join(dir, 'a-file');
+    await writeFile(file, '');
+    expect(await prepareOutputDirectory(join(file, 'x'))).toEqual({
+      exists: false,
+      writable: false,
+      created: false,
+    });
   });
 
   it('never lets a URL-derived name escape the root (property)', () => {
