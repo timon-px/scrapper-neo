@@ -34,7 +34,6 @@ describe('settings schema', () => {
     });
     expect(s.network.proxies).toEqual([]);
     expect(s.network.defaultProxyId).toBeUndefined();
-    expect(s.network.proxyRegionDisplay).toBe('code');
     expect(s.scrape).toEqual({ defaultMode: 'static', folderNameTemplate: 'host_timestamp' });
     expect(DEFAULT_SCRAPE_OPTIONS).toEqual({
       stripTrackers: true,

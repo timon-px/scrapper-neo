@@ -1,66 +1,116 @@
 import { CircleCheck, CircleX, PlugZap } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/ui/button';
+import { notify } from '../../components/ui/toast';
+import { Tooltip } from '../../components/ui/tooltip';
 import { ApiError } from '../../lib/api';
+import { formatRelative } from '../../lib/format';
+import { cn } from '../../lib/utils';
 
-type TestResult = { ok: boolean; text: string } | null;
+/** The outcome of a proxy test or of the automatic check after saving. */
+export type ProxyCheck =
+  { state: 'ok'; latencyMs: number; at: number } | { state: 'failed'; message: string; at: number };
 
-/** "Test connection" and its result: "Connected · 123 ms" or the reason it failed. */
-export function ProxyTestButton({
-  run,
-  disabled,
-  label = 'Test connection',
-  size,
+/** The sentence a check stands for: shown on hover, copied on click. */
+export function checkText(check: ProxyCheck): string {
+  return check.state === 'ok'
+    ? `Connected through the proxy in ${check.latencyMs} ms.`
+    : `The test failed: ${check.message}`;
+}
+
+/** Runs a test and turns its outcome (or error) into a `ProxyCheck`. */
+export async function runCheck(run: () => Promise<{ latencyMs: number }>): Promise<ProxyCheck> {
+  try {
+    const r = await run();
+    return { state: 'ok', latencyMs: r.latencyMs, at: Date.now() };
+  } catch (e) {
+    return {
+      state: 'failed',
+      message: e instanceof ApiError ? e.message : 'The test failed.',
+      at: Date.now(),
+    };
+  }
+}
+
+/**
+ * A test result as an icon (and the latency when it connected), always the same width so nothing
+ * beside it moves. The full result is in the tooltip; a click copies it, with `copyPrefix` (the
+ * proxy's name in list rows) in front.
+ */
+export function ProxyCheckResult({
+  check,
+  copyPrefix,
+  className,
 }: {
-  run: () => Promise<{ latencyMs: number }>;
-  disabled?: boolean;
-  /** The accessible name, when the visible text is not enough (list rows). */
-  label?: string;
-  size?: 'sm';
+  check: ProxyCheck | null;
+  copyPrefix?: string;
+  className?: string;
 }) {
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<TestResult>(null);
-  const test = async () => {
-    setTesting(true);
-    setResult(null);
+  const cell = cn('flex w-[72px] shrink-0 items-center', className);
+  if (!check) return <span role="status" className={cell} />;
+  const text = checkText(check);
+  const copy = async () => {
     try {
-      const r = await run();
-      setResult({ ok: true, text: `Connected · ${r.latencyMs} ms` });
-    } catch (e) {
-      setResult({ ok: false, text: e instanceof ApiError ? e.message : 'The test failed.' });
-    } finally {
-      setTesting(false);
+      await navigator.clipboard.writeText(copyPrefix ? `${copyPrefix}: ${text}` : text);
+      notify.success('Test result copied');
+    } catch {
+      notify.error("The clipboard couldn't be written.");
     }
   };
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Button
-        icon={<PlugZap />}
-        loading={testing}
-        disabled={disabled}
-        onClick={() => void test()}
-        {...(size ? { size } : {})}
-        {...(label !== 'Test connection' ? { 'aria-label': label } : {})}
+    <span role="status" className={cell}>
+      <Tooltip
+        content={
+          <>
+            {text}
+            <span className="block opacity-70">
+              Checked {formatRelative(check.at)} · Click to copy
+            </span>
+          </>
+        }
       >
-        {size ? 'Test' : 'Test connection'}
-      </Button>
-      <span role="status" className="inline-flex min-w-0 items-center gap-1.5 text-body">
-        {result ? (
-          result.ok ? (
+        <button
+          type="button"
+          aria-label={`${text} Copy the test result`}
+          onClick={() => void copy()}
+          className="-mx-1 inline-flex h-7 items-center gap-1.5 rounded-sm px-1 text-small hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {check.state === 'ok' ? (
             <>
               <CircleCheck aria-hidden className="size-4 shrink-0 text-success" />
-              <span className="tabular truncate text-fg">{result.text}</span>
+              <span className="tabular-nums text-fg">{check.latencyMs} ms</span>
             </>
           ) : (
-            <>
-              <CircleX aria-hidden className="size-4 shrink-0 text-danger" />
-              <span className="truncate text-danger" title={result.text}>
-                {result.text}
-              </span>
-            </>
-          )
-        ) : null}
-      </span>
+            <CircleX aria-hidden className="size-4 shrink-0 text-danger" />
+          )}
+        </button>
+      </Tooltip>
+    </span>
+  );
+}
+
+/** "Test connection" and its result, for the proxy dialog. */
+export function ProxyTestButton({
+  run,
+  disabled,
+}: {
+  run: () => Promise<{ latencyMs: number }>;
+  disabled?: boolean;
+}) {
+  const [testing, setTesting] = useState(false);
+  const [check, setCheck] = useState<ProxyCheck | null>(null);
+  const test = async () => {
+    setTesting(true);
+    setCheck(null);
+    setCheck(await runCheck(run));
+    setTesting(false);
+  };
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <Button icon={<PlugZap />} loading={testing} disabled={disabled} onClick={() => void test()}>
+        Test connection
+      </Button>
+      <ProxyCheckResult check={check} />
     </div>
   );
 }

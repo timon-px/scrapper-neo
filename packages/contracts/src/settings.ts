@@ -53,11 +53,8 @@ export const NetworkSettings = z.object({
   proxies: z.array(SavedProxy).max(MAX_SAVED_PROXIES).default([]),
   /** The proxy new captures start with and the text-rewrite service uses; none means direct. */
   defaultProxyId: z.string().min(1).max(64).optional(),
-  /** How a proxy's exit is shown: the ISO country code, or "Region, Country". */
-  proxyRegionDisplay: z.enum(['code', 'full']).default('code'),
 });
 export type NetworkSettings = z.infer<typeof NetworkSettings>;
-export type ProxyRegionDisplay = NetworkSettings['proxyRegionDisplay'];
 
 /** Capture options live in presets; these are the rest of a new capture's start. */
 export const ScrapeSettings = z.object({

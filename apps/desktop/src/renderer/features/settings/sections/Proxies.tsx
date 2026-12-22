@@ -1,11 +1,6 @@
-import {
-  proxyLabel,
-  type ProxyLocation,
-  type ProxyRegionDisplay,
-  type PublicProxy,
-} from '@scrapper/contracts';
+import { proxyLabel, type ProxyLocation, type PublicProxy } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { Globe, ListPlus, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { Globe, ListPlus, MoreHorizontal, Pencil, PlugZap, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { countryName, Flag, proxyOptionIcon } from '../../../components/ui/flag';
 import { Spinner } from '../../../components/ui/spinner';
@@ -17,7 +12,6 @@ import { IconButton } from '../../../components/ui/icon-button';
 import { Field } from '../../../components/ui/input';
 import { DropdownMenu, type MenuItem } from '../../../components/ui/menu';
 import { Skeleton } from '../../../components/ui/misc';
-import { Segmented } from '../../../components/ui/segmented';
 import { Select } from '../../../components/ui/select';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
@@ -27,7 +21,7 @@ import { keys, useSettings } from '../../../lib/queries';
 import { SettingsGroup } from '../fields';
 import { ImportProxiesDialog } from '../ImportProxiesDialog';
 import { ProxyDialog } from '../ProxyDialog';
-import { ProxyTestButton } from '../ProxyTest';
+import { ProxyCheckResult, runCheck, type ProxyCheck } from '../ProxyTest';
 
 /** Settings → Proxies: the saved proxies and the default one. */
 export function ProxiesSection() {
@@ -41,43 +35,41 @@ export function proxyAddress(p: Pick<PublicProxy, 'protocol' | 'host' | 'port'>)
   return `${p.protocol}://${p.host}:${p.port}`;
 }
 
-/** "Hesse, Germany"; the country alone when the region is missing or repeats it. */
-export function regionText(l: Pick<ProxyLocation, 'country' | 'region'>): string {
-  const country = countryName(l.country);
-  return l.region && l.region !== country ? `${l.region}, ${country}` : country;
-}
-
 /**
- * The proxy-list column: flag and the country code ("DE") or the region ("Hesse, Germany"), as
- * Settings → Proxies chooses; city, exit IP and check date in a tooltip.
+ * The proxy-list column: flag and country code ("DE"); the full place, exit IP and check date in a
+ * tooltip. Always the same width, so a test result appearing beside it moves nothing.
  */
 function ProxyRegion({
   location,
   checking,
-  display,
+  failed,
 }: {
   location?: ProxyLocation;
   checking: boolean;
-  display: ProxyRegionDisplay;
+  /** The last check failed, so where it exits is unknown. */
+  failed: boolean;
 }) {
-  const cell = cn(
-    'flex shrink-0 items-center gap-2 text-small',
-    display === 'full' ? 'w-44 max-[1100px]:w-36' : 'w-28',
-  );
+  const cell = 'flex w-16 shrink-0 items-center gap-2 text-small';
   if (checking) {
     return (
       <span className={cn(cell, 'text-muted')}>
         <Spinner className="size-3.5" />
-        Checking…
+        <span className="sr-only">Checking where it exits</span>
       </span>
     );
   }
   if (!location) {
+    const why = failed
+      ? 'Where it exits is unknown: the last check failed.'
+      : 'Where it exits is unknown: test the proxy to find out.';
     return (
-      <span className={cn(cell, 'text-muted')}>
-        <Globe aria-hidden className="size-4 shrink-0" />
-        Not checked
-      </span>
+      <Tooltip content={why}>
+        <span className={cn(cell, 'text-muted')}>
+          <Globe aria-hidden className="size-4 shrink-0" />
+          <span aria-hidden>—</span>
+          <span className="sr-only">{why}</span>
+        </span>
+      </Tooltip>
     );
   }
   const country = countryName(location.country);
@@ -97,19 +89,12 @@ function ProxyRegion({
     >
       <span className={cn(cell, 'text-fg')}>
         <Flag country={location.country} />
-        {display === 'full' ? (
-          <span className="truncate">{regionText(location)}</span>
-        ) : (
-          <>
-            <span aria-hidden className="font-medium tabular-nums">
-              {location.country}
-            </span>
-            <span className="sr-only">{regionText(location)}</span>
-          </>
-        )}
+        <span aria-hidden className="font-medium tabular-nums">
+          {location.country}
+        </span>
         {/* The tooltip's details, for screen readers (the tooltip opens on hover). */}
         <span className="sr-only">
-          {location.city ? `, ${location.city}` : ''}
+          {place}
           {location.ip ? `, exit IP ${location.ip}` : ''}
         </span>
       </span>
@@ -125,21 +110,24 @@ function ProxyList() {
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<PublicProxy | null>(null);
+  /** Proxies being tested (by hand or the check after saving), and each one's last result. */
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
+  const [checks, setChecks] = useState<Readonly<Record<string, ProxyCheck>>>({});
   const net = settings.data?.network;
   const proxies = net?.proxies ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: keys.settings });
 
   /**
-   * Finds where new or changed proxies exit (a test through each, three at a time). Failures stay
-   * "Not checked"; the row's Test button says why.
+   * Tests proxies, three at a time: by hand, and after they are added, edited or imported (which
+   * also finds where they exit). Each row shows the result; a failure says why on hover.
    */
-  const locate = async (ids: string[]) => {
+  const check = async (ids: string[]) => {
     setChecking((c) => new Set([...c, ...ids]));
     const queue = [...ids];
     const worker = async () => {
       for (let id = queue.shift(); id; id = queue.shift()) {
-        await call('proxies.test', { id }).catch(() => undefined);
+        const result = await runCheck(() => call('proxies.test', { id }));
+        setChecks((c) => ({ ...c, [id]: result }));
         setChecking((c) => {
           const next = new Set(c);
           next.delete(id);
@@ -149,22 +137,6 @@ function ProxyList() {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
-  };
-
-  const regionDisplay = net?.proxyRegionDisplay ?? 'code';
-  const setRegionDisplay = async (value: ProxyRegionDisplay) => {
-    try {
-      qc.setQueryData(
-        keys.settings,
-        await call('settings.update', {
-          section: 'network',
-          patch: { proxyRegionDisplay: value },
-        }),
-      );
-    } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The setting couldn't be saved.");
-      void refresh();
-    }
   };
 
   const setDefault = async (id: string | null, done: string) => {
@@ -216,21 +188,6 @@ function ProxyList() {
                   label: proxyLabel(p),
                   icon: proxyOptionIcon(p.location?.country),
                 })),
-              ]}
-            />
-          </Field>
-          <Field
-            label="Show where proxies exit as"
-            description="The full place is always in the tooltip."
-          >
-            <Segmented
-              aria-label="Show where proxies exit as"
-              className="self-start"
-              value={regionDisplay}
-              onValueChange={(v) => void setRegionDisplay(v)}
-              options={[
-                { value: 'code', label: 'Country code' },
-                { value: 'full', label: 'Country and region' },
               ]}
             />
           </Field>
@@ -307,17 +264,18 @@ function ProxyList() {
                     <ProxyRegion
                       location={p.location}
                       checking={checking.has(p.id)}
-                      display={regionDisplay}
+                      failed={checks[p.id]?.state === 'failed'}
                     />
-                    <ProxyTestButton
+                    <ProxyCheckResult check={checks[p.id] ?? null} copyPrefix={label} />
+                    <Button
                       size="sm"
-                      label={`Test ${label}`}
-                      run={async () => {
-                        const r = await call('proxies.test', { id: p.id });
-                        void refresh();
-                        return r;
-                      }}
-                    />
+                      icon={<PlugZap />}
+                      aria-label={`Test ${label}`}
+                      loading={checking.has(p.id)}
+                      onClick={() => void check([p.id])}
+                    >
+                      Test
+                    </Button>
                     <IconButton
                       label={`Edit ${label}`}
                       icon={<Pencil />}
@@ -353,7 +311,7 @@ function ProxyList() {
           setAdding(false);
           setEditing(null);
           if (saved) void refresh();
-          if (saved && !saved.location) void locate([saved.id]);
+          if (saved && !saved.location) void check([saved.id]);
         }}
       />
       <ImportProxiesDialog
@@ -363,7 +321,7 @@ function ProxyList() {
           setImporting(false);
           if (created) {
             void refresh();
-            void locate(created.map((p) => p.id));
+            void check(created.map((p) => p.id));
           }
         }}
       />

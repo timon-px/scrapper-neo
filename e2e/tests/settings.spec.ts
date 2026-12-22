@@ -74,7 +74,11 @@ test('journey 7: a proxy from a proxy string, a custom inline filter, export and
     String(proxy.port),
   );
   await add.getByRole('button', { name: 'Test connection' }).click();
-  await expect(add.getByText(/^Connected · \d+ ms$/)).toBeVisible({ timeout: 15_000 });
+  await expect(
+    add.getByRole('button', {
+      name: /^Connected through the proxy in \d+ ms\. Copy the test result$/,
+    }),
+  ).toBeVisible({ timeout: 15_000 });
   expect(proxy.records.some((r) => r.target.includes('/inline-filter'))).toBe(true);
   const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
@@ -84,14 +88,16 @@ test('journey 7: a proxy from a proxy string, a custom inline filter, export and
   await expect(saved).toContainText(address);
   await expect(saved).toContainText('Default');
   // A new proxy is checked once saved: the row shows where it exits, with its flag.
-  // The country code by default; the full place on request.
+  // The country code, the full place on hover; the check's result beside it.
   await expect(saved.getByText('DE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(saved.locator('img[data-country="DE"]')).toBeVisible();
-  await page
-    .getByRole('radiogroup', { name: 'Show where proxies exit as' })
-    .getByRole('radio', { name: 'Country and region' })
-    .click();
-  await expect(saved.getByText('Hesse, Germany')).toBeVisible();
+  await saved.getByText('DE', { exact: true }).hover();
+  await expect(page.getByRole('tooltip')).toContainText('Frankfurt am Main, Hesse, Germany');
+  await page.mouse.move(0, 0, { steps: 8 });
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(
+    saved.getByRole('button', { name: /^Connected through the proxy in \d+ ms\./ }),
+  ).toBeVisible();
   expect(proxy.records.some((r) => r.target.includes('/geo'))).toBe(true);
   expect((await scanA11y(page)).violations).toEqual([]);
 

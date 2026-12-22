@@ -211,15 +211,28 @@ describe('Settings (SET)', () => {
     });
     await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Test proxy.local:3128' }));
-    expect(await screen.findByText('Connected · 42 ms')).toBeInTheDocument();
+    // Only an icon and the latency; the sentence is on hover and copied on click.
+    const ok = await screen.findByRole('button', {
+      name: 'Connected through the proxy in 42 ms. Copy the test result',
+    });
+    expect(ok).toHaveTextContent(/^42 ms$/);
     expect(api.calls.find((c) => c.channel === 'proxies.test')!.input).toEqual({ id: 'p1' });
     answer = () => {
       throw new FakeFailure('NETWORK_ERROR', 'The proxy rejected the username or password.');
     };
     await user.click(screen.getByRole('button', { name: 'Test proxy.local:3128' }));
+    const failed = await screen.findByRole('button', {
+      name: 'The test failed: The proxy rejected the username or password. Copy the test result',
+    });
+    expect(failed).toHaveTextContent(/^$/);
     expect(
-      await screen.findByText('The proxy rejected the username or password.'),
+      screen.getByText('Where it exits is unknown: the last check failed.'),
     ).toBeInTheDocument();
+    await user.click(failed);
+    expect(await navigator.clipboard.readText()).toBe(
+      'proxy.local:3128: The test failed: The proxy rejected the username or password.',
+    );
+    expect(await screen.findByText('Test result copied')).toBeInTheDocument();
 
     // In the dialog the test uses the fields as typed, with the saved password of the proxy.
     answer = () => ({ latencyMs: 7, status: 200 });
@@ -229,7 +242,11 @@ describe('Settings (SET)', () => {
     await user.clear(port);
     await user.type(port, '9000');
     await user.click(within(dialog).getByRole('button', { name: 'Test connection' }));
-    expect(await within(dialog).findByText('Connected · 7 ms')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByRole('button', {
+        name: 'Connected through the proxy in 7 ms. Copy the test result',
+      }),
+    ).toBeInTheDocument();
     expect(api.calls.filter((c) => c.channel === 'proxies.test').at(-1)!.input).toEqual({
       id: 'p1',
       draft: { name: '', protocol: 'http', host: 'proxy.local', port: 9000 },
@@ -504,8 +521,9 @@ describe('Settings (SET)', () => {
     );
     expect(await screen.findByRole('combobox', { name: 'Preset' })).toHaveTextContent('Default');
   });
-  it('shows where each proxy exits, and checks a new proxy after it is saved', async () => {
+  it('shows where each proxy exits, and checks a proxy after it is added or edited', async () => {
     const user = userEvent.setup();
+    let fail = false;
     const { api } = renderApp('/settings/proxies', {}, (a) => {
       a.settings.network.proxies = [
         {
@@ -525,6 +543,7 @@ describe('Settings (SET)', () => {
         },
       ];
       a.handlers['proxies.test'] = (raw: unknown) => {
+        if (fail) throw new FakeFailure('NETWORK_ERROR', "Couldn't connect to the proxy.");
         const input = raw as { id?: string };
         const p = a.settings.network.proxies.find((x) => x.id === input.id);
         if (p) p.location = { country: 'US', checkedAt: '2026-12-22T11:00:00.000Z' };
@@ -533,21 +552,12 @@ describe('Settings (SET)', () => {
     });
     await section('Proxies');
     const list = screen.getByRole('list', { name: 'Saved proxies' });
-    // The country code by default; screen readers still hear the place.
+    // Only the country code; the full place is on hover (and read to screen readers).
     expect(within(list).getByText('DE')).toBeInTheDocument();
-    expect(within(list).getByText('Hesse, Germany')).toHaveClass('sr-only');
+    expect(within(list).getByText(/^Frankfurt am Main, Hesse, Germany/)).toHaveClass('sr-only');
+    expect(within(list).queryByText('Hesse, Germany')).toBeNull();
     expect(list.querySelector('img[data-country="DE"]')).not.toBeNull();
     expect(within(list).getByText(/exit IP 203.0.113.7/)).toBeInTheDocument();
-    const display = screen.getByRole('radiogroup', { name: 'Show where proxies exit as' });
-    await user.click(within(display).getByRole('radio', { name: 'Country and region' }));
-    await waitFor(() =>
-      expect(within(list).getByText('Hesse, Germany')).not.toHaveClass('sr-only'),
-    );
-    expect(within(list).queryByText('DE')).toBeNull();
-    expect(api.calls.filter((c) => c.channel === 'settings.update').at(-1)!.input).toEqual({
-      section: 'network',
-      patch: { proxyRegionDisplay: 'full' },
-    });
 
     await user.click(screen.getByRole('button', { name: 'Add proxy' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
@@ -556,10 +566,31 @@ describe('Settings (SET)', () => {
       'h.example:8080',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Add proxy' }));
-    await waitFor(() => expect(within(list).getByText('United States')).toBeInTheDocument());
+    await waitFor(() => expect(within(list).getByText('US')).toBeInTheDocument());
     expect(api.calls.filter((c) => c.channel === 'proxies.test').at(-1)!.input).toEqual({
       id: 'proxy-2',
     });
+    const rows = within(list).getAllByRole('listitem');
+    expect(
+      within(rows[1]!).getByRole('button', {
+        name: 'Connected through the proxy in 12 ms. Copy the test result',
+      }),
+    ).toBeInTheDocument();
+
+    // An edit that breaks the proxy: the check after saving shows the failure, not "not checked".
+    fail = true;
+    await user.click(screen.getByRole('button', { name: 'Edit Office' }));
+    const edit = await screen.findByRole('dialog', { name: 'Edit proxy' });
+    const port = within(edit).getByRole('textbox', { name: 'Port' });
+    await user.clear(port);
+    await user.type(port, '9');
+    await user.click(within(edit).getByRole('button', { name: 'Save proxy' }));
+    expect(
+      await within(rows[0]!).findByRole('button', {
+        name: "The test failed: Couldn't connect to the proxy. Copy the test result",
+      }),
+    ).toBeInTheDocument();
+    expect(within(rows[0]!).queryByText(/Not checked/)).toBeNull();
   });
 
   it('groups the settings sections under labels', async () => {

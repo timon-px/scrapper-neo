@@ -120,8 +120,9 @@ default proxy; Uniqueize's text rewrite always uses the default. Passwords are e
 OS secret store and are never shown again or exported. Each proxy shows where it exits, with the
 country's flag: Test (and saving a new or changed proxy) asks ipinfo.io, through that proxy, for
 its exit region, so the service sees only the proxy's address, never yours. The flags are from
-`flag-icons` (MIT). The list shows the two-letter country code by default; Settings → Proxies
-can show the country and region instead, and the tooltip always has the full place and exit IP.
+`flag-icons` (MIT). The list shows the two-letter country code, with the full place and exit IP on hover. Beside
+it, the last test (by hand, or the check after a proxy is added, edited or imported) shows as an
+icon and, when it connected, the time it took; hover for the full result, click to copy it.
 The single proxy of 2.0.3 and earlier becomes the first saved proxy.
 
 **Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard

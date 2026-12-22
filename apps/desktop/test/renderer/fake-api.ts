@@ -138,6 +138,11 @@ export function installFakeApi(
           if (username === null) delete next.username;
           else if (username !== undefined) next.username = username;
           if (password !== undefined) next.hasPassword = password !== null;
+          // Like main: a new address or login means the proxy may exit elsewhere.
+          const moved = (['protocol', 'host', 'port', 'username'] as const).some(
+            (k) => next[k] !== p[k],
+          );
+          if (moved || password !== undefined) delete next.location;
           updated = next;
           return next;
         });

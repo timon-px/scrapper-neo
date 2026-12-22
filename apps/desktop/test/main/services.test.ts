@@ -168,7 +168,6 @@ describe('SettingsService', () => {
       .run();
     const s = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: h.cipher });
     expect(s.get().network.retries).toBe(3);
-    expect(s.get().network.proxyRegionDisplay).toBe('code');
   });
 
   it('resets a section to defaults', () => {
