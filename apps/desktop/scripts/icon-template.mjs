@@ -1,4 +1,4 @@
-/** Icon artwork (1024 × 1024 SVG): a rounded square with the edition's letter. */
+/** Icon artwork (1024 × 1024 SVG): a rounded square with a letter. */
 export function iconSvg({ letter, from, to }) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
@@ -14,7 +14,6 @@ export function iconSvg({ letter, from, to }) {
 </svg>`;
 }
 
-export const EDITION_ICONS = {
-  full: { letter: 'S', from: '#5b5fe6', to: '#3a3db8', out: 'icon' },
-  uniqueizer: { letter: 'U', from: '#14a37f', to: '#0b7259', out: 'uniqueizer/icon' },
+export const ICONS = {
+  scrapper: { letter: 'S', from: '#5b5fe6', to: '#3a3db8', out: 'icon' },
 };

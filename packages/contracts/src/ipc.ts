@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Edition } from './enums';
 import { AssetStatus, AssetType, JobStatus, JobType } from './enums';
 import type { CaptureState, PreviewState, SnapshotInfo } from './events';
 import { FilterList, FilterValue, type FilterRule } from './filters';
@@ -165,7 +164,6 @@ export const CaptureIpcInputs = {
 
 export interface AppInfo {
   version: string;
-  edition: Edition;
   platform: string;
   arch: string;
   userDataDir: string;
@@ -279,12 +277,3 @@ export type Channel = keyof typeof IpcInputs;
 export type CaptureChannel = keyof typeof CaptureIpcInputs;
 export type ChannelInput<C extends Channel> = z.input<(typeof IpcInputs)[C]>;
 export type CaptureChannelInput<C extends CaptureChannel> = z.input<(typeof CaptureIpcInputs)[C]>;
-
-/** Channels that only exist in the Full edition (ED-1). */
-export const FULL_EDITION_CHANNELS: readonly Channel[] = [
-  'jobs.createScrape',
-  'jobs.retryFailedAssets',
-  'jobs.focusCapture',
-  'jobs.captureState',
-  'preview.open',
-];

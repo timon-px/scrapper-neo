@@ -1,6 +1,6 @@
 # Releasing
 
-How to publish a new version of Scrapper (Full) and Uniqueizer. Releases are built, checked,
+How to publish a new version of Scrapper. Releases are built, checked,
 signed and uploaded by `.github/workflows/release.yml`; nothing is signed on a developer machine.
 
 ## 1. Secrets (optional, but needed for trusted installers)
@@ -49,7 +49,7 @@ stops the release before anything is tagged.
 ## 2. Before releasing
 
 1. On `main`, CI is green on Windows, macOS and Linux (lint, typecheck, format, tests with coverage
-   thresholds, build, edition check, audit, engine performance, E2E, packaged smoke test).
+   thresholds, build, audit, engine performance, E2E, packaged smoke test).
 2. Run the app performance spec on the release machine and record the numbers in
    `docs/VERIFICATION.md`:
    ```sh
@@ -78,11 +78,11 @@ The tag must match the version in `apps/desktop/package.json`.
 The workflow then:
 
 1. runs lint, typecheck and the unit tests on the tagged commit;
-2. for each OS and edition, builds and packages: NSIS on Windows (x64 + arm64), dmg + zip on macOS
+2. on each OS, builds and packages: NSIS on Windows (x64 + arm64), dmg + zip on macOS
    (x64 + arm64, hardened runtime; notarised when signed), deb + AppImage on Linux (x64);
 3. reads the Electron fuses back from each packaged app and starts it once;
 4. only when all six builds passed, creates **one draft** GitHub release with every installer and
-   the update metadata (`latest*.yml` for Full, `uniqueizer*.yml` for Uniqueizer), release notes
+   the update metadata (`latest*.yml`), release notes
    (downloads, unsigned warnings, the 1.x upgrade note for 2.0.0) and, in this repository, the
    generated changelog. With `RELEASES_REPO` set, the draft is in that public repository.
    Running the workflow again for the same tag replaces the files of the existing draft.
@@ -91,7 +91,7 @@ Only one release runs at a time.
 
 ## 4. Check the draft, then publish
 
-- All installers are present: Scrapper and Uniqueizer for Windows (x64, arm64), macOS (x64, arm64;
+- All installers are present: Windows (x64, arm64), macOS (x64, arm64;
   dmg and zip) and Linux (deb, AppImage), plus the `.yml` and `.blockmap` files.
 - When signed: Windows installers show a signature (file properties → Digital signatures); macOS
   apps pass `spctl -a -vv` and `xcrun stapler validate`.
@@ -113,11 +113,9 @@ The full check is manual, because it installs software:
    jobs, settings and presets are kept.
 5. Record the result in `docs/VERIFICATION.md`.
 
-Repeat steps 3–4 for Uniqueizer, which updates from its own channel.
-
 ## Local packaging (unsigned)
 
-In `apps/desktop`, `pnpm dist` / `pnpm dist:uniqueizer` build unsigned installers for the current OS into
-`apps/desktop/release/<edition>`; `pnpm dist:dir` builds only the unpacked app. Use
-`pnpm verify:fuses` and `pnpm smoke:packaged` (with `full`, `uniqueizer` or a path) to
+In `apps/desktop`, `pnpm dist` builds unsigned installers for the current OS into
+`apps/desktop/release`; `pnpm dist:dir` builds only the unpacked app. Use
+`pnpm verify:fuses` and `pnpm smoke:packaged` (optionally with a path) to
 check a local package. Unsigned builds are for development only.

@@ -52,9 +52,6 @@ export type OutputStatus = z.infer<typeof OutputStatus>;
 export const LogLevel = z.enum(['debug', 'info', 'warn', 'error']);
 export type LogLevel = z.infer<typeof LogLevel>;
 
-export const Edition = z.enum(['full', 'uniqueizer']);
-export type Edition = z.infer<typeof Edition>;
-
 /** Asset type → output folder (SCR-ASSET-2, parity). */
 export const ASSET_FOLDERS: Record<AssetType, string> = {
   stylesheet: 'css',

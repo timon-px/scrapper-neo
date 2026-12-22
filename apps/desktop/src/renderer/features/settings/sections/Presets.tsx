@@ -19,7 +19,6 @@ import { Skeleton } from '../../../components/ui/misc';
 import { Segmented } from '../../../components/ui/segmented';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
-import { IS_FULL } from '../../../lib/edition';
 import { keys, usePresets, useSettings } from '../../../lib/queries';
 import { TransformGroups } from '../../uniqueize/TransformGroups';
 import { SettingsGroup } from '../fields';
@@ -33,7 +32,7 @@ const TITLES: Record<JobType, string> = {
 export function PresetsSection() {
   return (
     <div className="flex flex-col gap-5">
-      {IS_FULL ? <PresetList type="scrape" /> : null}
+      <PresetList type="scrape" />
       <PresetList type="uniqueize" />
     </div>
   );
@@ -271,7 +270,7 @@ function EditDrawer({
     >
       <form id="edit-preset" onSubmit={(e) => void save(e)} className="flex flex-col gap-5">
         {error ? <p className="text-small text-danger">{error}</p> : null}
-        {IS_FULL && preset && options && preset.type === 'scrape' ? (
+        {preset && options && preset.type === 'scrape' ? (
           <ScrapeOptionFields
             options={options as ScrapeOptions}
             placeholderError={placeholderError}

@@ -8,7 +8,7 @@ specification; choices it leaves open are in [`DECISIONS.md`](DECISIONS.md).
 
 | Package              | Role                                                                                                                                                                                                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/contracts` | Zod schemas shared by every process: settings, jobs, presets, filters, error codes, events and the IPC map (`ipc.ts`: channel → input and output schema, edition).                                                                                                |
+| `packages/contracts` | Zod schemas shared by every process: settings, jobs, presets, filters, error codes, events and the IPC map (`ipc.ts`: channel → input and output schema).                                                                                                         |
 | `packages/engine`    | UI-free capture and uniqueize engine. It imports neither `electron` nor `react`; the ESLint `no-restricted-imports` rule and `test/unit/architecture.test.ts` enforce this. It runs in Node (the engine host, Vitest) and takes everything it needs as arguments. |
 | `apps/desktop`       | The Electron app: main process, engine host, preloads and React renderers.                                                                                                                                                                                        |
 | `e2e`                | Playwright `_electron` journeys, axe sweeps, screenshot baselines, the security probe and the app performance spec.                                                                                                                                               |
@@ -51,12 +51,12 @@ specification; choices it leaves open are in [`DECISIONS.md`](DECISIONS.md).
 - **Main window renderer** (`src/renderer/app`). React 19 with TanStack Query and Zustand. It is
   sandboxed, with context isolation and no Node. The preload (`src/preload/app.ts`) exposes only
   `window.api` (`invoke`, `on`, `pathForFile`, `platform`).
-- **Capture window** (Full edition, `src/main/capture`). A `BaseWindow` with two views: a
+- **Capture window** (`src/main/capture`). A `BaseWindow` with two views: a
   toolbar (renderer `src/renderer/capture`, bridge `captureApi`) and the page view, which loads
   the site in an in-memory partition `capture:<jobId>` with the settings' user agent and proxy.
   Permissions are denied and downloads cancelled. Snapshots are taken by a script injected from
   main (`capture/script.ts`), not by a preload.
-- **Preview window** (Full edition, `src/main/preview`). Also a toolbar view (`previewApi`) and a
+- **Preview window** (`src/main/preview`). Also a toolbar view (`previewApi`) and a
   page view. Its partition serves only files inside the job folder and blocks and counts every
   remote request.
 
@@ -130,9 +130,3 @@ design system on Radix and Tailwind 4), `lib/` (queries, store, shortcuts, theme
 6. **Recover.** At start-up, jobs a crash left unfinished (queued, awaiting capture or running) are
    marked failed with
    code `INTERRUPTED` and their temporary folders are removed.
-
-## Editions
-
-`APP_EDITION` (`full` or `uniqueizer`) is a build-time constant. The Uniqueizer build drops the
-capture screen, scrape channels, capture and preview windows and the Filters settings by dead-code
-elimination; `pnpm check:edition` fails if capture-only code reaches its bundle.

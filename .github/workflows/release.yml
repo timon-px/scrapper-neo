@@ -1,6 +1,6 @@
 name: Release
 
-# REL-2: builds both editions on every OS, checks each package, then puts them all in one draft
+# REL-2: builds Scrapper on every OS, checks each package, then puts them all in one draft
 # GitHub release for review. Two ways to start it:
 #   - Actions → Release → Run workflow (on main): bumps apps/desktop/package.json, commits, tags.
 #   - Pushing a tag vX.Y.Z that matches apps/desktop/package.json.
@@ -153,10 +153,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-        edition: [full, uniqueizer]
     runs-on: ${{ matrix.os }}
     env:
-      APP_EDITION: ${{ matrix.edition }}
       # REL-4 feed, baked into the app as app-update.yml.
       UPDATE_PROVIDER: github
       UPDATE_OWNER: ${{ needs.prepare.outputs.feed_owner }}
@@ -220,31 +218,31 @@ jobs:
       # Checks on the packaged app of this runner's architecture.
       - name: Fuses
         working-directory: apps/desktop
-        run: node scripts/verify-fuses.mjs ${{ matrix.edition }}
+        run: node scripts/verify-fuses.mjs
       - name: Start the packaged app
         working-directory: apps/desktop
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a node scripts/smoke-packaged.mjs ${{ matrix.edition }}
+            xvfb-run -a node scripts/smoke-packaged.mjs
           else
-            node scripts/smoke-packaged.mjs ${{ matrix.edition }}
+            node scripts/smoke-packaged.mjs
           fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.os }}-${{ matrix.edition }}
+          name: release-${{ matrix.os }}
           if-no-files-found: error
           retention-days: 7
           path: |
-            apps/desktop/release/${{ matrix.edition }}/*.exe
-            apps/desktop/release/${{ matrix.edition }}/*.dmg
-            apps/desktop/release/${{ matrix.edition }}/*.zip
-            apps/desktop/release/${{ matrix.edition }}/*.deb
-            apps/desktop/release/${{ matrix.edition }}/*.AppImage
-            apps/desktop/release/${{ matrix.edition }}/*.blockmap
-            apps/desktop/release/${{ matrix.edition }}/*.yml
-            !apps/desktop/release/${{ matrix.edition }}/builder-debug.yml
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.deb
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/*.yml
+            !apps/desktop/release/builder-debug.yml
 
   release:
     needs: [prepare, build]
@@ -272,7 +270,7 @@ jobs:
           {
             echo "## Downloads"
             echo
-            echo "- **Windows** (10/11, x64 and arm64): \`Scrapper-Setup-$VERSION.exe\` or \`Uniqueizer-Setup-$VERSION.exe\`"
+            echo "- **Windows** (10/11, x64 and arm64): \`Scrapper-Setup-$VERSION.exe\`"
             echo "- **macOS** (Intel and Apple silicon): the \`.dmg\` for your Mac (\`arm64\` = Apple silicon)"
             echo "- **Linux** (x64): \`.deb\` or \`.AppImage\`"
             echo

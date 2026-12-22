@@ -12,7 +12,6 @@ import {
 import { useMemo } from 'react';
 import { STATUS_META } from '../../components/ui/badge';
 import { CommandDialog, type CommandEntry } from '../../components/ui/command';
-import { IS_FULL } from '../../lib/edition';
 import { SETTINGS_SECTIONS } from '../../lib/nav';
 import { useRecentJobs } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
@@ -31,25 +30,23 @@ export function CommandPalette() {
 
   const entries = useMemo<CommandEntry[]>(() => {
     const list: CommandEntry[] = [];
-    if (IS_FULL) {
-      list.push(
-        {
-          id: 'new-capture',
-          group: 'Actions',
-          label: 'New capture',
-          icon: <Globe />,
-          shortcut: SHORTCUTS.newCapture,
-          onSelect: () => a.goCapture(),
-        },
-        {
-          id: 'new-interactive',
-          group: 'Actions',
-          label: 'New interactive capture',
-          icon: <MousePointerClick />,
-          onSelect: () => a.goCapture('interactive'),
-        },
-      );
-    }
+    list.push(
+      {
+        id: 'new-capture',
+        group: 'Actions',
+        label: 'New capture',
+        icon: <Globe />,
+        shortcut: SHORTCUTS.newCapture,
+        onSelect: () => a.goCapture(),
+      },
+      {
+        id: 'new-interactive',
+        group: 'Actions',
+        label: 'New interactive capture',
+        icon: <MousePointerClick />,
+        onSelect: () => a.goCapture('interactive'),
+      },
+    );
     list.push(
       {
         id: 'uniqueize',
@@ -101,16 +98,14 @@ export function CommandPalette() {
         onSelect: () => a.goJob(job.id),
       });
     }
-    if (IS_FULL) {
-      list.push({
-        id: 'nav-capture',
-        group: 'Navigation',
-        label: 'Capture',
-        icon: <Globe />,
-        shortcut: SHORTCUTS.capture,
-        onSelect: () => a.goCapture(),
-      });
-    }
+    list.push({
+      id: 'nav-capture',
+      group: 'Navigation',
+      label: 'Capture',
+      icon: <Globe />,
+      shortcut: SHORTCUTS.capture,
+      onSelect: () => a.goCapture(),
+    });
     list.push(
       {
         id: 'nav-uniqueize',

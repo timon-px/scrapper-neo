@@ -24,9 +24,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm format:check
       - run: pnpm test:coverage
-      # Both editions, then ED-1: no capture-window code in the Uniqueizer bundle.
       - run: pnpm build
-      - run: pnpm check:edition
       - name: Audit production dependencies
         if: matrix.os == 'ubuntu-latest'
         run: pnpm audit --prod --audit-level high
@@ -74,10 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        edition: [full, uniqueizer]
     runs-on: ${{ matrix.os }}
-    env:
-      APP_EDITION: ${{ matrix.edition }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -91,13 +86,13 @@ jobs:
         run: pnpm exec electron-vite build && pnpm exec electron-builder --config electron-builder.config.cjs --dir --publish never
       - name: Fuses
         working-directory: apps/desktop
-        run: node scripts/verify-fuses.mjs ${{ matrix.edition }}
+        run: node scripts/verify-fuses.mjs
       - name: Start the packaged app
         working-directory: apps/desktop
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a node scripts/smoke-packaged.mjs ${{ matrix.edition }}
+            xvfb-run -a node scripts/smoke-packaged.mjs
           else
-            node scripts/smoke-packaged.mjs ${{ matrix.edition }}
+            node scripts/smoke-packaged.mjs
           fi

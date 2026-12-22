@@ -10,8 +10,6 @@ import {
 } from '@playwright/test';
 
 export const appDir = resolve(import.meta.dirname, '../../../apps/desktop');
-/** The Uniqueizer edition's main bundle (`pnpm build:uniqueizer`). */
-export const uniqueizerEntry = resolve(appDir, 'out-uniqueizer/main/index.js');
 
 export interface ApiResult<T> {
   ok: boolean;

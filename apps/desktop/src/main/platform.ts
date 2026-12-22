@@ -4,15 +4,12 @@ import { app, BrowserWindow, dialog, safeStorage, shell } from 'electron';
 import type { Platform } from './ipc/handlers';
 import type { SecretCipher } from './services/settings';
 
-const edition = import.meta.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
-
 const focused = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 
 export function electronPlatform(logsDir: string): Platform {
   return {
     appInfo: (): AppInfo => ({
       version: app.getVersion(),
-      edition,
       platform: process.platform,
       arch: process.arch,
       userDataDir: app.getPath('userData'),

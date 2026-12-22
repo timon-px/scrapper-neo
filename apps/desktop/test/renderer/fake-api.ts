@@ -80,7 +80,6 @@ export function installFakeApi(
       case 'app.getInfo':
         return {
           version: '2.0.0',
-          edition: 'full',
           platform: 'win32',
           arch: 'x64',
           userDataDir: 'C:\\ud',

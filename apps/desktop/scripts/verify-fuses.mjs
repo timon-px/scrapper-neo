@@ -1,5 +1,5 @@
 // SEC-7 release check: reads the fuse wire of a packaged app and fails unless every fuse is set
-// as specified. Usage: node scripts/verify-fuses.mjs <full|uniqueizer|path to the packaged app>
+// as specified. Usage: node scripts/verify-fuses.mjs [path to the packaged app]
 // (the .exe on Windows, Foo.app on macOS, the executable in linux-unpacked on Linux).
 import { existsSync } from 'node:fs';
 import { FuseState, FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
@@ -13,11 +13,9 @@ export const EXPECTED = {
   OnlyLoadAppFromAsar: true,
 };
 
-const target = process.argv[2] && resolveTarget(process.argv[2], 'app');
+const target = resolveTarget(process.argv[2], 'app');
 if (!target || !existsSync(target)) {
-  console.error(
-    'Usage: node scripts/verify-fuses.mjs <full|uniqueizer|packaged executable or .app>',
-  );
+  console.error('Usage: node scripts/verify-fuses.mjs [packaged executable or .app]');
   process.exit(2);
 }
 

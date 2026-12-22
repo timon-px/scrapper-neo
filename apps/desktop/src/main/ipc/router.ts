@@ -1,7 +1,6 @@
 import {
   CaptureIpcInputs,
   err,
-  FULL_EDITION_CHANNELS,
   IpcInputs,
   ok,
   PreviewIpcInputs,
@@ -10,7 +9,6 @@ import {
   type CaptureChannel,
   type CaptureIpcOutputs,
   type Channel,
-  type Edition,
   type IpcOutputs,
   type Result,
 } from '@scrapper/contracts';
@@ -38,7 +36,6 @@ export interface SenderPolicy {
 }
 
 export interface RouterOptions {
-  edition: Edition;
   senders: SenderPolicy;
   /** Unexpected errors (mapped to INTERNAL). */
   onError?: (channel: string, error: unknown) => void;
@@ -77,19 +74,16 @@ export class IpcRouter {
   constructor(private readonly opts: RouterOptions) {}
 
   handle<C extends Channel>(channel: C, handler: Handler<C>): this {
-    if (this.opts.edition !== 'full' && FULL_EDITION_CHANNELS.includes(channel)) return this;
     this.app.set(channel, handler as unknown as Handler<Channel>);
     return this;
   }
 
   handleCapture<C extends CaptureChannel>(channel: C, handler: CaptureHandler<C>): this {
-    if (this.opts.edition !== 'full') return this;
     this.capture.set(channel, handler as unknown as CaptureHandler<CaptureChannel>);
     return this;
   }
 
   handlePreview<C extends PreviewChannel>(channel: C, handler: PreviewHandler<C>): this {
-    if (this.opts.edition !== 'full') return this;
     this.preview.set(channel, handler as unknown as PreviewHandler<PreviewChannel>);
     return this;
   }
@@ -118,7 +112,7 @@ export class IpcRouter {
       return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
     }
     const handler = this.app.get(channel);
-    if (!handler) return err('UNSUPPORTED', 'This feature is not available in this edition.');
+    if (!handler) return err('UNSUPPORTED', 'This feature is not available.');
     return this.run(channel, IpcInputs[channel as Channel], handler, input, event);
   }
 
@@ -135,7 +129,7 @@ export class IpcRouter {
       return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
     }
     const handler = this.capture.get(channel);
-    if (!handler) return err('UNSUPPORTED', 'This feature is not available in this edition.');
+    if (!handler) return err('UNSUPPORTED', 'This feature is not available.');
     return this.run(channel, CaptureIpcInputs[channel as CaptureChannel], handler, input, event);
   }
 
@@ -152,7 +146,7 @@ export class IpcRouter {
       return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
     }
     const handler = this.preview.get(channel);
-    if (!handler) return err('UNSUPPORTED', 'This feature is not available in this edition.');
+    if (!handler) return err('UNSUPPORTED', 'This feature is not available.');
     return this.run(channel, PreviewIpcInputs[channel as PreviewChannel], handler, input, event);
   }
 

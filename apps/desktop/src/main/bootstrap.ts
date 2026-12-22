@@ -37,7 +37,6 @@ import { SettingsService } from './services/settings';
 import { UpdateService, type Updater } from './updates';
 import { fromMain } from './paths';
 
-const edition = import.meta.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
 const ENGINE_WARMUP_MS = 3000;
 
 export interface AppCore {
@@ -94,7 +93,6 @@ function newRouter(
   isPreviewToolbar: (id: number) => boolean = () => false,
 ): IpcRouter {
   return new IpcRouter({
-    edition,
     senders: { isAppFrame: isAppUrl, isCaptureToolbar, isPreviewToolbar },
     onError: (channel, e) => log.error(`IPC ${channel} failed`, e),
   });
@@ -140,7 +138,7 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
   const logsDir = join(userData, 'logs');
   mkdirSync(logsDir, { recursive: true });
   setupLogging(logsDir, false);
-  log.info(`${app.getName()} ${app.getVersion()} (${edition}) starting`);
+  log.info(`${app.getName()} ${app.getVersion()} starting`);
 
   const dbFile = join(userData, 'scrapper.db');
   let db: DbHandle;
@@ -210,43 +208,40 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
     broadcast(event, payload);
     if (event === 'job.updated') afterJob.onJobUpdated(payload as JobDTO);
   };
-  // CAP: interactive capture windows (Full edition only).
-  const capture =
-    edition === 'full'
-      ? new CaptureController({
-          createWindow: (job, hooks) => {
-            const net = settings.engineNetSettings();
-            const { proxy } = net;
-            return createCaptureWindow({
-              job,
-              computedStyles: (job.input as ScrapeInput).options.computedStyles,
-              maxDocumentBytes: net.maxDocumentBytes,
-              userAgent: net.userAgent,
-              proxy:
-                proxy.enabled && proxy.host
-                  ? {
-                      protocol: proxy.protocol,
-                      host: proxy.host,
-                      port: proxy.port,
-                      ...(proxy.username ? { username: proxy.username } : {}),
-                      ...(proxy.password ? { password: proxy.password } : {}),
-                    }
-                  : null,
-              tmpDir: join(tmpRoot, job.id),
-              ...hooks,
-              log: { warn: (m, e) => log.warn(m, e) },
-            });
-          },
-          submit: (id, documents) => jobs.submitCapture(id, documents),
-          cancel: (id) => void jobs.cancel(id),
-          broadcast: (state) => broadcast('capture.state', state),
-          onFinished: showJob,
-          log: (m, e) => log.error(m, e),
-        })
-      : undefined;
+  // CAP: interactive capture windows.
+  const capture = new CaptureController({
+    createWindow: (job, hooks) => {
+      const net = settings.engineNetSettings();
+      const { proxy } = net;
+      return createCaptureWindow({
+        job,
+        computedStyles: (job.input as ScrapeInput).options.computedStyles,
+        maxDocumentBytes: net.maxDocumentBytes,
+        userAgent: net.userAgent,
+        proxy:
+          proxy.enabled && proxy.host
+            ? {
+                protocol: proxy.protocol,
+                host: proxy.host,
+                port: proxy.port,
+                ...(proxy.username ? { username: proxy.username } : {}),
+                ...(proxy.password ? { password: proxy.password } : {}),
+              }
+            : null,
+        tmpDir: join(tmpRoot, job.id),
+        ...hooks,
+        log: { warn: (m, e) => log.warn(m, e) },
+      });
+    },
+    submit: (id, documents) => jobs.submitCapture(id, documents),
+    cancel: (id) => void jobs.cancel(id),
+    broadcast: (state) => broadcast('capture.state', state),
+    onFinished: showJob,
+    log: (m, e) => log.error(m, e),
+  });
   app.on('before-quit', () => {
-    capture?.closeAll();
-    preview?.closeAll();
+    capture.closeAll();
+    preview.closeAll();
   });
 
   const jobs = new JobService({
@@ -273,21 +268,18 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
   // Warm the engine process up once the window is on screen, not during start-up (PART 10 §6).
   const engineWarmUp = setTimeout(() => host.start(), ENGINE_WARMUP_MS);
 
-  // PRV: offline preview windows (Full edition only).
-  const preview =
-    edition === 'full'
-      ? new PreviewController({
-          get: (id) => jobs.get(id),
-          exists: platform.pathExists,
-          createWindow: createPreviewWindow,
-          openPath: async (p) => {
-            const error = await shell.openPath(p);
-            if (error) log.warn(`Opening the page failed: ${error}`);
-          },
-          showItemInFolder: (p) => shell.showItemInFolder(p),
-          copyText: (t) => clipboard.writeText(t),
-        })
-      : undefined;
+  // PRV: offline preview windows.
+  const preview = new PreviewController({
+    get: (id) => jobs.get(id),
+    exists: platform.pathExists,
+    createWindow: createPreviewWindow,
+    openPath: async (p) => {
+      const error = await shell.openPath(p);
+      if (error) log.warn(`Opening the page failed: ${error}`);
+    },
+    showItemInFolder: (p) => shell.showItemInFolder(p),
+    copyText: (t) => clipboard.writeText(t),
+  });
 
   const updates = new UpdateService({
     updater: await loadUpdater().catch((e: unknown) => {
@@ -297,15 +289,15 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
     emit: (state) => broadcast('updates.state', state),
     log: (level, message) => log[level](message),
     beforeInstall: () => {
-      capture?.closeAll();
-      preview?.closeAll();
+      capture.closeAll();
+      preview.closeAll();
     },
   });
   updates.start();
 
   const router = newRouter(
-    (id) => capture?.isToolbar(id) ?? false,
-    (id) => preview?.isToolbar(id) ?? false,
+    (id) => capture.isToolbar(id),
+    (id) => preview.isToolbar(id),
   );
   if (capture) registerCaptureHandlers(router, capture);
   if (preview) registerPreviewHandlers(router, preview);

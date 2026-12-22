@@ -13,7 +13,6 @@ import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { UniqueizeScreen } from '../features/uniqueize/UniqueizeScreen';
 import { RouteError } from '../features/shell/errors';
 import { AppShell } from '../features/shell/AppShell';
-import { HOME_ROUTE, IS_FULL } from '../lib/edition';
 import { SETTINGS_SECTIONS } from '../lib/nav';
 
 function isJobId(v: unknown): v is string {
@@ -29,7 +28,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: HOME_ROUTE });
+    throw redirect({ to: '/capture' });
   },
 });
 
@@ -40,14 +39,8 @@ const captureRoute = createRoute({
     ...(search.mode === 'interactive' ? { mode: 'interactive' as const } : {}),
     ...(isJobId(search.rerun) ? { rerun: search.rerun } : {}),
   }),
-  beforeLoad: () => {
-    // ED-1: the Capture route does not exist in the Uniqueizer edition.
-    if (!IS_FULL) throw redirect({ to: '/uniqueize' });
-  },
-  // ED-1: the IS_FULL guard lets the Uniqueizer build drop the Capture screen entirely.
   component: function CaptureRoute() {
     const { mode, rerun } = captureRoute.useSearch();
-    if (!IS_FULL) return null;
     // Remount when the mode in the URL changes (palette: New interactive capture).
     return (
       <CaptureScreen

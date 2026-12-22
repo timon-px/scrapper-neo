@@ -1,12 +1,6 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  CaptureIpcInputs,
-  FULL_EDITION_CHANNELS,
-  IpcInputs,
-  type Channel,
-  type Result,
-} from '@scrapper/contracts';
+import { CaptureIpcInputs, IpcInputs, type Channel, type Result } from '@scrapper/contracts';
 import { isValidSelector, parseHtml } from '@scrapper/engine';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppFailure } from '../../src/main/errors';
@@ -71,7 +65,7 @@ let h: Harness;
 let ipc: FakeIpcMain;
 let platform: Platform & { opened: string[]; picked: string | null; jsonPath: string | null };
 
-function build(edition: 'full' | 'uniqueizer' = 'full') {
+function build() {
   h = createHarness({ host: new FakeHost() });
   ipc = new FakeIpcMain();
   platform = {
@@ -80,7 +74,6 @@ function build(edition: 'full' | 'uniqueizer' = 'full') {
     jsonPath: join(dir, 'export.json'),
     appInfo: () => ({
       version: '2.0.0',
-      edition,
       platform: 'win32',
       arch: 'x64',
       userDataDir: '/ud',
@@ -101,7 +94,6 @@ function build(edition: 'full' | 'uniqueizer' = 'full') {
     restart: () => void platform.opened.push('restart'),
   };
   const router = new IpcRouter({
-    edition,
     senders: {
       isAppFrame: (u) => u.startsWith('file:///app/out/renderer/app/'),
       isCaptureToolbar: (id) => id === 42,
@@ -338,7 +330,6 @@ describe('job detail capture channels', () => {
   it('focus and state go to the capture controller', async () => {
     const focused: string[] = [];
     const router = new IpcRouter({
-      edition: 'full',
       senders: { isAppFrame: (u) => u === APP_URL, isCaptureToolbar: () => false },
     });
     build();
@@ -374,30 +365,13 @@ describe('job detail capture channels', () => {
   });
 });
 
-describe('Uniqueizer edition (ED-1)', () => {
-  it('does not register Full-only channels; they return UNSUPPORTED', async () => {
-    const router = build('uniqueizer');
-    for (const channel of FULL_EDITION_CHANNELS) {
-      expect(router.registeredChannels).not.toContain(channel);
-    }
-    const r = await call('jobs.createScrape', {
-      url: 'example.com',
-      mode: 'static',
-      outputDir: dir,
-      options: SCRAPE_OPTIONS,
-    });
-    expect(r).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED' } });
-    expect(await data('app.getInfo')).toMatchObject({ edition: 'uniqueizer' });
-  });
-});
-
 describe('channel behaviour with valid input', () => {
   beforeEach(() => {
     build();
   });
 
   it('app.*', async () => {
-    expect(await data('app.getInfo')).toMatchObject({ version: '2.0.0', edition: 'full' });
+    expect(await data('app.getInfo')).toMatchObject({ version: '2.0.0' });
     expect(await data('app.getInfo', {})).toMatchObject({ platform: 'win32' });
     // Not an output and not picked: refused.
     expect((await error('app.openPath', { path: dir })).code).toBe('PERMISSION_DENIED');
@@ -709,7 +683,6 @@ describe('start-up error channels', () => {
     const fatalIpc = new FakeIpcMain();
     const done: string[] = [];
     const router = new IpcRouter({
-      edition: 'full',
       senders: {
         isAppFrame: (u) => u.startsWith('file:///app/out/renderer/app/'),
         isCaptureToolbar: () => false,

@@ -6,7 +6,6 @@ import { Dialog } from '../../../components/ui/dialog';
 import { Skeleton } from '../../../components/ui/misc';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
-import { PRODUCT_NAME } from '../../../lib/edition';
 import { keys, useAppInfo } from '../../../lib/queries';
 import { useUi } from '../../../lib/store';
 import { installUpdate } from '../../../app/events';
@@ -108,8 +107,6 @@ export function AboutSection() {
           <dl className="grid grid-cols-[140px_1fr] gap-y-1.5 text-body">
             <dt className="text-muted">Version</dt>
             <dd className="tabular text-fg">{info.data.version}</dd>
-            <dt className="text-muted">Edition</dt>
-            <dd className="text-fg">{info.data.edition === 'full' ? 'Scrapper' : 'Uniqueizer'}</dd>
             <dt className="text-muted">Platform</dt>
             <dd className="text-fg">
               {info.data.platform} · {info.data.arch}
@@ -185,9 +182,7 @@ export function AboutSection() {
         ) : null}
       </Dialog>
       <Dialog open={licences} onOpenChange={setLicences} size="notice" title="Licence notices">
-        <p className="mb-3 text-body text-muted">
-          {PRODUCT_NAME} is built with open-source software:
-        </p>
+        <p className="mb-3 text-body text-muted">Scrapper is built with open-source software:</p>
         <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto text-body">
           {LICENCES.map(([name, licence]) => (
             <li key={name} className="flex justify-between gap-4">

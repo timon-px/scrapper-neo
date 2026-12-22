@@ -1,20 +1,14 @@
-// REL-2/REL-3/ED-1: electron-builder configuration for both editions.
-// APP_EDITION=uniqueizer builds the Uniqueizer edition (own app ID, name, icon and installer).
-// A JS config (not YAML) so the edition and the update feed come from the build environment.
-const edition = process.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
-const full = edition === 'full';
-const outRoot = full ? 'out' : 'out-uniqueizer';
-const productName = full ? 'Scrapper' : 'Uniqueizer';
-const slug = full ? 'scrapper' : 'uniqueizer';
-const icon = full ? 'build/icon.png' : 'build/uniqueizer/icon.png';
+// REL-2/REL-3: electron-builder configuration.
+// A JS config (not YAML) so the update feed and signing come from the build environment.
+const productName = 'Scrapper';
+const slug = 'scrapper';
+const icon = 'build/icon.png';
 
 /** REL-4 feed: UPDATE_FEED_URL (generic HTTPS) or UPDATE_PROVIDER/OWNER/REPO (GitHub). */
 function publish() {
   const env = process.env;
   if (env.UPDATE_FEED_URL) {
-    return [
-      { provider: 'generic', url: env.UPDATE_FEED_URL, channel: full ? 'latest' : 'uniqueizer' },
-    ];
+    return [{ provider: 'generic', url: env.UPDATE_FEED_URL }];
   }
   if (env.UPDATE_OWNER && env.UPDATE_REPO) {
     return [
@@ -24,7 +18,6 @@ function publish() {
         repo: env.UPDATE_REPO,
         // REL-2: releases are published as drafts.
         releaseType: 'draft',
-        channel: full ? 'latest' : 'uniqueizer',
       },
     ];
   }
@@ -39,25 +32,24 @@ const canNotarize = Boolean(
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  appId: full ? 'com.scrapper.desktop' : 'com.scrapper.uniqueizer',
+  appId: 'com.scrapper.desktop',
   productName,
   executableName: slug,
   copyright: `Copyright © ${new Date().getFullYear()} ${productName}`,
   directories: {
-    output: process.env.BUILD_OUTPUT || `release/${edition}`,
+    output: process.env.BUILD_OUTPUT || 'release',
     buildResources: 'build',
   },
-  // The edition's bundle is the app entry; the other edition's output is not packaged.
   // BUILD_VERSION overrides package.json (update tests and pre-release builds).
   extraMetadata: {
-    main: `./${outRoot}/main/index.js`,
+    main: './out/main/index.js',
     // Names the updater cache (`<name>-updater`); the profile folder follows productName.
     name: slug,
     productName,
     ...(process.env.BUILD_VERSION ? { version: process.env.BUILD_VERSION } : {}),
   },
   files: [
-    `${outRoot}/**/*`,
+    'out/**/*',
     'package.json',
     '!**/*.map',
     // better-sqlite3: only the target's N-API prebuild; no C sources.
@@ -96,8 +88,8 @@ module.exports = {
     shortcutName: productName,
     uninstallDisplayName: productName,
     deleteAppDataOnUninstall: false,
-    // R5: offer to remove Scrapper 1.x (Inno Setup) first. Full edition only.
-    ...(full ? { include: 'build/installer.nsh' } : {}),
+    // R5: offer to remove Scrapper 1.x (Inno Setup) first.
+    include: 'build/installer.nsh',
   },
 
   mac: {
@@ -123,7 +115,7 @@ module.exports = {
     ],
     // Debian needs a maintainer with an e-mail address.
     maintainer: process.env.LINUX_MAINTAINER || `${productName} <noreply@localhost>`,
-    synopsis: full ? 'Desktop web capture and HTML uniqueizer' : 'HTML uniqueizer',
+    synopsis: 'Desktop web capture and HTML uniqueizer',
   },
   deb: {
     // R5: the 1.x package was named `scrapper`; the same name upgrades it in place.

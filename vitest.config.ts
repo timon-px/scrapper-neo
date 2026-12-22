@@ -30,7 +30,6 @@ export default defineConfig({
       },
       {
         plugins: [react()],
-        define: { 'import.meta.env.APP_EDITION': JSON.stringify('full') },
         test: {
           name: 'desktop-renderer',
           root: './apps/desktop',

@@ -3,7 +3,6 @@ import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Page, PageHeader } from '../../components/ui/misc';
 import { Select } from '../../components/ui/select';
-import { IS_FULL } from '../../lib/edition';
 import { SETTINGS_SECTIONS, settingsLabel } from '../../lib/nav';
 import { cn } from '../../lib/utils';
 import { SavedContext } from './draft';
@@ -20,13 +19,8 @@ const SAVED_MS = 2000;
 const SECTIONS: Record<string, () => ReactNode> = {
   general: () => <GeneralSection />,
   network: () => <NetworkSection />,
-  // ED-1: Full edition only; the guard lets the Uniqueizer build drop them.
-  ...(IS_FULL
-    ? {
-        filters: () => <FiltersSection />,
-        capture: () => <CaptureDefaultsSection />,
-      }
-    : {}),
+  filters: () => <FiltersSection />,
+  capture: () => <CaptureDefaultsSection />,
   uniqueize: () => <UniqueizeDefaultsSection />,
   presets: () => <PresetsSection />,
   experimental: () => <ExperimentalSection />,

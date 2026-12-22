@@ -16,7 +16,7 @@ import { hardenAppWebContents, isCaptureToolbarUrl, rendererDevUrl } from '../se
 import { CaptureSession } from './session';
 import { fromMain } from '../paths';
 
-/** ED-1: only builds that contain the capture window have this string (Uniqueizer bundle check). */
+/** Tags the capture window's log lines. */
 export const CAPTURE_WINDOW_MARKER = 'scrapper.capture-window';
 
 export const TOOLBAR_HEIGHT = 48;

@@ -9,8 +9,5 @@ declare global {
     /** Preview toolbar only. */
     previewApi: PreloadApi;
   }
-  interface ImportMetaEnv {
-    readonly APP_EDITION: 'full' | 'uniqueizer';
-  }
 }
 export {};

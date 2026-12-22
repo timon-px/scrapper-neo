@@ -69,9 +69,9 @@ export interface HandlerServices {
   isValidSelector: (selector: string) => boolean;
   /** Called after a secret changes (log redaction). */
   onSecretsChanged?: () => void;
-  /** Interactive capture (Full edition). */
+  /** Interactive capture. */
   capture?: Pick<CaptureController, 'focus' | 'state'>;
-  /** The offline preview (Full edition). */
+  /** The offline preview. */
   preview?: Pick<PreviewController, 'open'>;
   /** REL-4 auto-update; absent when the build has no update feed. */
   updates?: Pick<UpdateService, 'check' | 'install'>;

@@ -27,7 +27,6 @@ import { TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
 import { Tooltip } from '../../components/ui/tooltip';
 import { ApiError, call } from '../../lib/api';
-import { IS_FULL } from '../../lib/edition';
 import { formatDuration, formatNumber, formatRelative } from '../../lib/format';
 import { keys } from '../../lib/queries';
 import { cn } from '../../lib/utils';
@@ -203,15 +202,11 @@ export function HistoryScreen() {
       checked: filters.type === null,
       onSelect: () => setFilters((f) => ({ ...f, type: null })),
     },
-    ...(IS_FULL
-      ? [
-          {
-            label: 'Capture',
-            checked: filters.type === 'scrape',
-            onSelect: () => setFilters((f) => ({ ...f, type: 'scrape' as const })),
-          },
-        ]
-      : []),
+    {
+      label: 'Capture',
+      checked: filters.type === 'scrape',
+      onSelect: () => setFilters((f) => ({ ...f, type: 'scrape' as const })),
+    },
     {
       label: 'Uniqueize',
       checked: filters.type === 'uniqueize',
@@ -327,18 +322,12 @@ export function HistoryScreen() {
           <EmptyState
             icon={<HistoryIcon />}
             title="No jobs yet"
-            description={
-              IS_FULL
-                ? 'Your captures and uniqueize jobs will appear here.'
-                : 'Your uniqueize jobs will appear here.'
-            }
+            description={'Your captures and uniqueize jobs will appear here.'}
             action={
               <div className="flex gap-2">
-                {IS_FULL ? (
-                  <Button variant="primary" onClick={() => void navigate({ to: '/capture' })}>
-                    New capture
-                  </Button>
-                ) : null}
+                <Button variant="primary" onClick={() => void navigate({ to: '/capture' })}>
+                  New capture
+                </Button>
                 <Button onClick={() => void navigate({ to: '/uniqueize' })}>Uniqueize files</Button>
               </div>
             }

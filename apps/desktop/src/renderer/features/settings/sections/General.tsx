@@ -6,7 +6,6 @@ import { Field, Input } from '../../../components/ui/input';
 import { Segmented } from '../../../components/ui/segmented';
 import { call } from '../../../lib/api';
 import { folderError } from '../../../lib/folder';
-import { PRODUCT_NAME } from '../../../lib/edition';
 import { useSectionDraft } from '../draft';
 import { NumberField, SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
@@ -100,7 +99,7 @@ export function GeneralSection() {
       </SettingsGroup>
       <SettingsGroup title="Responsible use">
         <p className="text-body text-muted">
-          You accepted the responsible-use notice when you first started {PRODUCT_NAME}.
+          You accepted the responsible-use notice when you first started Scrapper.
         </p>
         <Button className="self-start" onClick={() => setNotice(true)}>
           View notice
@@ -108,8 +107,8 @@ export function GeneralSection() {
       </SettingsGroup>
       <Dialog open={notice} onOpenChange={setNotice} size="notice" title="Responsible use">
         <p className="text-body text-muted">
-          {PRODUCT_NAME} saves copies of web pages and rewrites HTML files on your computer. Only
-          copy content you are entitled to use. The app does not bypass logins, paywalls or other
+          Scrapper saves copies of web pages and rewrites HTML files on your computer. Only copy
+          content you are entitled to use. The app does not bypass logins, paywalls or other
           protections.
         </p>
       </Dialog>

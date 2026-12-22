@@ -1,16 +1,16 @@
 // Release smoke test for a packaged (fused) build, which Playwright cannot attach to:
 // launches the executable on a temporary profile, waits until the main process has logged its
 // start-up, opened the database and started the engine host, checks it is still running, then
-// stops it. Usage: node scripts/smoke-packaged.mjs <full|uniqueizer|packaged executable>
+// stops it. Usage: node scripts/smoke-packaged.mjs [packaged executable]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveTarget } from './packaged-app.mjs';
 
-const exe = process.argv[2] && resolveTarget(process.argv[2], 'exe');
+const exe = resolveTarget(process.argv[2], 'exe');
 if (!exe || !existsSync(exe)) {
-  console.error('Usage: node scripts/smoke-packaged.mjs <full|uniqueizer|packaged executable>');
+  console.error('Usage: node scripts/smoke-packaged.mjs [packaged executable]');
   process.exit(2);
 }
 const profile = mkdtempSync(join(tmpdir(), 'scrapper-smoke-'));

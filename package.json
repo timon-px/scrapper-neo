@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @scrapper/desktop dev",
-    "build": "pnpm --filter @scrapper/desktop build && pnpm --filter @scrapper/desktop build:uniqueizer",
+    "build": "pnpm --filter @scrapper/desktop build",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -20,10 +20,7 @@
     "perf": "vitest run --config vitest.perf.config.ts",
     "perf:e2e": "pnpm --filter @scrapper/e2e perf",
     "test:update-golden": "node scripts/update-golden.mjs",
-    "build:uniqueizer": "pnpm --filter @scrapper/desktop build:uniqueizer",
-    "check:edition": "node scripts/check-edition-bundle.mjs",
-    "dist": "pnpm --filter @scrapper/desktop dist",
-    "dist:uniqueizer": "pnpm --filter @scrapper/desktop dist:uniqueizer"
+    "dist": "pnpm --filter @scrapper/desktop dist"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

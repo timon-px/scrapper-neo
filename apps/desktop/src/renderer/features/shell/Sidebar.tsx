@@ -1,7 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Globe, History, PanelLeft, Settings, Shuffle, Square } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Badge, StatusPill } from '../../components/ui/badge';
+import { StatusPill } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
 import { Kbd } from '../../components/ui/kbd';
 import { Popover } from '../../components/ui/menu';
@@ -10,7 +10,6 @@ import { Spinner } from '../../components/ui/spinner';
 import { notify } from '../../components/ui/toast';
 import { Tooltip } from '../../components/ui/tooltip';
 import { ApiError, call } from '../../lib/api';
-import { EDITION, IS_FULL, PRODUCT_NAME } from '../../lib/edition';
 import { useActiveJobs, useAppInfo } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
 import { useUi } from '../../lib/store';
@@ -156,27 +155,20 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <img src={logoUrl} alt="" className="size-5" />
         {collapsed ? null : (
           <>
-            <span className="flex-1 truncate text-body font-semibold text-fg">{PRODUCT_NAME}</span>
-            {EDITION === 'uniqueizer' ? (
-              <Badge tone="accent" dot={false}>
-                Uniqueizer
-              </Badge>
-            ) : null}
+            <span className="flex-1 truncate text-body font-semibold text-fg">Scrapper</span>
           </>
         )}
       </div>
 
       <nav aria-label="Main" className="flex flex-col gap-0.5 px-2 pt-2">
-        {IS_FULL ? (
-          <NavItem
-            to="/capture"
-            icon={<Globe />}
-            label="Capture"
-            shortcut={SHORTCUTS.capture}
-            collapsed={collapsed}
-            active={is('/capture')}
-          />
-        ) : null}
+        <NavItem
+          to="/capture"
+          icon={<Globe />}
+          label="Capture"
+          shortcut={SHORTCUTS.capture}
+          collapsed={collapsed}
+          active={is('/capture')}
+        />
         <NavItem
           to="/uniqueize"
           icon={<Shuffle />}

@@ -49,7 +49,6 @@ describe('preview toolbar channels (PRV)', () => {
   };
   const calls: string[] = [];
   const router = new IpcRouter({
-    edition: 'full',
     senders: {
       isAppFrame: (u) => u.includes('/renderer/app/'),
       isCaptureToolbar: () => false,

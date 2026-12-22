@@ -24,17 +24,17 @@ are marked **pending (release)**.
 
 ### Test runs
 
-| Command                                             | Result                                                                                        |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm lint`                                         | 0 problems (zero warnings allowed)                                                            |
-| `pnpm typecheck`                                    | 0 errors in every package                                                                     |
-| `pnpm format:check`                                 | All files formatted                                                                           |
-| `pnpm test:coverage`                                | 41 files, 624 tests passed; thresholds met (see Coverage)                                     |
-| `pnpm build` + `pnpm check:edition`                 | Both editions built; "Edition bundles OK: 4 markers absent from the Uniqueizer build"         |
-| `pnpm e2e`                                          | 29 tests passed (journeys 1–12, I-11/I-12/I-18 in the app, axe sweeps, screenshots, security) |
-| `pnpm perf` / `pnpm perf:e2e`                       | 3 and 2 tests passed (see Performance)                                                        |
-| `pnpm audit --prod`                                 | 3 moderate, 0 high, 0 critical                                                                |
-| `pnpm dist:dir` + `verify:fuses` + `smoke:packaged` | "Fuses OK", "Smoke test OK" (Windows, Full)                                                   |
+| Command                                             | Result                                                                                               |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                         | 0 problems (zero warnings allowed)                                                                   |
+| `pnpm typecheck`                                    | 0 errors in every package                                                                            |
+| `pnpm format:check`                                 | All files formatted                                                                                  |
+| `pnpm test:coverage`                                | 41 files, 624 tests passed; thresholds met (see Coverage)                                            |
+| `pnpm build`                                        | App built                                                                                            |
+| `pnpm e2e`                                          | 28 tests passed (journeys 1–10 and 12, I-11/I-12/I-18 in the app, axe sweeps, screenshots, security) |
+| `pnpm perf` / `pnpm perf:e2e`                       | 3 and 2 tests passed (see Performance)                                                               |
+| `pnpm audit --prod`                                 | 3 moderate, 0 high, 0 critical                                                                       |
+| `pnpm dist:dir` + `verify:fuses` + `smoke:packaged` | "Fuses OK", "Smoke test OK" (Windows, Full)                                                          |
 
 ### Coverage
 
@@ -77,7 +77,6 @@ V8 coverage over `**/src/**` (Electron-only entry files excluded, see DECISIONS)
 | CMD      | `renderer/features/shell/CommandPalette.tsx`, `lib/shortcuts.ts`                  | `renderer/shell.test.tsx` › palette, shortcuts, sheet; E2E journey 9                                                  |
 | OBS      | `main/logger.ts`, `redaction.ts`, `log-rotation.ts`                               | `main/logging.test.ts`                                                                                                |
 | REL      | `.github/workflows/{ci,release}.yml`, `electron-builder.config.cjs`, `updates.ts` | `main/updates.test.ts`, `renderer/updates.test.tsx`, `pnpm verify:update`, packaged smoke test                        |
-| ED       | `APP_EDITION`, `scripts/check-edition-bundle.mjs`                                 | `main/ipc.test.ts` › Full-only channels, `pnpm check:edition`, E2E journey 11                                         |
 
 Removed items (splash screen, Chrome/Selenium/extension, hard-coded service URLs, maximum window
 size) are absent.
@@ -134,10 +133,9 @@ size) are absent.
 | ONB-1                  | `renderer/shell.test.tsx` › blocks the app until Get started and saves the choices; E2E journey 1                                                                                      |
 | CMD-1                  | `renderer/shell.test.tsx` › opens the command palette with Ctrl+K and runs an entry; E2E journey 9                                                                                     |
 | OBS-1                  | `main/logging.test.ts` (redaction, rotation)                                                                                                                                           |
-| REL-1                  | `.github/workflows/ci.yml` (lint, typecheck, format, coverage, build, edition check, audit, perf, E2E, packaged smoke on 3 OSes)                                                       |
+| REL-1                  | `.github/workflows/ci.yml` (lint, typecheck, format, coverage, build, audit, perf, E2E, packaged smoke on 3 OSes)                                                                      |
 | REL-2, REL-3           | `.github/workflows/release.yml`; **pending (release)**: first tagged run with secrets                                                                                                  |
 | REL-4                  | `main/updates.test.ts` (6 tests), `renderer/updates.test.tsx`, `pnpm verify:update`                                                                                                    |
-| ED-1                   | `pnpm check:edition`, `main/ipc.test.ts` › does not register Full-only channels; E2E journey 11                                                                                        |
 
 Integration scenarios I-1…I-18 are named in `integration/scrape.test.ts` (I-1…I-14),
 `integration/uniqueize.test.ts` (I-15…I-17) and `integration/retry.test.ts` (I-18); I-11, I-12 and
@@ -166,7 +164,7 @@ I-18 also run through the app in E2E.
 `e2e` job runs the same suite on `windows-latest`, `macos-latest` and `ubuntu-latest` (under
 `xvfb-run`): all green in run 50950987137, together with the check job (lint, typecheck, format,
 coverage thresholds, build, edition check, audit, engine performance) and the packaged smoke test
-for both editions on all three OSes. On Linux, proxy authentication in the capture window is not
+on all three OSes (both editions at the time; the Uniqueizer edition was removed later). On Linux, proxy authentication in the capture window is not
 checked (no usable secret store on the runner; see DECISIONS); the discard journey has passed on
 its retry twice there.
 
@@ -196,8 +194,7 @@ its retry twice there.
 `main/ipc.test.ts` covers every channel: valid and invalid input per channel group (`app.*`,
 `dialog.*`, `validate.*`, `settings.*`, `filters.*`, `presets.*`, `jobs.*`), the parameterised
 sender rejection for all channels (`%s rejects a sender that is not the app renderer`), capture
-and preview channels from their toolbars only, and Full-only channels returning `UNSUPPORTED` in
-the Uniqueizer edition. `main/preview.test.ts` and `main/capture.test.ts` cover the toolbar
+and preview channels from their toolbars only. `main/preview.test.ts` and `main/capture.test.ts` cover the toolbar
 channels.
 
 ## 7. UI
@@ -288,11 +285,10 @@ engine host, lazy diagnostics, minified renderer, bundled main dependencies).
 | Draft release with all installers                | Draft `v2.0.0` has all 38 files (installers for both editions on 3 OSes, `.yml`, `.blockmap`) and notes; **unsigned**: signing **pending (release)**, needs the secrets |
 | Fuses and packaged smoke test                    | Windows Full verified locally ("Fuses OK", "Smoke test OK"); CI packaged job on 3 OSes                                                                                  |
 | Auto-update N → N+1                              | `pnpm verify:update` verified download and signature check locally (Phase 10); the install and restart step is **pending (release)**                                    |
-| Uniqueizer edition built and verified            | `pnpm build` + `pnpm check:edition`; E2E journey 11                                                                                                                     |
 
 ## 12. Docs
 
-- `README.md`: setup, scripts (including perf and coverage), layout, editions, packaging, release
+- `README.md`: setup, scripts (including perf and coverage), layout, packaging, release
   secrets, status.
 - `docs/ARCHITECTURE.md`: process model, modules, data flow, security boundaries.
 - `docs/DECISIONS.md`: every gap-filling decision, dated.

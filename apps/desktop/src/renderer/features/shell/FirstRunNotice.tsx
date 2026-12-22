@@ -6,7 +6,6 @@ import { Segmented } from '../../components/ui/segmented';
 import { PathText } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
-import { PRODUCT_NAME } from '../../lib/edition';
 import { useSettings, useUpdateSettings } from '../../lib/queries';
 import type { ThemeSetting } from '../../lib/theme';
 
@@ -56,8 +55,8 @@ export function FirstRunNotice() {
     >
       <div className="flex flex-col gap-5">
         <p className="text-body text-muted">
-          {PRODUCT_NAME} saves copies of web pages and rewrites HTML files on your computer. Only
-          copy content you are entitled to use. The app does not bypass logins, paywalls or other
+          Scrapper saves copies of web pages and rewrites HTML files on your computer. Only copy
+          content you are entitled to use. The app does not bypass logins, paywalls or other
           protections.
         </p>
         <div className="flex flex-col gap-1.5">
