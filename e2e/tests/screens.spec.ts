@@ -25,7 +25,6 @@ const SECTIONS = [
   'filters',
   'capture',
   'uniqueize',
-  'presets',
   'experimental',
   'about',
 ];

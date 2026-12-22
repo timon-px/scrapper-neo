@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { settings as settingsTable } from '../../src/main/db/schema';
+import {
+  builtinPresetId,
+  DEFAULT_SCRAPE_OPTIONS,
+  DEFAULT_UNIQUEIZE_OPTIONS,
+} from '@scrapper/contracts';
+import { eq } from 'drizzle-orm';
+import { presets as presetsTable, settings as settingsTable } from '../../src/main/db/schema';
 import { AppFailure } from '../../src/main/errors';
-import { DUPLICATE_PRESET } from '../../src/main/services/presets';
+import { BUILTIN_LOCKED, DUPLICATE_PRESET, PresetService } from '../../src/main/services/presets';
 import {
   LEGACY_PROXY_ID,
   SettingsService,
@@ -136,7 +142,7 @@ describe('SettingsService', () => {
       .values([
         { key: 'general', valueJson: '{nope', updatedAt: 1 },
         { key: 'network', valueJson: JSON.stringify({ retries: 99 }), updatedAt: 1 },
-        { key: 'scrape', valueJson: JSON.stringify({ stripTrackers: false }), updatedAt: 1 },
+        { key: 'scrape', valueJson: JSON.stringify({ defaultMode: 'interactive' }), updatedAt: 1 },
       ])
       .run();
     const warnings: string[] = [];
@@ -147,7 +153,7 @@ describe('SettingsService', () => {
     });
     expect(s.get().general.historyLimit).toBe(500);
     expect(s.get().network.retries).toBe(2);
-    expect(s.get().scrape.stripTrackers).toBe(false);
+    expect(s.get().scrape.defaultMode).toBe('interactive');
     expect(warnings).toHaveLength(2);
   });
 
@@ -155,18 +161,14 @@ describe('SettingsService', () => {
     h.handle.db
       .insert(settingsTable)
       .values({
-        key: 'uniqueize',
-        valueJson: JSON.stringify({ transforms: { ogMeta: false } }),
+        key: 'network',
+        valueJson: JSON.stringify({ retries: 3 }),
         updatedAt: 1,
       })
       .run();
     const s = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: h.cipher });
-    expect(s.get().uniqueize.transforms).toMatchObject({
-      ogMeta: false,
-      dataAttr: true,
-      homoglyphs: false,
-    });
-    expect(s.get().uniqueize.onCollision).toBe('overwrite');
+    expect(s.get().network.retries).toBe(3);
+    expect(s.get().network.proxyRegionDisplay).toBe('code');
   });
 
   it('resets a section to defaults', () => {
@@ -262,30 +264,129 @@ describe('PresetService', () => {
     ).toBe('VALIDATION_ERROR');
   });
 
-  it('keeps at most one default per type (PRE AC 1)', () => {
+  it('lists the built-in Default first; it can be chosen but never changed or deleted', () => {
+    const [def] = h.presets.list('scrape');
+    expect(def).toMatchObject({
+      id: builtinPresetId('scrape'),
+      name: 'Default',
+      builtIn: true,
+      isStart: true,
+      options: DEFAULT_SCRAPE_OPTIONS,
+    });
+    expect(h.presets.get(builtinPresetId('uniqueize')).options).toEqual(DEFAULT_UNIQUEIZE_OPTIONS);
+    expect(failure(() => h.presets.update({ id: def!.id, name: 'x' }))).toMatchObject({
+      code: 'CONFLICT',
+      message: BUILTIN_LOCKED,
+    });
+    expect(failure(() => h.presets.update({ id: def!.id, options: SCRAPE_OPTIONS })).code).toBe(
+      'CONFLICT',
+    );
+    expect(failure(() => h.presets.delete(def!.id)).code).toBe('CONFLICT');
+    // Its name is reserved, in any case.
+    expect(
+      failure(() => h.presets.create({ type: 'scrape', name: 'default', options: SCRAPE_OPTIONS }))
+        .code,
+    ).toBe('CONFLICT');
+  });
+
+  it('keeps exactly one starting preset per type (PRE AC 1)', () => {
+    const starts = () => h.presets.list('uniqueize').map((p) => [p.name, p.isStart]);
     const a = h.presets.create({
       type: 'uniqueize',
       name: 'A',
       options: UNIQUEIZE_OPTIONS,
-      isDefault: true,
+      isStart: true,
     });
     const b = h.presets.create({
       type: 'uniqueize',
       name: 'B',
       options: UNIQUEIZE_OPTIONS,
-      isDefault: true,
+      isStart: true,
     });
-    expect(h.presets.getDefault('uniqueize')!.id).toBe(b.id);
-    h.presets.update({ id: a.id, isDefault: true });
-    expect(h.presets.list('uniqueize').map((p) => [p.name, p.isDefault])).toEqual([
+    expect(starts()).toEqual([
+      ['Default', false],
+      ['A', false],
+      ['B', true],
+    ]);
+    h.presets.update({ id: a.id, isStart: true });
+    expect(starts()).toEqual([
+      ['Default', false],
       ['A', true],
       ['B', false],
     ]);
-    expect(failure(() => h.presets.update({ id: a.id, name: 'b' })).code).toBe('CONFLICT');
+    // Choosing the built-in one, or deleting the starting preset, goes back to Default.
+    h.presets.update({ id: builtinPresetId('uniqueize'), isStart: true });
+    expect(starts()[0]).toEqual(['Default', true]);
+    h.presets.update({ id: b.id, isStart: true });
+    h.presets.delete(b.id);
+    expect(starts()).toEqual([
+      ['Default', true],
+      ['A', false],
+    ]);
+    expect(failure(() => h.presets.update({ id: a.id, name: 'default' })).code).toBe('CONFLICT');
     expect(h.presets.update({ id: a.id, name: 'a' }).name).toBe('a');
     h.presets.delete(a.id);
     expect(failure(() => h.presets.delete(a.id)).code).toBe('NOT_FOUND');
     expect(failure(() => h.presets.update({ id: 'nope' })).code).toBe('NOT_FOUND');
+  });
+
+  it('renames a custom preset called "Default", also on import', () => {
+    h.handle.db
+      .insert(presetsTable)
+      .values({
+        id: 'old',
+        type: 'scrape',
+        name: 'DEFAULT',
+        optionsJson: JSON.stringify(SCRAPE_OPTIONS),
+        isDefault: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      .run();
+    const presets = new PresetService(h.handle.db, { now: () => 1, newId: () => 'n1' });
+    expect(presets.get('old').name).toBe('Default (custom)');
+    presets.importPresets([{ type: 'scrape', name: 'Default', options: SCRAPE_OPTIONS }]);
+    expect(presets.listCustom('scrape').map((p) => p.name)).toEqual([
+      'Default (custom)',
+      'Default (custom) 2',
+    ]);
+  });
+
+  it('turns changed 2.0.4 "Capture/Uniqueize defaults" into a starting preset, once', () => {
+    h.handle.db
+      .insert(settingsTable)
+      .values([
+        {
+          key: 'scrape',
+          valueJson: JSON.stringify({ defaultMode: 'interactive', stripTrackers: false }),
+          updatedAt: 1,
+        },
+        {
+          key: 'uniqueize',
+          valueJson: JSON.stringify({ ...DEFAULT_UNIQUEIZE_OPTIONS, outputDirMode: 'fixed' }),
+          updatedAt: 1,
+        },
+      ])
+      .run();
+    h.presets.adoptLegacyDefaults();
+    expect(h.presets.list('scrape')).toEqual([
+      expect.objectContaining({ name: 'Default', isStart: false }),
+      expect.objectContaining({
+        name: 'My defaults',
+        isStart: true,
+        options: { ...DEFAULT_SCRAPE_OPTIONS, stripTrackers: false },
+      }),
+    ]);
+    // Unchanged options need no preset; the old keys are gone either way.
+    expect(h.presets.list('uniqueize')).toHaveLength(1);
+    const stored = (key: string) =>
+      JSON.parse(
+        h.handle.db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()!.valueJson,
+      ) as unknown;
+    expect(stored('scrape')).toEqual({ defaultMode: 'interactive' });
+    expect(stored('uniqueize')).toEqual({ outputDirMode: 'fixed' });
+    h.presets.adoptLegacyDefaults();
+    expect(h.presets.list('scrape')).toHaveLength(2);
   });
 });
 
@@ -303,7 +404,7 @@ describe('export and import (SET AC 3)', () => {
     h.filters.create({ list: 'inline_keyword', value: 'myTracker(' });
     const builtin = h.filters.list('src_keyword')[0]!;
     h.filters.update({ id: builtin.id, enabled: false });
-    h.presets.create({ type: 'scrape', name: 'Mine', options: SCRAPE_OPTIONS, isDefault: true });
+    h.presets.create({ type: 'scrape', name: 'Mine', options: SCRAPE_OPTIONS, isStart: true });
     const text = JSON.stringify(buildExport(h.settings, h.filters, h.presets));
     expect(text).not.toContain('hunter22');
     expect(text).not.toContain('passwordEnc');
@@ -322,12 +423,15 @@ describe('export and import (SET AC 3)', () => {
     );
     expect(clean.filters.snapshot()).toEqual(h.filters.snapshot());
     expect(clean.presets.list('scrape')).toEqual([
-      expect.objectContaining({ name: 'Mine', isDefault: true, options: SCRAPE_OPTIONS }),
+      expect.objectContaining({ name: 'Default', builtIn: true, isStart: false }),
+      expect.objectContaining({ name: 'Mine', isStart: true, options: SCRAPE_OPTIONS }),
     ]);
+    // The export holds only the user's own presets.
+    expect(data.presets.map((p) => p.name)).toEqual(['Mine']);
     // Importing again replaces same-name presets and dedupes rules.
     expect(clean.filters.importRules(data.filters)).toBe(1);
     clean.presets.importPresets(data.presets);
-    expect(clean.presets.list('scrape')).toHaveLength(1);
+    expect(clean.presets.list('scrape')).toHaveLength(2);
     clean.close();
   });
 

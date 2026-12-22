@@ -120,8 +120,17 @@ default proxy; Uniqueize's text rewrite always uses the default. Passwords are e
 OS secret store and are never shown again or exported. Each proxy shows where it exits, with the
 country's flag: Test (and saving a new or changed proxy) asks ipinfo.io, through that proxy, for
 its exit region, so the service sees only the proxy's address, never yours. The flags are from
-`flag-icons` (MIT). The single proxy of 2.0.3 and earlier
-becomes the first saved proxy.
+`flag-icons` (MIT). The list shows the two-letter country code by default; Settings → Proxies
+can show the country and region instead, and the tooltip always has the full place and exit IP.
+The single proxy of 2.0.3 and earlier becomes the first saved proxy.
+
+**Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard
+options. It can't be changed or deleted, so going back to it is one click in the screen's Preset
+menu. Settings → Capture and Settings → Uniqueize list the presets: create one (it starts as a copy
+of Default), duplicate, edit its name and options, delete it, and choose which preset new jobs
+start with. On the screens, changing an option keeps the preset selected and marks it "edited";
+the menu then offers Revert to the preset and, for your own presets, Update it with the current
+options, next to Save as preset. Defaults set in 2.0.4 settings become a "My defaults" preset.
 
 **No menu bar**: the window has no File, Edit, View or Window menu on Windows and Linux. Zoom
 stays on Ctrl `=`, Ctrl `-` and Ctrl `0`; in development builds F12 and Ctrl+Shift+I open the

@@ -535,7 +535,7 @@ describe('channel behaviour with valid input', () => {
       type: 'uniqueize',
       name: 'Mine',
       options: UNIQUEIZE_OPTIONS,
-      isDefault: true,
+      isStart: true,
     });
     expect(
       await error('presets.create', {
@@ -545,16 +545,17 @@ describe('channel behaviour with valid input', () => {
       }),
     ).toMatchObject({ code: 'CONFLICT', message: 'A preset with this name already exists' });
     expect(await data('presets.list', { type: 'uniqueize' })).toEqual([
-      expect.objectContaining({ name: 'Mine', isDefault: true }),
+      expect.objectContaining({ name: 'Default', builtIn: true, isStart: false }),
+      expect.objectContaining({ name: 'Mine', isStart: true }),
     ]);
     expect(
       await data('presets.update', {
         id: p.id,
         name: 'Renamed',
         options: UNIQUEIZE_OPTIONS,
-        isDefault: false,
+        isStart: false,
       }),
-    ).toMatchObject({ name: 'Renamed', isDefault: false });
+    ).toMatchObject({ name: 'Renamed', isStart: false });
     expect(await data('presets.delete', { id: p.id })).toBeNull();
     expect((await error('presets.delete', { id: p.id })).code).toBe('NOT_FOUND');
   });

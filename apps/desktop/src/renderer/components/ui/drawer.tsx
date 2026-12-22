@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { overlayClass } from './dialog';
 import { IconButton } from './icon-button';
@@ -16,13 +16,29 @@ export interface DrawerProps {
 
 /** Right-side drawer, 480 px, sliding in from the right (preset and filter rule editing). */
 export function Drawer({ open, onOpenChange, title, description, children, footer }: DrawerProps) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  /**
+   * Initial focus: the first field of the body, else the drawer itself (a read-only view). Never
+   * the header's Close button: its tooltip would open, and the first Esc would close only that.
+   */
+  const onOpenAutoFocus = (e: Event) => {
+    e.preventDefault();
+    const first = bodyRef.current?.querySelector<HTMLElement>(
+      'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (first ?? contentRef.current)?.focus();
+  };
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className={overlayClass} />
         <D.Content
+          ref={contentRef}
+          onOpenAutoFocus={onOpenAutoFocus}
           className={cn(
-            'fixed inset-y-0 right-0 z-50 flex w-[480px] max-w-[calc(100vw-48px)] flex-col border-l border-border bg-surface shadow-e3',
+            // Below the title strip, clear of the window controls.
+            'fixed top-[var(--titlebar-height)] right-2 bottom-2 z-50 flex outline-none w-[480px] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-e3',
             'data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out',
           )}
         >
@@ -37,7 +53,9 @@ export function Drawer({ open, onOpenChange, title, description, children, foote
               <IconButton label="Close" icon={<X />} size="sm" />
             </D.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {children}
+          </div>
           {footer ? (
             <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>
           ) : null}

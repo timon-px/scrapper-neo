@@ -71,6 +71,7 @@ export function TransformGroups({
   onPlaceholder,
   placeholderError,
   columns = 2,
+  disabled = false,
 }: {
   transforms: TransformFlags;
   linkPlaceholder: string;
@@ -79,6 +80,8 @@ export function TransformGroups({
   onPlaceholder: (value: string) => void;
   placeholderError?: string | undefined;
   columns?: 1 | 2;
+  /** Read-only (the built-in preset). */
+  disabled?: boolean;
 }) {
   return (
     <div
@@ -94,6 +97,7 @@ export function TransformGroups({
             <Switch
               key={item.key}
               checked={transforms[item.key]}
+              disabled={disabled}
               onCheckedChange={(v) => onTransform(item.key, v)}
               label={item.label}
               description={item.description}
@@ -104,6 +108,7 @@ export function TransformGroups({
       <TransformGroup title="Links">
         <Switch
           checked={transforms.replaceLinks}
+          disabled={disabled}
           onCheckedChange={(v) => {
             onTransform('replaceLinks', v);
             // A hidden field must not keep the form unsavable.
@@ -116,6 +121,7 @@ export function TransformGroups({
             <Input
               mono
               className="max-w-60"
+              disabled={disabled}
               value={linkPlaceholder}
               onChange={(e) => onPlaceholder(e.target.value)}
             />
@@ -126,6 +132,7 @@ export function TransformGroups({
         <TransformGroup title="Experimental">
           <Switch
             checked={transforms.textRewrite}
+            disabled={disabled}
             onCheckedChange={(v) => onTransform('textRewrite', v)}
             label="Rewrite text with external service"
             description="Sends the page text to the endpoint set in Settings → Experimental."

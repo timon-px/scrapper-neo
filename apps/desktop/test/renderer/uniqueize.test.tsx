@@ -1,4 +1,4 @@
-import type { JobDTO } from '@scrapper/contracts';
+import { DEFAULT_UNIQUEIZE_OPTIONS, type JobDTO } from '@scrapper/contracts';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -184,12 +184,13 @@ describe('Uniqueize screen', () => {
           id: 'P1',
           type: 'uniqueize',
           name: 'Light',
-          isDefault: false,
+          isStart: false,
+          builtIn: false,
           createdAt: 0,
           updatedAt: 0,
           options: {
             transforms: {
-              ...api.settings.uniqueize.transforms,
+              ...DEFAULT_UNIQUEIZE_OPTIONS.transforms,
               classSalt: false,
               replaceLinks: true,
             },

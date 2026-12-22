@@ -96,13 +96,14 @@ export const IpcInputs = {
     type: JobType,
     name: PresetName,
     options: PresetOptions,
-    isDefault: z.boolean().optional(),
+    isStart: z.boolean().optional(),
   }),
   'presets.update': z.object({
     id: Id,
     name: PresetName.optional(),
     options: PresetOptions.optional(),
-    isDefault: z.boolean().optional(),
+    /** True makes it the preset new jobs start with (the built-in one accepts only this). */
+    isStart: z.boolean().optional(),
   }),
   'presets.delete': z.object({ id: Id }),
   'jobs.createScrape': ScrapeInput,

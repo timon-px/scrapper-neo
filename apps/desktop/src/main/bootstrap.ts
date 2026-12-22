@@ -177,6 +177,8 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
   const seeded = filters.seed();
   if (seeded) log.info(`Seeded ${seeded} built-in filter rules`);
   const presets = new PresetService(db.db, { now, newId, warn });
+  // 2.0.5: the options of "Capture defaults" / "Uniqueize defaults" move into presets.
+  presets.adoptLegacyDefaults();
   const repo = new JobRepository(db.db, warn);
 
   const host = new UtilityEngineHost(fromMain('engine-host.js'), (m) => log.info(`[engine] ${m}`));

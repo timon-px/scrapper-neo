@@ -14,9 +14,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionInfo[] = [
   { id: 'about', label: 'About', group: 'App' },
   { id: 'network', label: 'Connection', group: 'Network' },
   { id: 'proxies', label: 'Proxies', group: 'Network' },
-  { id: 'capture', label: 'Capture defaults', group: 'Jobs' },
-  { id: 'uniqueize', label: 'Uniqueize defaults', group: 'Jobs' },
-  { id: 'presets', label: 'Presets', group: 'Jobs' },
+  { id: 'capture', label: 'Capture', group: 'Jobs' },
+  { id: 'uniqueize', label: 'Uniqueize', group: 'Jobs' },
   { id: 'filters', label: 'Filters', group: 'Jobs' },
   { id: 'experimental', label: 'Experimental', group: 'Advanced' },
 ];

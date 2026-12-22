@@ -1,4 +1,9 @@
-import { proxyLabel, type ProxyLocation, type PublicProxy } from '@scrapper/contracts';
+import {
+  proxyLabel,
+  type ProxyLocation,
+  type ProxyRegionDisplay,
+  type PublicProxy,
+} from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Globe, ListPlus, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -12,6 +17,7 @@ import { IconButton } from '../../../components/ui/icon-button';
 import { Field } from '../../../components/ui/input';
 import { DropdownMenu, type MenuItem } from '../../../components/ui/menu';
 import { Skeleton } from '../../../components/ui/misc';
+import { Segmented } from '../../../components/ui/segmented';
 import { Select } from '../../../components/ui/select';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
@@ -41,9 +47,23 @@ export function regionText(l: Pick<ProxyLocation, 'country' | 'region'>): string
   return l.region && l.region !== country ? `${l.region}, ${country}` : country;
 }
 
-/** The proxy-list column: flag and region, with city, exit IP and check date in a tooltip. */
-function ProxyRegion({ location, checking }: { location?: ProxyLocation; checking: boolean }) {
-  const cell = 'flex w-44 shrink-0 items-center gap-2 text-small max-[1100px]:w-36';
+/**
+ * The proxy-list column: flag and the country code ("DE") or the region ("Hesse, Germany"), as
+ * Settings → Proxies chooses; city, exit IP and check date in a tooltip.
+ */
+function ProxyRegion({
+  location,
+  checking,
+  display,
+}: {
+  location?: ProxyLocation;
+  checking: boolean;
+  display: ProxyRegionDisplay;
+}) {
+  const cell = cn(
+    'flex shrink-0 items-center gap-2 text-small',
+    display === 'full' ? 'w-44 max-[1100px]:w-36' : 'w-28',
+  );
   if (checking) {
     return (
       <span className={cn(cell, 'text-muted')}>
@@ -77,7 +97,16 @@ function ProxyRegion({ location, checking }: { location?: ProxyLocation; checkin
     >
       <span className={cn(cell, 'text-fg')}>
         <Flag country={location.country} />
-        <span className="truncate">{regionText(location)}</span>
+        {display === 'full' ? (
+          <span className="truncate">{regionText(location)}</span>
+        ) : (
+          <>
+            <span aria-hidden className="font-medium tabular-nums">
+              {location.country}
+            </span>
+            <span className="sr-only">{regionText(location)}</span>
+          </>
+        )}
         {/* The tooltip's details, for screen readers (the tooltip opens on hover). */}
         <span className="sr-only">
           {location.city ? `, ${location.city}` : ''}
@@ -120,6 +149,22 @@ function ProxyList() {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+  };
+
+  const regionDisplay = net?.proxyRegionDisplay ?? 'code';
+  const setRegionDisplay = async (value: ProxyRegionDisplay) => {
+    try {
+      qc.setQueryData(
+        keys.settings,
+        await call('settings.update', {
+          section: 'network',
+          patch: { proxyRegionDisplay: value },
+        }),
+      );
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The setting couldn't be saved.");
+      void refresh();
+    }
   };
 
   const setDefault = async (id: string | null, done: string) => {
@@ -171,6 +216,21 @@ function ProxyList() {
                   label: proxyLabel(p),
                   icon: proxyOptionIcon(p.location?.country),
                 })),
+              ]}
+            />
+          </Field>
+          <Field
+            label="Show where proxies exit as"
+            description="The full place is always in the tooltip."
+          >
+            <Segmented
+              aria-label="Show where proxies exit as"
+              className="self-start"
+              value={regionDisplay}
+              onValueChange={(v) => void setRegionDisplay(v)}
+              options={[
+                { value: 'code', label: 'Country code' },
+                { value: 'full', label: 'Country and region' },
               ]}
             />
           </Field>
@@ -244,7 +304,11 @@ function ProxyList() {
                         {p.username ? ` · ${p.username}` : ''}
                       </span>
                     </div>
-                    <ProxyRegion location={p.location} checking={checking.has(p.id)} />
+                    <ProxyRegion
+                      location={p.location}
+                      checking={checking.has(p.id)}
+                      display={regionDisplay}
+                    />
                     <ProxyTestButton
                       size="sm"
                       label={`Test ${label}`}

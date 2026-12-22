@@ -7,12 +7,11 @@ import { SETTINGS_GROUPS, SETTINGS_SECTIONS, settingsLabel } from '../../lib/nav
 import { cn } from '../../lib/utils';
 import { SavedContext } from './draft';
 import { AboutSection } from './sections/About';
-import { CaptureDefaultsSection, UniqueizeDefaultsSection } from './sections/Defaults';
 import { ExperimentalSection } from './sections/Experimental';
 import { FiltersSection } from './sections/Filters';
 import { GeneralSection } from './sections/General';
 import { NetworkSection } from './sections/Network';
-import { PresetsSection } from './sections/Presets';
+import { CaptureSection, UniqueizeSection } from './sections/Jobs';
 import { ProxiesSection } from './sections/Proxies';
 
 const SAVED_MS = 2000;
@@ -22,9 +21,8 @@ const SECTIONS: Record<string, () => ReactNode> = {
   network: () => <NetworkSection />,
   proxies: () => <ProxiesSection />,
   filters: () => <FiltersSection />,
-  capture: () => <CaptureDefaultsSection />,
-  uniqueize: () => <UniqueizeDefaultsSection />,
-  presets: () => <PresetsSection />,
+  capture: () => <CaptureSection />,
+  uniqueize: () => <UniqueizeSection />,
   experimental: () => <ExperimentalSection />,
   about: () => <AboutSection />,
 };

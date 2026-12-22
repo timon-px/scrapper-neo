@@ -52,8 +52,8 @@ export function buildExport(
     filters: filters.exportable(),
     presets: (['scrape', 'uniqueize'] as const).flatMap((type) =>
       presets
-        .list(type)
-        .map((p) => ({ type, name: p.name, options: p.options, isDefault: p.isDefault })),
+        .listCustom(type)
+        .map((p) => ({ type, name: p.name, options: p.options, isDefault: p.isStart })),
     ),
   };
 }

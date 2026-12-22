@@ -1,4 +1,4 @@
-import type { JobDTO } from '@scrapper/contracts';
+import { DEFAULT_SCRAPE_OPTIONS, type JobDTO } from '@scrapper/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -178,6 +178,7 @@ describe('Capture screen', () => {
         linkPlaceholder: '{offer}',
         computedStyles: false,
       },
+      presetId: 'default-scrape',
     });
   });
 
@@ -239,7 +240,8 @@ describe('Capture screen', () => {
           id: 'P1',
           type: 'scrape',
           name: 'Landing pages',
-          isDefault: true,
+          isStart: true,
+          builtIn: false,
           options: {
             stripTrackers: false,
             replaceLinks: true,
@@ -253,7 +255,8 @@ describe('Capture screen', () => {
           id: 'P2',
           type: 'scrape',
           name: 'Plain',
-          isDefault: false,
+          isStart: false,
+          builtIn: false,
           options: {
             stripTrackers: true,
             replaceLinks: false,
@@ -272,6 +275,56 @@ describe('Capture screen', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Plain' }));
     expect(screen.getByRole('switch', { name: 'Strip trackers and SEO meta' })).toBeChecked();
     expect(screen.getByRole('button', { name: /Preset: Plain/ })).toBeInTheDocument();
+    // The built-in Default is always there, so going back is one click.
+    await user.click(screen.getByRole('button', { name: /Preset: Plain/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Default' }));
+    expect(screen.getByRole('button', { name: 'Preset: Default' })).toBeInTheDocument();
+  });
+
+  it('marks an edited preset; Revert restores it, Update saves the options into it', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/capture', {}, (fake) => {
+      fake.presets = [
+        {
+          id: 'P1',
+          type: 'scrape',
+          name: 'Landing pages',
+          isStart: true,
+          builtIn: false,
+          options: { ...DEFAULT_SCRAPE_OPTIONS, stripTrackers: false },
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ];
+    });
+    await ready();
+    const strip = screen.getByRole('switch', { name: 'Strip trackers and SEO meta' });
+    await user.click(strip);
+    const trigger = screen.getByRole('button', { name: 'Preset: Landing pages, edited' });
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitem', { name: 'Revert to “Landing pages”' }));
+    expect(strip).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Preset: Landing pages' })).toBeInTheDocument();
+
+    await user.click(strip);
+    await user.click(screen.getByRole('button', { name: 'Preset: Landing pages, edited' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Update “Landing pages”' }));
+    expect(
+      await screen.findByRole('button', { name: 'Preset: Landing pages' }),
+    ).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.channel === 'presets.update').at(-1)!.input).toEqual({
+      id: 'P1',
+      options: DEFAULT_SCRAPE_OPTIONS,
+    });
+    // The built-in preset can only be reverted to, never updated.
+    await user.click(screen.getByRole('button', { name: 'Preset: Landing pages' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Default' }));
+    await user.click(strip);
+    await user.click(screen.getByRole('button', { name: 'Preset: Default, edited' }));
+    expect(
+      await screen.findByRole('menuitem', { name: 'Revert to “Default”' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Update/ })).toBeNull();
   });
 
   it('saves the current options as a preset', async () => {
@@ -280,7 +333,8 @@ describe('Capture screen', () => {
       fake.handlers['presets.create'] = (input) => ({
         ...(input as object),
         id: 'P9',
-        isDefault: false,
+        isStart: false,
+        builtIn: false,
         createdAt: 1,
         updatedAt: 1,
       });

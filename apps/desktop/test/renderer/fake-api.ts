@@ -1,5 +1,8 @@
 import {
+  builtinPresetId,
+  defaultPresetOptions,
   defaultSettings,
+  type JobType,
   type AppError,
   type JobAsset,
   type JobLog,
@@ -165,8 +168,69 @@ export function installFakeApi(
       }
       case 'updates.check':
         return { available: false };
-      case 'presets.list':
-        return api.presets;
+      // Like main: the built-in Default first (starting unless a custom preset is), then the rest.
+      case 'presets.list': {
+        const type = (input as { type: JobType }).type;
+        const custom = api.presets.filter((p) => p.type === type);
+        return [
+          {
+            id: builtinPresetId(type),
+            type,
+            name: 'Default',
+            options: defaultPresetOptions(type),
+            builtIn: true,
+            isStart: !custom.some((p) => p.isStart),
+            createdAt: 0,
+            updatedAt: 0,
+          },
+          // Copies, like IPC: the renderer never shares objects with main.
+          ...custom.map((p) => structuredClone(p)),
+        ];
+      }
+      case 'presets.create': {
+        const i = input as Pick<Preset, 'type' | 'name' | 'options'> & { isStart?: boolean };
+        if (i.name.toLowerCase() === 'default' || api.presets.some((p) => p.name === i.name)) {
+          throw new FakeFailure('CONFLICT', 'A preset with this name already exists', {
+            issues: [{ path: ['name'], message: 'A preset with this name already exists' }],
+          });
+        }
+        const preset: Preset = {
+          id: `P${api.presets.length + 1}`,
+          type: i.type,
+          name: i.name,
+          options: i.options,
+          builtIn: false,
+          isStart: Boolean(i.isStart),
+          createdAt: 1,
+          updatedAt: 1,
+        };
+        api.presets.push(preset);
+        return preset;
+      }
+      case 'presets.update': {
+        const i = input as {
+          id: string;
+          name?: string;
+          options?: Preset['options'];
+          isStart?: boolean;
+        };
+        const builtin = (['scrape', 'uniqueize'] as const).find((t) => builtinPresetId(t) === i.id);
+        if (builtin) {
+          if (i.isStart) for (const p of api.presets) if (p.type === builtin) p.isStart = false;
+          return (answer('presets.list', { type: builtin }) as Preset[])[0];
+        }
+        const p = api.presets.find((x) => x.id === i.id)!;
+        if (i.isStart) for (const x of api.presets) if (x.type === p.type) x.isStart = false;
+        Object.assign(p, {
+          ...(i.name !== undefined ? { name: i.name } : {}),
+          ...(i.options !== undefined ? { options: structuredClone(i.options) } : {}),
+          ...(i.isStart !== undefined ? { isStart: i.isStart } : {}),
+        });
+        return structuredClone(p);
+      }
+      case 'presets.delete':
+        api.presets = api.presets.filter((p) => p.id !== (input as { id: string }).id);
+        return null;
       case 'validate.url': {
         const raw = (input as { url: string }).url.trim();
         const withScheme = /^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`;

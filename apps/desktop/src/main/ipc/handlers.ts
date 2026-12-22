@@ -293,7 +293,7 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
           type: input.type,
           name: input.name,
           options: input.options,
-          ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+          ...(input.isStart !== undefined ? { isStart: input.isStart } : {}),
         }),
       )
       .handle('presets.update', (input) =>
@@ -301,7 +301,7 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
           id: input.id,
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.options !== undefined ? { options: input.options } : {}),
-          ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+          ...(input.isStart !== undefined ? { isStart: input.isStart } : {}),
         }),
       )
       .handle('presets.delete', ({ id }) => s.presets.delete(id))

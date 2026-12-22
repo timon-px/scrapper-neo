@@ -8,8 +8,6 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  Check,
-  ChevronDown,
   ClipboardPaste,
   FolderOpen,
   Globe,
@@ -23,7 +21,6 @@ import { Button } from '../../components/ui/button';
 import { Card, CardHeader } from '../../components/ui/card';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
-import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { proxyOptionIcon } from '../../components/ui/flag';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Segmented } from '../../components/ui/segmented';
@@ -35,6 +32,7 @@ import { folderError } from '../../lib/folder';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
 import { cn } from '../../lib/utils';
+import { currentPreset, PresetPicker } from '../presets/PresetPicker';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
 import { RecentCaptures } from './RecentCaptures';
 
@@ -93,27 +91,18 @@ export function CaptureScreen({
   const urlRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
 
-  // Defaults from settings, then the default preset, once both have loaded.
+  // Settings, then the starting preset (Settings → Capture), once both have loaded.
   const [initialised, setInitialised] = useState(false);
   if (!initialised && settings.data && presets.data) {
-    const s = settings.data.scrape;
-    const def = presets.data.find((p) => p.isDefault);
+    const start = presets.data.find((p) => p.isStart) ?? presets.data[0]!;
     setInitialised(true);
-    if (!initialMode) setMode(s.defaultMode);
+    if (!initialMode) setMode(settings.data.scrape.defaultMode);
     setOutputDir(settings.data.general.defaultOutputDir);
     setProxyId(settings.data.network.defaultProxyId ?? NO_PROXY);
-    setOptions(
-      def
-        ? (def.options as ScrapeOptions)
-        : {
-            stripTrackers: s.stripTrackers,
-            replaceLinks: s.replaceLinks,
-            linkPlaceholder: s.linkPlaceholder,
-            computedStyles: s.computedStyles,
-          },
-    );
-    setPresetId(def?.id);
+    setOptions(start.options as ScrapeOptions);
+    setPresetId(start.id);
   }
+  const current = currentPreset(presets.data, presetId, options);
 
   useEffect(() => {
     if (initialised && !rerunJobId) urlRef.current?.focus();
@@ -205,7 +194,8 @@ export function CaptureScreen({
         mode,
         outputDir,
         options: { ...options, computedStyles: mode === 'interactive' && options.computedStyles },
-        ...(presetId ? { presetId } : {}),
+        // The job records its preset only when the options are exactly that preset's.
+        ...(current.preset && !current.edited ? { presetId: current.preset.id } : {}),
         ...(parentJobId ? { parentJobId } : {}),
         ...(selectedProxy !== NO_PROXY ? { proxyId: selectedProxy } : {}),
       });
@@ -263,23 +253,7 @@ export function CaptureScreen({
 
   const setOption = <K extends keyof ScrapeOptions>(key: K, value: ScrapeOptions[K]) => {
     setOptions((o) => (o ? { ...o, [key]: value } : o));
-    setPresetId(undefined);
   };
-
-  const presetName = presets.data?.find((p) => p.id === presetId)?.name ?? 'Default';
-  const presetItems: Array<MenuItem | 'separator'> = [
-    ...(presets.data ?? []).map((p) => ({
-      label: p.name,
-      icon: p.id === presetId ? <Check /> : <span className="size-4" />,
-      onSelect: () => applyPreset(p),
-    })),
-    ...(presets.data?.length ? (['separator'] as const) : []),
-    { label: 'Save as preset…', onSelect: () => setSaveOpen(true) },
-    {
-      label: 'Manage presets…',
-      onSelect: () => void navigate({ to: '/settings/$section', params: { section: 'presets' } }),
-    },
-  ];
 
   return (
     <Page>
@@ -418,14 +392,13 @@ export function CaptureScreen({
             <CardHeader
               title="Options"
               actions={
-                <DropdownMenu
-                  items={presetItems}
-                  trigger={
-                    <Button size="sm" variant="ghost">
-                      Preset: {presetName}
-                      <ChevronDown aria-hidden />
-                    </Button>
-                  }
+                <PresetPicker
+                  type="scrape"
+                  presets={presets.data}
+                  presetId={presetId}
+                  options={options}
+                  onApply={applyPreset}
+                  onSaveAs={() => setSaveOpen(true)}
                 />
               }
             />

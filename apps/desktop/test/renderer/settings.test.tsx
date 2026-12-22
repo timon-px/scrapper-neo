@@ -1,4 +1,9 @@
-import type { FilterRule, Preset } from '@scrapper/contracts';
+import {
+  DEFAULT_SCRAPE_OPTIONS,
+  DEFAULT_UNIQUEIZE_OPTIONS,
+  type FilterRule,
+  type Preset,
+} from '@scrapper/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -425,28 +430,80 @@ describe('Settings (SET)', () => {
     expect(within(dialog).getByText(/Saved. Leave empty to keep it/)).toBeInTheDocument();
   });
 
-  it('Capture defaults: computed styles only for Interactive, the placeholder only when replacing links', async () => {
+  it('Settings → Capture: the built-in Default is read-only; duplicating it makes a preset to start with', async () => {
     const user = userEvent.setup();
-    renderApp('/settings/capture');
-    await section('Capture defaults');
-    const mode = screen.getByRole('radiogroup', { name: 'Default mode' });
-    expect(screen.queryByRole('switch', { name: 'Capture computed styles' })).toBeNull();
-    await user.click(within(mode).getByRole('radio', { name: 'Interactive' }));
-    expect(screen.getByRole('switch', { name: 'Capture computed styles' })).toBeInTheDocument();
+    const { api } = renderApp('/settings/capture');
+    await section('Capture');
+    expect(screen.getByRole('radiogroup', { name: 'Mode' })).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Capture presets' });
+    expect(within(list).getByText('Built-in')).toBeInTheDocument();
+    expect(within(list).getByText('New captures')).toBeInTheDocument();
+    expect(within(list).getByText('Strips trackers · Keeps links')).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: 'Edit Default' })).toBeNull();
 
-    const replace = screen.getByRole('switch', { name: 'Replace links with placeholder' });
-    if (replace.getAttribute('aria-checked') !== 'true') await user.click(replace);
-    const field = screen.getByRole('textbox', { name: 'Link placeholder' });
-    // An invalid placeholder is reset when its field is hidden, so the draft stays savable.
-    await user.clear(field);
-    expect(screen.getByText('Enter a placeholder of 1 to 200 characters')).toBeInTheDocument();
+    // View: every option is shown, none can be changed.
+    await user.click(within(list).getByRole('button', { name: 'View Default' }));
+    let drawer = await screen.findByRole('dialog', { name: '“Default” preset' });
+    expect(
+      within(drawer).getByRole('switch', { name: 'Strip trackers and SEO meta' }),
+    ).toBeDisabled();
+    expect(within(drawer).queryByRole('textbox', { name: 'Name' })).toBeNull();
+    // Focus starts on the drawer, not its Close button (whose tooltip would eat the first Esc).
+    expect(drawer).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(within(list).getByRole('button', { name: 'View Default' }));
+    drawer = await screen.findByRole('dialog', { name: '“Default” preset' });
+    await user.click(within(drawer).getByRole('button', { name: 'Duplicate' }));
+
+    drawer = await screen.findByRole('dialog', { name: 'New preset' });
+    const name = within(drawer).getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveValue('My preset');
+    await user.click(within(drawer).getByRole('switch', { name: 'Strip trackers and SEO meta' }));
+    // A hidden placeholder field never blocks saving: turning it off resets a bad value.
+    const replace = within(drawer).getByRole('switch', { name: 'Replace links with placeholder' });
     await user.click(replace);
-    expect(screen.queryByRole('textbox', { name: 'Link placeholder' })).toBeNull();
-    expect(screen.queryByText('Enter a placeholder of 1 to 200 characters')).toBeNull();
+    await user.clear(within(drawer).getByRole('textbox', { name: 'Link placeholder' }));
+    expect(
+      within(drawer).getByText('Enter a placeholder of 1 to 200 characters'),
+    ).toBeInTheDocument();
     await user.click(replace);
-    expect(screen.getByRole('textbox', { name: 'Link placeholder' })).toHaveValue('{offer}');
+    expect(within(drawer).queryByRole('textbox', { name: 'Link placeholder' })).toBeNull();
+    // The built-in name is taken.
+    await user.clear(name);
+    await user.type(name, 'Default');
+    await user.click(within(drawer).getByRole('button', { name: 'Create preset' }));
+    expect(
+      await within(drawer).findByText('A preset with this name already exists'),
+    ).toBeInTheDocument();
+    await user.clear(name);
+    await user.type(name, 'Landing');
+    await user.click(within(drawer).getByRole('button', { name: 'Create preset' }));
+    expect(await within(list).findByText('Landing')).toBeInTheDocument();
+    expect(within(list).getByText('Keeps trackers · Keeps links')).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.channel === 'presets.create').at(-1)!.input).toEqual({
+      type: 'scrape',
+      name: 'Landing',
+      options: { ...DEFAULT_SCRAPE_OPTIONS, stripTrackers: false },
+    });
+
+    // New captures start with it, until Default is chosen again.
+    await user.click(screen.getByRole('combobox', { name: 'Preset' }));
+    await user.click(await screen.findByRole('option', { name: 'Landing' }));
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')[1]).toHaveTextContent('New captures'),
+    );
+    expect(api.calls.filter((c) => c.channel === 'presets.update').at(-1)!.input).toEqual({
+      id: 'P1',
+      isStart: true,
+    });
+    await user.click(within(list).getByRole('button', { name: 'More actions for Default' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Use for new captures' }));
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('New captures'),
+    );
+    expect(await screen.findByRole('combobox', { name: 'Preset' })).toHaveTextContent('Default');
   });
-
   it('shows where each proxy exits, and checks a new proxy after it is saved', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/settings/proxies', {}, (a) => {
@@ -476,9 +533,21 @@ describe('Settings (SET)', () => {
     });
     await section('Proxies');
     const list = screen.getByRole('list', { name: 'Saved proxies' });
-    expect(within(list).getByText('Hesse, Germany')).toBeInTheDocument();
+    // The country code by default; screen readers still hear the place.
+    expect(within(list).getByText('DE')).toBeInTheDocument();
+    expect(within(list).getByText('Hesse, Germany')).toHaveClass('sr-only');
     expect(list.querySelector('img[data-country="DE"]')).not.toBeNull();
     expect(within(list).getByText(/exit IP 203.0.113.7/)).toBeInTheDocument();
+    const display = screen.getByRole('radiogroup', { name: 'Show where proxies exit as' });
+    await user.click(within(display).getByRole('radio', { name: 'Country and region' }));
+    await waitFor(() =>
+      expect(within(list).getByText('Hesse, Germany')).not.toHaveClass('sr-only'),
+    );
+    expect(within(list).queryByText('DE')).toBeNull();
+    expect(api.calls.filter((c) => c.channel === 'settings.update').at(-1)!.input).toEqual({
+      section: 'network',
+      patch: { proxyRegionDisplay: 'full' },
+    });
 
     await user.click(screen.getByRole('button', { name: 'Add proxy' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
@@ -508,7 +577,7 @@ describe('Settings (SET)', () => {
     ).toEqual([
       ['App', ['General', 'About']],
       ['Network', ['Connection', 'Proxies']],
-      ['Jobs', ['Capture defaults', 'Uniqueize defaults', 'Presets', 'Filters']],
+      ['Jobs', ['Capture', 'Uniqueize', 'Filters']],
       ['Advanced', ['Experimental']],
     ]);
     await expectAxeClean();
@@ -593,48 +662,48 @@ describe('Settings (SET)', () => {
     });
   });
 
-  it('renames presets and shows the duplicate-name error', async () => {
+  it('edits a preset (name and options) and deletes it; Default comes back as the start', async () => {
     const user = userEvent.setup();
-    const preset = (id: string, name: string): Preset =>
-      ({
-        id,
-        type: 'uniqueize',
-        name,
-        isDefault: id === 'p1',
-        options: {},
-        createdAt: 0,
-        updatedAt: 0,
-      }) as unknown as Preset;
-    renderApp('/settings/presets', {}, (a) => {
-      a.presets = [preset('p1', 'Light'), preset('p2', 'Heavy')];
-      a.handlers['presets.list'] = (input) =>
-        a.presets.filter((p) => p.type === (input as { type: string }).type);
-      a.handlers['presets.update'] = (input) => {
-        const i = input as { id: string; name?: string };
-        if (i.name && a.presets.some((p) => p.name === i.name && p.id !== i.id))
-          throw new FakeFailure('CONFLICT', 'A preset with this name already exists');
-        a.presets = a.presets.map((p) => (p.id === i.id ? { ...p, ...i } : p));
-        return a.presets.find((p) => p.id === i.id);
-      };
+    const preset = (id: string, name: string, isStart: boolean): Preset => ({
+      id,
+      type: 'uniqueize',
+      name,
+      builtIn: false,
+      isStart,
+      options: DEFAULT_UNIQUEIZE_OPTIONS,
+      createdAt: 0,
+      updatedAt: 0,
     });
+    renderApp('/settings/uniqueize', {}, (a) => {
+      a.presets = [preset('p1', 'Light', false), preset('p2', 'Heavy', true)];
+    });
+    await section('Uniqueize');
     const list = await screen.findByRole('list', { name: 'Uniqueize presets' });
-    expect(within(list).getByText('Default')).toBeInTheDocument();
-    await user.click(within(list).getByRole('button', { name: 'More actions for Heavy' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rename preset' });
-    const name = within(dialog).getByRole('textbox', { name: 'Name' });
-    await user.clear(name);
-    await user.type(name, 'Light');
-    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
-    expect(
-      await within(dialog).findByText('A preset with this name already exists'),
-    ).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent('New uniqueize jobs');
+    expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent(
+      '8 of 11 transforms · Overwrites files',
+    );
+    await user.click(within(list).getByRole('button', { name: 'Edit Heavy' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Edit “Heavy”' });
+    const name = within(drawer).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Medium');
-    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    await user.click(within(drawer).getByRole('radio', { name: 'Add number' }));
+    await user.click(within(drawer).getByRole('button', { name: 'Save preset' }));
     expect(await within(list).findByText('Medium')).toBeInTheDocument();
-  });
+    expect(within(list).getByText('8 of 11 transforms · Numbers new files')).toBeInTheDocument();
 
+    await user.click(within(list).getByRole('button', { name: 'More actions for Medium' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete this preset?' });
+    expect(confirm).toHaveTextContent('New uniqueize jobs will start with “Default”.');
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(within(list).queryByText('Medium')).toBeNull());
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('New uniqueize jobs');
+    // The built-in preset can't be deleted.
+    await user.click(within(list).getByRole('button', { name: 'More actions for Default' }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete…' })).toBeNull();
+  });
   it('sends a text rewrite test request and shows the samples', async () => {
     const user = userEvent.setup();
     renderApp('/settings/experimental', {}, (a) => {

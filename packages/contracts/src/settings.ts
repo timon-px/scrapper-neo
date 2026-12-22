@@ -53,24 +53,22 @@ export const NetworkSettings = z.object({
   proxies: z.array(SavedProxy).max(MAX_SAVED_PROXIES).default([]),
   /** The proxy new captures start with and the text-rewrite service uses; none means direct. */
   defaultProxyId: z.string().min(1).max(64).optional(),
+  /** How a proxy's exit is shown: the ISO country code, or "Region, Country". */
+  proxyRegionDisplay: z.enum(['code', 'full']).default('code'),
 });
 export type NetworkSettings = z.infer<typeof NetworkSettings>;
+export type ProxyRegionDisplay = NetworkSettings['proxyRegionDisplay'];
 
+/** Capture options live in presets; these are the rest of a new capture's start. */
 export const ScrapeSettings = z.object({
   defaultMode: z.enum(['static', 'interactive']).default('static'),
-  stripTrackers: z.boolean().default(true),
-  replaceLinks: z.boolean().default(false),
-  linkPlaceholder: LinkPlaceholder.default('{offer}'),
-  computedStyles: z.boolean().default(false),
   folderNameTemplate: z.literal('host_timestamp').default('host_timestamp'),
 });
 
+/** Uniqueize options live in presets; this is where new jobs save their files. */
 export const UniqueizeSettings = z.object({
-  transforms: TransformFlags.default(TransformFlags.parse({})),
-  linkPlaceholder: LinkPlaceholder.default('{offer}'),
   outputDirMode: z.enum(['sameAsFirstInput', 'fixed']).default('sameAsFirstInput'),
   fixedOutputDir: z.string().optional(),
-  onCollision: z.enum(['overwrite', 'suffix']).default('overwrite'),
 });
 
 export const TextRewriteSettings = z.object({

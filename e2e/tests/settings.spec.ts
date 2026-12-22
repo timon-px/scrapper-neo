@@ -84,8 +84,14 @@ test('journey 7: a proxy from a proxy string, a custom inline filter, export and
   await expect(saved).toContainText(address);
   await expect(saved).toContainText('Default');
   // A new proxy is checked once saved: the row shows where it exits, with its flag.
-  await expect(saved.getByText('Hesse, Germany')).toBeVisible({ timeout: 15_000 });
+  // The country code by default; the full place on request.
+  await expect(saved.getByText('DE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(saved.locator('img[data-country="DE"]')).toBeVisible();
+  await page
+    .getByRole('radiogroup', { name: 'Show where proxies exit as' })
+    .getByRole('radio', { name: 'Country and region' })
+    .click();
+  await expect(saved.getByText('Hesse, Germany')).toBeVisible();
   expect(proxy.records.some((r) => r.target.includes('/geo'))).toBe(true);
   expect((await scanA11y(page)).violations).toEqual([]);
 

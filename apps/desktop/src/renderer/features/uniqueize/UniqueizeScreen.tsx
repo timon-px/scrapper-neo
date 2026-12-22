@@ -1,24 +1,13 @@
-import type { Preset, TransformFlags, UniqueizeInput, UniqueizeOptions } from '@scrapper/contracts';
+import type { TransformFlags, UniqueizeInput, UniqueizeOptions } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  FileCode2,
-  FolderOpen,
-  Info,
-  Shuffle,
-  Upload,
-  X,
-} from 'lucide-react';
+import { ArrowRight, FileCode2, FolderOpen, Info, Shuffle, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardHeader } from '../../components/ui/card';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
-import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Segmented } from '../../components/ui/segmented';
 import { Spinner } from '../../components/ui/spinner';
@@ -30,6 +19,7 @@ import { formatBytes } from '../../lib/format';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
 import { cn } from '../../lib/utils';
+import { currentPreset, PresetPicker } from '../presets/PresetPicker';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
 import { TransformGroups } from './TransformGroups';
 import {
@@ -80,28 +70,21 @@ export function UniqueizeScreen({
     rowsRef.current = rows;
   });
 
-  // Defaults from settings, then the default preset, once both have loaded.
+  // Settings, then the starting preset (Settings → Uniqueize), once both have loaded.
   const [initialised, setInitialised] = useState(false);
   if (!initialised && settings.data && presets.data) {
     const u = settings.data.uniqueize;
-    const def = presets.data.find((p) => p.isDefault);
+    const start = presets.data.find((p) => p.isStart) ?? presets.data[0]!;
     setInitialised(true);
-    setOptions(
-      def
-        ? (def.options as UniqueizeOptions)
-        : {
-            transforms: u.transforms,
-            linkPlaceholder: u.linkPlaceholder,
-            onCollision: u.onCollision,
-          },
-    );
-    setPresetId(def?.id);
+    setOptions(start.options as UniqueizeOptions);
+    setPresetId(start.id);
     if (u.outputDirMode === 'fixed') {
       setOutputDir(u.fixedOutputDir || settings.data.general.defaultOutputDir);
       setDirTouched(true);
     }
   }
   const textRewriteAvailable = settings.data?.experimental.textRewrite.enabled ?? false;
+  const current = currentPreset(presets.data, presetId, options);
 
   const dropTransient = (ids: string[]) =>
     setTimeout(() => setRows((r) => r.filter((row) => !ids.includes(row.id))), DUPLICATE_MS);
@@ -306,7 +289,7 @@ export function UniqueizeScreen({
             textRewrite: textRewriteAvailable && options.transforms.textRewrite,
           },
         },
-        ...(presetId ? { presetId } : {}),
+        ...(current.preset && !current.edited ? { presetId: current.preset.id } : {}),
         ...(fromJobId || rerunJobId ? { parentJobId: fromJobId ?? rerunJobId } : {}),
       });
       void qc.invalidateQueries({ queryKey: keys.jobs });
@@ -325,30 +308,10 @@ export function UniqueizeScreen({
 
   const setTransform = (key: keyof TransformFlags, value: boolean) => {
     setOptions((o) => (o ? { ...o, transforms: { ...o.transforms, [key]: value } } : o));
-    setPresetId(undefined);
   };
   const setOption = <K extends keyof UniqueizeOptions>(key: K, value: UniqueizeOptions[K]) => {
     setOptions((o) => (o ? { ...o, [key]: value } : o));
-    setPresetId(undefined);
   };
-
-  const presetName = presets.data?.find((p) => p.id === presetId)?.name ?? 'Default';
-  const presetItems: Array<MenuItem | 'separator'> = [
-    ...(presets.data ?? []).map((p: Preset) => ({
-      label: p.name,
-      icon: p.id === presetId ? <Check /> : <span className="size-4" />,
-      onSelect: () => {
-        setPresetId(p.id);
-        setOptions(p.options as UniqueizeOptions);
-      },
-    })),
-    ...(presets.data?.length ? (['separator'] as const) : []),
-    { label: 'Save as preset…', onSelect: () => setSaveOpen(true) },
-    {
-      label: 'Manage presets…',
-      onSelect: () => void navigate({ to: '/settings/$section', params: { section: 'presets' } }),
-    },
-  ];
 
   const example = ready[0]?.name ?? 'landing.html';
   const n = ready.length;
@@ -467,14 +430,16 @@ export function UniqueizeScreen({
             <CardHeader
               title="Transforms"
               actions={
-                <DropdownMenu
-                  items={presetItems}
-                  trigger={
-                    <Button size="sm" variant="ghost">
-                      Preset: {presetName}
-                      <ChevronDown aria-hidden />
-                    </Button>
-                  }
+                <PresetPicker
+                  type="uniqueize"
+                  presets={presets.data}
+                  presetId={presetId}
+                  options={options}
+                  onApply={(p) => {
+                    setPresetId(p.id);
+                    setOptions(p.options as UniqueizeOptions);
+                  }}
+                  onSaveAs={() => setSaveOpen(true)}
                 />
               }
             />
