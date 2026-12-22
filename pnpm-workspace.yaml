@@ -5,6 +5,8 @@ packages:
 allowBuilds:
   electron: true
   esbuild: true
+  # Only used by the Squirrel.Windows target; the app ships NSIS installers.
+  electron-winstaller: false
 # Security fixes not yet picked up by the packages that depend on them (pnpm audit --prod):
 # parse5 8.1.1 fixes a high-severity DoS (cheerio 1.2 asks for ^7); semver 7.8.6 a ReDoS.
 overrides:
