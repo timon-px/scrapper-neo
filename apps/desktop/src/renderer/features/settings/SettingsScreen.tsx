@@ -56,7 +56,7 @@ export function SettingsScreen({ section }: { section: string }) {
             <div key={group} className="flex flex-col gap-1">
               <p
                 id={`settings-group-${group}`}
-                className="px-2.5 text-small font-medium text-muted"
+                className="px-2.5 pb-1 text-caption font-semibold tracking-wider text-muted uppercase"
               >
                 {group}
               </p>

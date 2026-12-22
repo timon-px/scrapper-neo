@@ -45,6 +45,8 @@
 
   --sidebar-width: 232px;
   --sidebar-rail: 56px;
+  /* The window's own title strip (native controls sit on its right on Windows and Linux). */
+  --titlebar-height: 40px;
 }
 
 [data-theme='dark'] {

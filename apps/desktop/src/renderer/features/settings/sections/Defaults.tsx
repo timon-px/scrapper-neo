@@ -11,6 +11,7 @@ import { SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
 import { folderError } from '../../../lib/folder';
 
+const DEFAULT_PLACEHOLDER = '{offer}';
 const PLACEHOLDER_ERROR = 'Enter a placeholder of 1 to 200 characters';
 const placeholderError = (v: string) => (v.length < 1 || v.length > 200 ? PLACEHOLDER_ERROR : null);
 
@@ -37,19 +38,27 @@ export function ScrapeOptionFields({
         label="Strip trackers and SEO meta"
         description="Removes analytics, ad and social scripts and non-functional meta tags."
       />
-      <Switch
-        checked={options.replaceLinks}
-        onCheckedChange={(v) => onChange('replaceLinks', v)}
-        label="Replace links with placeholder"
-      />
-      <Field label="Link placeholder" error={error}>
-        <Input
-          mono
-          className="max-w-60"
-          value={options.linkPlaceholder}
-          onChange={(e) => onChange('linkPlaceholder', e.target.value)}
+      <div className="flex flex-col gap-2">
+        <Switch
+          checked={options.replaceLinks}
+          onCheckedChange={(v) => {
+            onChange('replaceLinks', v);
+            // A hidden field must not keep the draft unsavable.
+            if (!v && error) onChange('linkPlaceholder', DEFAULT_PLACEHOLDER);
+          }}
+          label="Replace links with placeholder"
         />
-      </Field>
+        {options.replaceLinks ? (
+          <Field label="Link placeholder" hideLabel error={error}>
+            <Input
+              mono
+              className="max-w-60"
+              value={options.linkPlaceholder}
+              onChange={(e) => onChange('linkPlaceholder', e.target.value)}
+            />
+          </Field>
+        ) : null}
+      </div>
       {showComputedStyles ? (
         <Switch
           checked={options.computedStyles}
@@ -87,6 +96,7 @@ export function CaptureDefaultsSection() {
         </div>
         <ScrapeOptionFields
           options={draft}
+          showComputedStyles={draft.defaultMode === 'interactive'}
           placeholderError={errors.linkPlaceholder}
           onChange={(key, value) =>
             set(

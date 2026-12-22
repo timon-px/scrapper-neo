@@ -195,14 +195,15 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     <aside
       aria-label="Sidebar"
       className={cn(
-        'group/nav flex h-full shrink-0 flex-col border-r border-border bg-surface-2 transition-[width] duration-[240ms] ease-enter',
+        'group/nav flex h-full shrink-0 flex-col bg-surface-2 transition-[width] duration-[240ms] ease-enter',
         collapsed ? 'w-[var(--sidebar-rail)]' : 'w-[var(--sidebar-width)]',
       )}
     >
       <div
         className={cn(
-          'flex h-12 items-center gap-2 px-4',
-          window.api.platform === 'darwin' && 'mt-7',
+          // Part of the title strip; on macOS it sits below the traffic lights.
+          'app-drag flex shrink-0 items-center gap-2 px-4',
+          window.api.platform === 'darwin' ? 'h-[76px] pt-7' : 'h-[var(--titlebar-height)]',
           collapsed && 'justify-center px-0',
         )}
       >

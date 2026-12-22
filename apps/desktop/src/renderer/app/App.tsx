@@ -39,6 +39,7 @@ function Root({ router }: { router: ReturnType<typeof createAppRouter> }) {
   if (startup.data) {
     return (
       <Chrome>
+        <div aria-hidden className="app-drag fixed inset-x-0 top-0 h-[var(--titlebar-height)]" />
         <StartupErrorScreen error={startup.data} />
       </Chrome>
     );

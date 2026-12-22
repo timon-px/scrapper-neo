@@ -68,7 +68,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="flex h-full bg-bg text-fg">
+    <div className="flex h-full bg-surface-2 text-fg">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-1.5 focus:shadow-e2"
@@ -76,9 +76,17 @@ export function AppShell() {
         Skip to content
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto outline-none">
-        <Outlet />
-      </main>
+      {/* The content is a bordered panel inside the window frame; the strip above it drags. */}
+      <div className="flex min-w-0 flex-1 flex-col pr-2 pb-2">
+        <div aria-hidden className="app-drag h-[var(--titlebar-height)] shrink-0" />
+        <main
+          id="main"
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-bg shadow-e1 outline-none"
+        >
+          <Outlet />
+        </main>
+      </div>
       <CommandPalette />
       <ShortcutSheet />
       <FirstRunNotice />

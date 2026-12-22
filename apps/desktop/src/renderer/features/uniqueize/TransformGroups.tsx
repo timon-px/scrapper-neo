@@ -104,7 +104,11 @@ export function TransformGroups({
       <TransformGroup title="Links">
         <Switch
           checked={transforms.replaceLinks}
-          onCheckedChange={(v) => onTransform('replaceLinks', v)}
+          onCheckedChange={(v) => {
+            onTransform('replaceLinks', v);
+            // A hidden field must not keep the form unsavable.
+            if (!v && placeholderError) onPlaceholder('{offer}');
+          }}
           label="Replace links with placeholder"
         />
         {transforms.replaceLinks ? (

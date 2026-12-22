@@ -104,7 +104,7 @@ function SelectInner<V extends string>(
                 g.options.map(item)
               ) : (
                 <S.Group key={g.label} className={cn(i > 0 && 'mt-1 border-t border-border pt-1')}>
-                  <S.Label className="px-2 pt-1 pb-0.5 text-small font-medium text-muted">
+                  <S.Label className="px-2 pt-1.5 pb-1 text-caption font-semibold tracking-wider text-muted uppercase">
                     {g.label}
                   </S.Label>
                   {g.options.map(item)}

@@ -1,11 +1,22 @@
 import type { WindowBounds } from '@scrapper/contracts';
-import { app, BrowserWindow, nativeTheme, screen } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  nativeTheme,
+  screen,
+  type BrowserWindowConstructorOptions,
+} from 'electron';
 import { handleAppKeys } from './menu';
 import { hardenAppWebContents, rendererDevUrl } from './security';
 import { fromMain } from './paths';
 
-const BG_LIGHT = '#F7F7F9';
-const BG_DARK = '#0C0C10';
+/** The window frame (title strip and sidebar) uses the surface-2 token; text tokens for the symbols. */
+const FRAME = {
+  light: { color: '#F1F1F4', symbolColor: '#16161D' },
+  dark: { color: '#1B1B23', symbolColor: '#EDEDF2' },
+};
+/** Height of the title strip; matches `--titlebar-height` in the renderer. */
+export const TITLEBAR_HEIGHT = 40;
 const MIN_WIDTH = 900;
 const MIN_HEIGHT = 600;
 
@@ -37,7 +48,28 @@ export function visibleBounds(
   };
 }
 
-const backgroundColor = () => (nativeTheme.shouldUseDarkColors ? BG_DARK : BG_LIGHT);
+const frame = () => FRAME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
+const backgroundColor = () => frame().color;
+
+/**
+ * The app draws its own title strip: macOS keeps inset traffic lights; Windows and Linux get
+ * native window controls drawn over the strip in the frame colours.
+ */
+export function titleBarOptions(
+  platform: NodeJS.Platform,
+  dark: boolean,
+): Pick<
+  BrowserWindowConstructorOptions,
+  'titleBarStyle' | 'titleBarOverlay' | 'trafficLightPosition'
+> {
+  if (platform === 'darwin') {
+    return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 13 } };
+  }
+  return {
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { ...FRAME[dark ? 'dark' : 'light'], height: TITLEBAR_HEIGHT },
+  };
+}
 
 export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
   const win = new BrowserWindow({
@@ -47,7 +79,7 @@ export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
     minHeight: MIN_HEIGHT,
     show: false,
     backgroundColor: backgroundColor(),
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    ...titleBarOptions(process.platform, nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: fromMain('../preload/app.cjs'),
       sandbox: true,
@@ -58,6 +90,16 @@ export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
   });
 
   hardenAppWebContents(win.webContents);
+  // The frame follows the theme setting.
+  const onTheme = () => {
+    if (win.isDestroyed()) return;
+    win.setBackgroundColor(backgroundColor());
+    if (process.platform !== 'darwin') {
+      win.setTitleBarOverlay({ ...frame(), height: TITLEBAR_HEIGHT });
+    }
+  };
+  nativeTheme.on('updated', onTheme);
+  win.on('closed', () => nativeTheme.off('updated', onTheme));
   // Zoom (and dev tools in development) without a menu bar.
   handleAppKeys(win.webContents, process.platform, !app.isPackaged);
   win.once('ready-to-show', () => {

@@ -425,6 +425,28 @@ describe('Settings (SET)', () => {
     expect(within(dialog).getByText(/Saved. Leave empty to keep it/)).toBeInTheDocument();
   });
 
+  it('Capture defaults: computed styles only for Interactive, the placeholder only when replacing links', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings/capture');
+    await section('Capture defaults');
+    const mode = screen.getByRole('radiogroup', { name: 'Default mode' });
+    expect(screen.queryByRole('switch', { name: 'Capture computed styles' })).toBeNull();
+    await user.click(within(mode).getByRole('radio', { name: 'Interactive' }));
+    expect(screen.getByRole('switch', { name: 'Capture computed styles' })).toBeInTheDocument();
+
+    const replace = screen.getByRole('switch', { name: 'Replace links with placeholder' });
+    if (replace.getAttribute('aria-checked') !== 'true') await user.click(replace);
+    const field = screen.getByRole('textbox', { name: 'Link placeholder' });
+    // An invalid placeholder is reset when its field is hidden, so the draft stays savable.
+    await user.clear(field);
+    expect(screen.getByText('Enter a placeholder of 1 to 200 characters')).toBeInTheDocument();
+    await user.click(replace);
+    expect(screen.queryByRole('textbox', { name: 'Link placeholder' })).toBeNull();
+    expect(screen.queryByText('Enter a placeholder of 1 to 200 characters')).toBeNull();
+    await user.click(replace);
+    expect(screen.getByRole('textbox', { name: 'Link placeholder' })).toHaveValue('{offer}');
+  });
+
   it('groups the settings sections under labels', async () => {
     renderApp('/settings/general');
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
