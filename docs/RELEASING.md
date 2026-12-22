@@ -33,12 +33,9 @@ repository: this one. The release workflow bakes this repository into every buil
 (`app-update.yml`) and creates the draft here with its own `GITHUB_TOKEN`; no token or variable
 is needed.
 
-Versions 2.0.0 and 2.0.1 were released while this repository was private, from the separate public
-repository `scrapper-releases`, and they check that repository for updates. Their first update
-must be published there too: copy the published release that follows them (2.0.2, which checks this
-repository) into `scrapper-releases` with the same files. Once it is there, installed apps move to
-this feed on their next update, and `scrapper-releases` can be archived. Deleting it strands every
-install that has not updated yet.
+Versions 2.0.0 and 2.0.1 were released, while this repository was private, from a separate public
+repository (`scrapper-releases`), which has been deleted. Those builds check that repository for
+updates and find nothing: replace them by installing 2.0.2 or later by hand.
 
 ## 2. Before releasing
 

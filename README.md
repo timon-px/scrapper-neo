@@ -92,8 +92,8 @@ release builds are unsigned and the release notes say so:
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`    | …notarisation with an App Store Connect API key                        |
 
 Update feed: installed apps read the releases of this public repository, where the release
-workflow creates the draft (see `docs/RELEASING.md` for the 2.0.0 and 2.0.1 installs, which still
-read the old `scrapper-releases` repository). The repository variable `LINUX_MAINTAINER` (`Name <email>`) sets
+workflow creates the draft (2.0.0 and 2.0.1 installs must be replaced by hand: see
+`docs/RELEASING.md`). The repository variable `LINUX_MAINTAINER` (`Name <email>`) sets
 the deb maintainer.
 
 Build-time variables: the update feed `UPDATE_PROVIDER` + `UPDATE_OWNER` +
