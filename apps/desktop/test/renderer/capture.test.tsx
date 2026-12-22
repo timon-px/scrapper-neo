@@ -64,6 +64,14 @@ describe('Capture screen', () => {
           },
         },
       ];
+      a.settings.network.proxies.push({
+        id: 'p3',
+        name: 'Spare',
+        protocol: 'http',
+        host: 'c.local',
+        port: 3,
+        hasPassword: false,
+      });
       a.settings.network.proxies[0]!.location = {
         country: 'DE',
         region: 'Hesse',
@@ -79,14 +87,19 @@ describe('Capture screen', () => {
     const search = await screen.findByLabelText('Search proxies');
     expect(search).toHaveFocus();
     // Every option has its address and where it exits; the search covers all of it.
+    // The chosen one is tinted and announced; an unknown exit shows a dash, not a gap.
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'No proxyConnect directly',
-      'Officehttp://a.local:1 · Hesse, GermanyDE',
+      'Office (selected)http://a.local:1 · Hesse, GermanyDE',
       'b.local:2socks5://b.local:2 · Ashburn, Virginia, United StatesUS',
+      'Sparehttp://c.local:3—',
     ]);
+    const options = screen.getAllByRole('option');
+    expect(options[1]).toHaveAttribute('data-chosen', 'true');
+    expect(options[3]).not.toHaveAttribute('data-chosen');
     await user.type(search, 'germany');
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Officehttp://a.local:1 · Hesse, GermanyDE',
+      'Office (selected)http://a.local:1 · Hesse, GermanyDE',
     ]);
     await user.clear(search);
     await user.type(search, 'nowhere');

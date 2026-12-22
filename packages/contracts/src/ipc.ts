@@ -67,6 +67,8 @@ export const IpcInputs = {
     password: z.string().max(4096).nullable().optional(),
   }),
   'proxies.delete': z.object({ id: Id }),
+  /** Deletes the selected proxies: all of them or, when one is not saved, none. */
+  'proxies.deleteMany': z.object({ ids: z.array(Id).min(1).max(MAX_SAVED_PROXIES) }),
   /**
    * SET: GET https://example.com through a proxy (10 s, no retries): a saved one (`id`), or the
    * dialog's `draft`, which keeps the saved password of `id` when it has none of its own.
@@ -261,6 +263,7 @@ export interface IpcOutputs {
   'proxies.import': { created: PublicProxy[] };
   'proxies.update': PublicProxy;
   'proxies.delete': void;
+  'proxies.deleteMany': { deleted: number };
   /**
    * `location`: where the proxy exits, when the lookup worked. A test of a saved proxy (`id`
    * without `draft`) also stores it on the proxy.

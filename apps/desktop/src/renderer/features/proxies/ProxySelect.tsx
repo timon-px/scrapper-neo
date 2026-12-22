@@ -186,16 +186,31 @@ function Option({
     <C.Item
       value={value}
       onSelect={() => onSelect(value)}
-      className="flex min-h-11 cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-body text-fg data-[selected=true]:bg-surface-2"
+      data-chosen={selected || undefined}
+      className={cn(
+        'flex min-h-11 cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-body text-fg',
+        // The keyboard/pointer highlight is neutral; the chosen proxy is tinted with the accent.
+        'data-[selected=true]:bg-surface-2',
+        selected && 'bg-accent-soft data-[selected=true]:bg-accent-soft',
+      )}
     >
       {icon}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{title}</span>
+        <span className={cn('truncate', selected && 'font-medium text-accent')}>
+          {title}
+          {selected ? <span className="sr-only"> (selected)</span> : null}
+        </span>
         <span className="truncate text-small text-muted">{detail}</span>
       </span>
-      {code ? (
-        <span className="shrink-0 text-small font-medium text-muted tabular-nums">{code}</span>
-      ) : null}
+      {/* Country code, or a dash when where it exits is unknown; empty for "No proxy". */}
+      <span
+        className={cn(
+          'w-6 shrink-0 text-right text-small tabular-nums',
+          code ? 'font-medium text-muted' : 'text-subtle',
+        )}
+      >
+        {code ?? (value === NO_PROXY ? null : <span aria-hidden>—</span>)}
+      </span>
       <Check
         aria-hidden
         className={cn('size-4 shrink-0 text-accent', selected ? 'opacity-100' : 'opacity-0')}

@@ -355,8 +355,18 @@ export class SettingsService {
 
   /** Deletes a saved proxy; when it was the default, new captures go direct. */
   deleteProxy(id: string): void {
-    this.proxy(id);
-    this.saveProxies(this.current.network.proxies.filter((p) => p.id !== id));
+    this.deleteProxies([id]);
+  }
+
+  /**
+   * Deletes several proxies at once: all of them or, when one is not saved, none. Clears the
+   * default when it is among them. Returns how many were deleted.
+   */
+  deleteProxies(ids: readonly string[]): number {
+    for (const id of ids) this.proxy(id);
+    const drop = new Set(ids);
+    this.saveProxies(this.current.network.proxies.filter((p) => !drop.has(p.id)));
+    return drop.size;
   }
 
   /** Fails when a capture names a proxy that is not saved. */

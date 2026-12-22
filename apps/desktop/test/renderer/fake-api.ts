@@ -149,6 +149,19 @@ export function installFakeApi(
         api.settings = { ...api.settings, network: { ...api.settings.network, proxies } };
         return updated;
       }
+      case 'proxies.deleteMany': {
+        const ids = new Set((input as { ids: string[] }).ids);
+        const { defaultProxyId, ...network } = api.settings.network;
+        api.settings = {
+          ...api.settings,
+          network: {
+            ...network,
+            proxies: network.proxies.filter((p) => !ids.has(p.id)),
+            ...(defaultProxyId && !ids.has(defaultProxyId) ? { defaultProxyId } : {}),
+          },
+        };
+        return { deleted: ids.size };
+      }
       case 'proxies.delete': {
         const { id } = input as { id: string };
         const { defaultProxyId, ...network } = api.settings.network;

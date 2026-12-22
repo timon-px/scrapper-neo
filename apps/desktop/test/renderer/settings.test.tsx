@@ -660,6 +660,82 @@ describe('Settings (SET)', () => {
     );
   });
 
+  it('searches the saved proxies and deletes the selected ones, or all of them, at once', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
+      a.settings.network.proxies = Array.from({ length: 23 }, (_, i) => ({
+        id: `p${i + 1}`,
+        name: `Proxy ${i + 1}`,
+        protocol: 'http' as const,
+        host: `h${i + 1}.example`,
+        port: 8000 + i,
+        hasPassword: false,
+        ...(i === 4
+          ? { location: { country: 'FR', region: 'Normandy', checkedAt: '2026-12-22T10:00:00Z' } }
+          : {}),
+      }));
+      a.settings.network.defaultProxyId = 'p1';
+    });
+    await section('Proxies');
+    const searchBox = screen.getByRole('textbox', { name: 'Search saved proxies' });
+    // The list leaves the page while a search matches nothing, so it is looked up each time.
+    const rows = () =>
+      within(screen.getByRole('list', { name: 'Saved proxies' })).getAllByRole('listitem');
+
+    // The same matching as the pickers: a region finds the proxy that exits there.
+    await user.type(searchBox, 'normandy');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('Proxy 5');
+    expect(screen.getByText('1 proxy of 23 match')).toBeInTheDocument();
+    await user.clear(searchBox);
+    await user.type(searchBox, 'zzz');
+    expect(screen.getByText('No proxies match “zzz”.')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Clear search' }).at(-1)!);
+    expect(searchBox).toHaveValue('');
+
+    // Select what a search found, then delete it in one go.
+    await user.type(searchBox, 'h2');
+    expect(rows().map((r) => r.querySelector('.font-medium')!.textContent)).toEqual([
+      'Proxy 2',
+      'Proxy 20',
+      'Proxy 21',
+      'Proxy 22',
+      'Proxy 23',
+    ]);
+    await user.click(screen.getByRole('checkbox', { name: 'Select all proxies on this page' }));
+    expect(screen.getByText('5 proxies selected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Select all \d+/ })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Proxy 21' }));
+    expect(
+      screen.getByRole('checkbox', { name: 'Select all proxies on this page' }),
+    ).toHaveAttribute('data-state', 'indeterminate');
+    await user.click(screen.getByRole('button', { name: 'Delete 4 proxies…' }));
+    let confirm = await screen.findByRole('dialog', { name: 'Delete 4 proxies?' });
+    expect(confirm).toHaveTextContent('4 proxies of 23 will be deleted.');
+    await user.click(within(confirm).getByRole('button', { name: 'Delete 4 proxies' }));
+    expect(await screen.findByText('4 proxies deleted')).toBeInTheDocument();
+    expect(api.calls.find((c) => c.channel === 'proxies.deleteMany')!.input).toEqual({
+      ids: ['p2', 'p20', 'p22', 'p23'],
+    });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]).toHaveTextContent('Proxy 21');
+
+    // Everything: select the page, then all of them across pages.
+    await user.click(screen.getAllByRole('button', { name: 'Clear search' })[0]!);
+    await user.click(screen.getByRole('checkbox', { name: 'Select all proxies on this page' }));
+    expect(screen.getByText('10 proxies selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Select all 19' }));
+    expect(screen.getByText('19 proxies selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete 19 proxies…' }));
+    confirm = await screen.findByRole('dialog', { name: 'Delete 19 proxies?' });
+    expect(confirm).toHaveTextContent(
+      'Every saved proxy will be deleted. The default proxy is among them, so new captures will go direct.',
+    );
+    await user.click(within(confirm).getByRole('button', { name: 'Delete 19 proxies' }));
+    expect(await screen.findByText(/No proxies yet, so captures go direct/)).toBeInTheDocument();
+    expect(api.settings.network.defaultProxyId).toBeUndefined();
+  });
+
   it('groups the settings sections under labels', async () => {
     renderApp('/settings/general');
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });

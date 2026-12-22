@@ -235,6 +235,11 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         s.settings.deleteProxy(id);
         s.onSecretsChanged?.();
       })
+      .handle('proxies.deleteMany', ({ ids }) => {
+        const deleted = s.settings.deleteProxies(ids);
+        s.onSecretsChanged?.();
+        return { deleted };
+      })
       .handle('proxies.copy', (input) => {
         const { proxy } = s.settings.proxyTestSettings(input);
         s.platform.writeClipboard(formatProxyString(proxy));

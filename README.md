@@ -123,7 +123,9 @@ its exit region, so the service sees only the proxy's address, never yours. The 
 `flag-icons` (MIT). The list shows the two-letter country code, with the full place and exit IP on hover. Beside
 it, the last test (by hand, or the check after a proxy is added, edited or imported) shows as an
 icon and, when it connected, the time it took; hover for the full result, click to copy it.
-The list is paged (10, 25 or 50 per page); a new or imported proxy opens the page it lands on.
+The list is paged (10, 25 or 50 per page) and has the same search as the pickers; a new or
+imported proxy opens the page it lands on. Tick proxies (or a whole page, then "Select all") to
+delete many, or all, at once.
 Wherever a proxy is picked (the Capture screen, the default proxy), the list has a search box
 that matches the name, address, protocol, username, country code or name, region, city and exit IP.
 The single proxy of 2.0.3 and earlier becomes the first saved proxy.

@@ -758,16 +758,34 @@ describe('channel behaviour with valid input', () => {
     );
     expect(s.network.proxies).toHaveLength(1);
     expect(s.network.defaultProxyId).toBe(created.id);
-    const imported = await data<{ created: Array<{ name: string }> }>('proxies.import', {
-      proxies: [
-        { name: 'One', protocol: 'http', host: 'one.local', port: 1 },
-        { name: 'Two', protocol: 'https', host: 'two.local', port: 2 },
-      ],
-    });
+    const imported = await data<{ created: Array<{ id: string; name: string }> }>(
+      'proxies.import',
+      {
+        proxies: [
+          { name: 'One', protocol: 'http', host: 'one.local', port: 1 },
+          { name: 'Two', protocol: 'https', host: 'two.local', port: 2 },
+        ],
+      },
+    );
     expect(imported.created.map((p) => p.name)).toEqual(['One', 'Two']);
     expect((await error('proxies.import', { proxies: [] })).code).toBe('VALIDATION_ERROR');
     expect(await data('proxies.delete', { id: created.id })).toBeNull();
     expect((await error('proxies.delete', { id: created.id })).code).toBe('NOT_FOUND');
+    // Bulk delete is all or nothing: one unknown id deletes none.
+    const [one, two] = imported.created;
+    expect((await error('proxies.deleteMany', { ids: [one!.id, 'missing'] })).code).toBe(
+      'NOT_FOUND',
+    );
+    expect(
+      (await data<{ network: { proxies: unknown[] } }>('settings.get')).network.proxies,
+    ).toHaveLength(2);
+    expect((await error('proxies.deleteMany', { ids: [] })).code).toBe('VALIDATION_ERROR');
+    expect(await data('proxies.deleteMany', { ids: [one!.id, two!.id] })).toEqual({ deleted: 2 });
+    const after = await data<{ network: { proxies: unknown[]; defaultProxyId?: string } }>(
+      'settings.get',
+    );
+    expect(after.network.proxies).toEqual([]);
+    expect(after.network.defaultProxyId).toBeUndefined();
   });
 
   it('maps AppFailure to its own code and message', () => {
