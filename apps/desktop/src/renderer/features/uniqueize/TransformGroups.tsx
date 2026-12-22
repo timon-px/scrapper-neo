@@ -38,8 +38,10 @@ export const GROUPS: ReadonlyArray<{ title: string; items: readonly TransformIte
         key: 'homoglyphs',
         label: 'Look-alike characters (Latin ↔ Cyrillic)',
         description: (
-          <span className="inline-flex gap-1.5 text-warning">
-            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          // The icon carries the warning colour; the text stays at body contrast (4.37:1 for
+          // --warning on the window background is below AA).
+          <span className="inline-flex gap-1.5 text-fg">
+            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
             <span>
               Text looks the same but uses mixed alphabets. Screen readers, search engines and
               copy-paste are affected. Running it twice restores the original text.

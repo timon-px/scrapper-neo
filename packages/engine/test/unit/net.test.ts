@@ -246,6 +246,16 @@ describe('NetClient', () => {
     });
   });
 
+  it('reports a failed TLS handshake as "Secure connection failed" (NET-8)', async () => {
+    // An https:// request to the plain-HTTP fixture server fails in the TLS handshake.
+    const c = client(settings({ retries: 0 }));
+    const url = server.url('/page').replace(/^http:/, 'https:');
+    await expect(c.fetchBuffer(url, { kind: 'document' })).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      message: expect.stringMatching(/^Secure connection failed: /),
+    });
+  });
+
   it('never exceeds maxPerHost concurrent requests (AC 5)', async () => {
     const local = await startFixtureServer({
       '/a': (_req, res) => {

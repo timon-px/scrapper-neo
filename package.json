@@ -17,6 +17,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "e2e": "pnpm --filter @scrapper/e2e test",
+    "perf": "vitest run --config vitest.perf.config.ts",
+    "perf:e2e": "pnpm --filter @scrapper/e2e perf",
     "test:update-golden": "node scripts/update-golden.mjs",
     "build:uniqueizer": "pnpm --filter @scrapper/desktop build:uniqueizer",
     "check:edition": "node scripts/check-edition-bundle.mjs",

@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { IconButton } from './icon-button';
 import { useLayerState } from './layer';
@@ -21,6 +21,9 @@ export interface DialogProps {
   initialFocus?: React.RefObject<HTMLElement | null>;
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 const WIDTH = { confirm: 'max-w-[480px]', notice: 'max-w-[560px]', form: 'max-w-[640px]' };
 
 export const overlayClass =
@@ -40,7 +43,26 @@ export function Dialog({
   initialFocus,
 }: DialogProps) {
   useLayerState(open);
+  const contentRef = useRef<HTMLDivElement>(null);
   const prevent = (e: Event) => e.preventDefault();
+  /**
+   * Initial focus: `initialFocus`, else Radix's first focusable element. When the only one is the
+   * Close button, the dialog itself takes focus instead: focusing Close would open its tooltip,
+   * and the first Esc would then close the tooltip rather than the dialog.
+   */
+  const onOpenAutoFocus = (e: Event) => {
+    if (initialFocus) {
+      e.preventDefault();
+      initialFocus.current?.focus();
+      return;
+    }
+    const content = contentRef.current;
+    const focusable = content?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [];
+    if ([...focusable].every((el) => el.hasAttribute('data-dialog-close'))) {
+      e.preventDefault();
+      content?.focus();
+    }
+  };
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
@@ -49,14 +71,8 @@ export function Dialog({
           onEscapeKeyDown={blocking ? prevent : undefined}
           onPointerDownOutside={blocking ? prevent : undefined}
           onInteractOutside={blocking ? prevent : undefined}
-          onOpenAutoFocus={
-            initialFocus
-              ? (e) => {
-                  e.preventDefault();
-                  initialFocus.current?.focus();
-                }
-              : undefined
-          }
+          ref={contentRef}
+          onOpenAutoFocus={onOpenAutoFocus}
           className={cn(
             'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-lg border border-border bg-surface shadow-e3',
@@ -86,7 +102,13 @@ export function Dialog({
           {/* Last in tab order so initial focus lands on the content, not on a tooltip trigger. */}
           {!blocking ? (
             <D.Close asChild>
-              <IconButton label="Close" icon={<X />} size="sm" className="absolute top-4 right-4" />
+              <IconButton
+                label="Close"
+                icon={<X />}
+                size="sm"
+                className="absolute top-4 right-4"
+                data-dialog-close=""
+              />
             </D.Close>
           ) : null}
         </D.Content>

@@ -4,13 +4,13 @@ import {
   checkDirectory,
   isInside,
   normalizeUrl,
-  TEXT_REWRITE_SAMPLES,
-  testProxy,
-  testTextRewrite,
   toAppError,
   validateHtmlFiles,
 } from '@scrapper/engine';
 import type { CaptureController } from '../capture/controller';
+
+/** Loaded on first use (PART 10 §6 start-up): see ./diagnostics. */
+const diagnostics = () => import('./diagnostics');
 import type { PreviewController } from '../preview/controller';
 import { fail } from '../errors';
 import { UPDATES_UNAVAILABLE, type UpdateService } from '../updates';
@@ -204,16 +204,18 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         s.onSecretsChanged?.();
         return { path, presets, filters, sections, applied: true };
       })
-      .handle('settings.testProxy', () =>
-        engineCall(() =>
+      .handle('settings.testProxy', async () => {
+        const { testProxy } = await diagnostics();
+        return engineCall(() =>
           testProxy(s.settings.engineNetSettings(), {
             ...(s.proxyTestUrl ? { url: s.proxyTestUrl } : {}),
           }),
-        ),
-      )
+        );
+      })
       .handle('settings.testTextRewrite', async () => {
         const config = s.settings.textRewriteConfig({ ignoreEnabled: true });
         if (!config) fail('VALIDATION_ERROR', 'Enter the endpoint first.');
+        const { testTextRewrite, TEXT_REWRITE_SAMPLES } = await diagnostics();
         const { texts } = await engineCall(() =>
           testTextRewrite(config, s.settings.engineNetSettings()),
         );

@@ -333,7 +333,7 @@ function AssetsTab({ job }: { job: JobDTO }) {
 }
 
 const LEVEL_CLASS: Record<string, string> = {
-  debug: 'text-subtle',
+  debug: 'text-muted',
   info: 'text-muted',
   warn: 'text-warning',
   error: 'text-danger',
@@ -352,9 +352,7 @@ function LogTab({ job }: { job: JobDTO }) {
     >
       {logs.data.map((l) => (
         <div key={l.id} className="flex gap-3 whitespace-pre-wrap">
-          <span className="tabular shrink-0 text-subtle">
-            {new Date(l.ts).toLocaleTimeString()}
-          </span>
+          <span className="tabular shrink-0 text-muted">{new Date(l.ts).toLocaleTimeString()}</span>
           <span className={cn('w-11 shrink-0 uppercase', LEVEL_CLASS[l.level])}>{l.level}</span>
           <span className="min-w-0 break-all text-fg">{l.message}</span>
         </div>

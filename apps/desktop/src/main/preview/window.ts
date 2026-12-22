@@ -1,4 +1,4 @@
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { PreviewState } from '@scrapper/contracts';
 import {
@@ -12,6 +12,7 @@ import {
 } from 'electron';
 import { hardenAppWebContents, isPreviewToolbarUrl, rendererDevUrl } from '../security';
 import { previewRequest } from './policy';
+import { fromMain } from '../paths';
 
 export const PREVIEW_TOOLBAR_HEIGHT = 40;
 export const PREVIEW_PARTITION = 'preview'; // no `persist:`: in memory
@@ -46,7 +47,7 @@ function toolbarEntry(): { url?: string; file?: string } {
   const devUrl = rendererDevUrl();
   return devUrl
     ? { url: `${devUrl}/preview/index.html` }
-    : { file: join(__dirname, '../renderer/preview/index.html') };
+    : { file: fromMain('../renderer/preview/index.html') };
 }
 
 /** Per-page-view listeners on the shared preview session's request hook. */
@@ -87,7 +88,7 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
   });
   const toolbar = new WebContentsView({
     webPreferences: {
-      preload: join(__dirname, '../preload/preview.cjs'),
+      preload: fromMain('../preload/preview.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

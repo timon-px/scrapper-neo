@@ -9,6 +9,7 @@ const full = edition === 'full';
 export const outRoot = full ? 'out' : 'out-uniqueizer';
 const outDir = (part: string) => resolve(__dirname, outRoot, part);
 const workspacePackages = ['@scrapper/contracts', '@scrapper/engine'];
+const bundledMainDeps = ['zod', 'drizzle-orm', 'ulid'];
 
 const define = {
   'import.meta.env.APP_EDITION': JSON.stringify(edition),
@@ -19,7 +20,9 @@ export default defineConfig({
     define,
     build: {
       outDir: outDir('main'),
-      externalizeDeps: { exclude: workspacePackages },
+      // PART 10 §6 start-up: bundling these pure-JS dependencies replaces hundreds of small file
+      // reads at launch with one chunk (zod and drizzle took ~200 ms to load from node_modules).
+      externalizeDeps: { exclude: [...workspacePackages, ...bundledMainDeps] },
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
@@ -56,6 +59,8 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     build: {
       outDir: outDir('renderer'),
+      // PART 10 §6 start-up: the renderer parses ~40 % less JavaScript when minified.
+      minify: true,
       rollupOptions: {
         input: {
           app: resolve(__dirname, 'src/renderer/app/index.html'),

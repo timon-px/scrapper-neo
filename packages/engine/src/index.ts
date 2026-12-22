@@ -19,6 +19,7 @@ export * from './html/parse';
 export * from './html/serialize';
 export * from './html/srcset';
 export * from './html/filters';
+export * from './html/selector';
 export * from './html/discover';
 export * from './html/rewrite';
 export * from './html/post';

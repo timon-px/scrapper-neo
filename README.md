@@ -7,6 +7,13 @@ Cross-platform desktop app (Electron + TypeScript + React) with two tools:
 
 Everything runs locally. The full specification is in [`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`](project-analysis/MASTER_DEVELOPMENT_PROMPT.md); gap-filling choices are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+| Document                                       | Contents                                                       |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Process model, modules, data flow, security boundaries         |
+| [`docs/RELEASING.md`](docs/RELEASING.md)       | Secrets, tagging, the draft release, the update check          |
+| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | Final verification with evidence: tests, coverage, performance |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md)       | Every gap-filling decision, dated                              |
+
 ## Requirements
 
 - Node.js ≥ 22 (24 recommended)
@@ -21,19 +28,21 @@ pnpm dev          # start the desktop app with HMR
 
 ## Scripts
 
-| Script                                        | What it does                                                                     |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `pnpm dev`                                    | Run the desktop app in development mode                                          |
-| `pnpm build`                                  | Build both editions (`apps/desktop/out` and `apps/desktop/out-uniqueizer`)       |
-| `pnpm build:uniqueizer`                       | Build the Uniqueizer edition only                                                |
-| `pnpm check:edition`                          | ED-1: check that capture code is absent from the Uniqueizer bundle               |
-| `pnpm dist` / `pnpm dist:uniqueizer`          | Unsigned installers for this OS in `apps/desktop/release/<edition>`              |
-| `pnpm lint`                                   | ESLint over the whole repo (zero warnings allowed)                               |
-| `pnpm typecheck`                              | `tsc` in every workspace package                                                 |
-| `pnpm test`                                   | Vitest unit and integration tests (all projects)                                 |
-| `pnpm test:coverage`                          | Tests with V8 coverage                                                           |
-| `pnpm e2e`                                    | Playwright tests against both built editions (run `pnpm build` first)            |
-| `pnpm --filter @scrapper/desktop db:generate` | Generate a new SQL migration after changing `apps/desktop/src/main/db/schema.ts` |
+| Script                                        | What it does                                                                                                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                    | Run the desktop app in development mode                                                                                                                                           |
+| `pnpm build`                                  | Build both editions (`apps/desktop/out` and `apps/desktop/out-uniqueizer`)                                                                                                        |
+| `pnpm build:uniqueizer`                       | Build the Uniqueizer edition only                                                                                                                                                 |
+| `pnpm check:edition`                          | ED-1: check that capture code is absent from the Uniqueizer bundle                                                                                                                |
+| `pnpm dist` / `pnpm dist:uniqueizer`          | Unsigned installers for this OS in `apps/desktop/release/<edition>`                                                                                                               |
+| `pnpm lint`                                   | ESLint over the whole repo (zero warnings allowed)                                                                                                                                |
+| `pnpm typecheck`                              | `tsc` in every workspace package                                                                                                                                                  |
+| `pnpm test`                                   | Vitest unit and integration tests (all projects)                                                                                                                                  |
+| `pnpm test:coverage`                          | Tests with V8 coverage and thresholds (85 % lines overall; 90 % lines and branches for the engine's url, names, assets, css, html and uniqueize code); HTML report in `coverage/` |
+| `pnpm perf`                                   | Engine performance: scrape `kitchen-sink-200` at 50 Mbit/s, uniqueize benches                                                                                                     |
+| `pnpm perf:e2e`                               | App performance (start-up, long tasks, memory) against the built app (run `pnpm build` first)                                                                                     |
+| `pnpm e2e`                                    | Playwright tests against both built editions (run `pnpm build` first)                                                                                                             |
+| `pnpm --filter @scrapper/desktop db:generate` | Generate a new SQL migration after changing `apps/desktop/src/main/db/schema.ts`                                                                                                  |
 
 ## Layout
 
@@ -41,7 +50,8 @@ pnpm dev          # start the desktop app with HMR
 packages/contracts   Zod schemas, IPC map, events, error codes (shared)
 packages/engine      UI-free capture and uniqueize engine (no electron/react imports)
 apps/desktop         Electron app: main, engine host, preloads, React renderer
-                     (renderer entries: app = main window, capture = capture-window toolbar)
+                     (renderer entries: app = main window, capture = capture-window toolbar,
+                     preview = preview-window toolbar)
 e2e                  Playwright (_electron) tests
 ```
 
@@ -57,14 +67,14 @@ code reaches its bundle.
 
 Packaging uses electron-builder with `apps/desktop/electron-builder.config.cjs`. In `apps/desktop`:
 
-| Script                                       | What it does                                                                                                             |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm dist` / `pnpm dist:uniqueizer`         | Build and package installers for this OS (unsigned unless signing variables are set)                                     |
-| `pnpm dist:dir` / `pnpm dist:uniqueizer:dir` | Unpacked app only (faster; for checks)                                                                                   |
-| `pnpm verify:fuses <full                     | uniqueizer                                                                                                               | path>` | Read the Electron fuses back from a packaged app (SEC-7)                           |
-| `pnpm smoke:packaged <full                   | uniqueizer                                                                                                               | path>` | Start the packaged app on a temporary profile and check it comes up without errors |
-| `pnpm verify:update`                         | Windows: build 2.0.0 and 2.0.1 against a local feed and check that 2.0.0 downloads and verifies 2.0.1 (installs nothing) |
-| `pnpm icons`                                 | Re-render `build/icon.png` and `build/uniqueizer/icon.png` from their SVGs                                               |
+| Script                                           | What it does                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm dist` / `pnpm dist:uniqueizer`             | Build and package installers for this OS (unsigned unless signing variables are set)                                     |
+| `pnpm dist:dir` / `pnpm dist:uniqueizer:dir`     | Unpacked app only (faster; for checks)                                                                                   |
+| `pnpm verify:fuses <full, uniqueizer or path>`   | Read the Electron fuses back from a packaged app (SEC-7)                                                                 |
+| `pnpm smoke:packaged <full, uniqueizer or path>` | Start the packaged app on a temporary profile and check it comes up without errors                                       |
+| `pnpm verify:update`                             | Windows: build 2.0.0 and 2.0.1 against a local feed and check that 2.0.0 downloads and verifies 2.0.1 (installs nothing) |
+| `pnpm icons`                                     | Re-render `build/icon.png` and `build/uniqueizer/icon.png` from their SVGs                                               |
 
 Targets: Windows NSIS (per-user, x64 + arm64), macOS dmg + zip (x64 + arm64, hardened runtime,
 notarised), Linux deb + AppImage (x64). The Linux package name stays `scrapper` so 2.0.0 upgrades
@@ -117,6 +127,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 8 — Uniqueize UI (Uniqueize screen: drop zone that accepts files dropped anywhere on the screen, browse, file table with live validation and status pills, Duplicate rows that leave after 3 s, Remove invalid and Clear all; Save to that follows the first file's folder until changed; Overwrite / Add number; naming preview; transforms grouped as Structure, Assets, Style, Content, Links and Experimental (only when text rewrite is enabled); presets with Save as preset; Ctrl/Cmd+Enter); "Uniqueize output" on finished captures pre-fills the pages and job folder with a "Files from capture" banner and links the jobs; E2E journey 6
 - [x] Phase 9 — History, settings, presets, filters, preview (History: debounced search, Type/Status/Date filters, shift-click and Space selection, row actions, re-run, delete with the files to the trash, Load more; Retry failed assets on partial captures, which recomputes the summary and status; re-run with a missing folder opens the form pre-filled; Settings: General, Network with proxy Test connection, Filters editor with live selector validation and Reset to defaults per list, Capture and Uniqueize defaults, Presets with rename, edit drawer and default, Experimental with Send test request, About with update check, logs, licences and settings export plus an import that is previewed before it is applied; all edits auto-save after 400 ms and never save invalid values; offline preview window with blocked-request counter, page picker, open in browser and reveal); E2E journeys 7–10, retry through the app; I-18 green
 - [x] Phase 10 — Packaging and release (electron-builder for NSIS / dmg + zip / deb + AppImage with fuses read back after packaging, signing and notarisation from CI secrets, legacy 1.x uninstall prompt on Windows; Uniqueizer edition build with its own name, ID, icon and update channel and a bundle check; electron-updater with start-up and 6-hourly checks, background download, sidebar dot and Restart to install; tag-triggered draft release workflow; packaged-app smoke test; update 2.0.0 → 2.0.1 verified locally against a generic feed; "Interrupted" status for jobs cut off by a crash); E2E journeys 11–12
+- [x] Phase 11 — Hardening (performance pass: lazy core behind an IPC gate, deferred engine host, bundled main dependencies, minified renderer — warm start-up ≈ 0.74 s, cold ≈ 0.95 s, kitchen-sink-200 in 5.5 s, uniqueize 0.47 s / 6.3 s, no long tasks, 378 MB peak; coverage thresholds in CI; security checklist verified in E2E (web preferences, bridges, enforced CSP, popups in place, isolated partitions, denied permissions) with the audit clean of high and critical issues; axe sweep of every screen, dialog and tab in both themes, reduced motion, keyboard fixes; docs: ARCHITECTURE, RELEASING, VERIFICATION). Remaining release-gate items need the signing secrets: the signed draft release and the N→N+1 install (see `docs/RELEASING.md`)
 
 ## Screenshot baselines
 

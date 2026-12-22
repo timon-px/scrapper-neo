@@ -1,7 +1,7 @@
-import { join } from 'node:path';
 import { utilityProcess, type UtilityProcess } from 'electron';
 import type { HostJob, HostToMain, MainToHost } from '../../engine-host/protocol';
 import type { EngineHost } from './host';
+import { fromMain } from '../paths';
 
 const MAX_RESTARTS_PER_MINUTE = 5;
 
@@ -14,7 +14,7 @@ export class UtilityEngineHost implements EngineHost {
   private disposed = false;
 
   constructor(
-    private readonly entry = join(__dirname, 'engine-host.js'),
+    private readonly entry = fromMain('engine-host.js'),
     private readonly onLog?: (message: string) => void,
   ) {}
 
@@ -54,8 +54,9 @@ export class UtilityEngineHost implements EngineHost {
     this.ensure().postMessage(message);
   }
 
+  /** Starts the process ahead of the first job (a job also starts it on demand). */
   start(): void {
-    this.ensure();
+    if (!this.disposed) this.ensure();
   }
 
   run(jobId: string, job: HostJob): void {

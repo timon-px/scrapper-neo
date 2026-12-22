@@ -1,7 +1,7 @@
-import { join } from 'node:path';
 import type { WindowBounds } from '@scrapper/contracts';
 import { BrowserWindow, nativeTheme, screen } from 'electron';
 import { hardenAppWebContents, rendererDevUrl } from './security';
+import { fromMain } from './paths';
 
 const BG_LIGHT = '#F7F7F9';
 const BG_DARK = '#0C0C10';
@@ -9,8 +9,8 @@ const MIN_WIDTH = 900;
 const MIN_HEIGHT = 600;
 
 export interface MainWindowOptions {
-  /** Remembered bounds (`ui.windowBounds`). */
-  bounds?: WindowBounds | undefined;
+  /** Remembered bounds (`ui.windowBounds`); may still be loading when the window is created. */
+  bounds?: WindowBounds | undefined | Promise<WindowBounds | undefined>;
   /** Called (debounced) when the window moves or resizes, and on close. */
   onBoundsChange?: (bounds: WindowBounds) => void;
 }
@@ -36,22 +36,19 @@ export function visibleBounds(
   };
 }
 
+const backgroundColor = () => (nativeTheme.shouldUseDarkColors ? BG_DARK : BG_LIGHT);
+
 export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
-  const restored = visibleBounds(
-    opts.bounds,
-    screen.getAllDisplays().map((d) => d.workArea),
-  );
   const win = new BrowserWindow({
-    width: restored?.width ?? 1200,
-    height: restored?.height ?? 780,
-    ...(restored ? { x: restored.x, y: restored.y } : {}),
+    width: 1200,
+    height: 780,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? BG_DARK : BG_LIGHT,
+    backgroundColor: backgroundColor(),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
-      preload: join(__dirname, '../preload/app.cjs'),
+      preload: fromMain('../preload/app.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -61,8 +58,25 @@ export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
 
   hardenAppWebContents(win.webContents);
   win.once('ready-to-show', () => {
-    if (restored?.maximized) win.maximize();
-    win.show();
+    void Promise.resolve(opts.bounds)
+      .catch(() => undefined)
+      .then((bounds) => {
+        if (win.isDestroyed()) return;
+        const restored = visibleBounds(
+          bounds,
+          screen.getAllDisplays().map((d) => d.workArea),
+        );
+        if (restored) {
+          const { x, y, width, height } = restored;
+          win.setBounds({ x, y, width, height });
+        } else {
+          win.center();
+        }
+        // The theme setting is known by now (the core sets nativeTheme.themeSource).
+        win.setBackgroundColor(backgroundColor());
+        if (restored?.maximized) win.maximize();
+        win.show();
+      });
   });
 
   if (opts.onBoundsChange) {
@@ -89,7 +103,7 @@ export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
   if (devUrl) {
     void win.loadURL(`${devUrl}/app/index.html`);
   } else {
-    void win.loadFile(join(__dirname, '../renderer/app/index.html'));
+    void win.loadFile(fromMain('../renderer/app/index.html'));
   }
   return win;
 }

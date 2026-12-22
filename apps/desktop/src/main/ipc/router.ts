@@ -62,9 +62,9 @@ export type PreviewHandler<C extends PreviewChannel> = (
   event: InvokeEvent,
 ) => PreviewIpcOutputs[C] | Promise<PreviewIpcOutputs[C]>;
 
-export const APP_INVOKE_CHANNEL = 'api';
-export const PREVIEW_INVOKE_CHANNEL = 'preview-api';
-export const CAPTURE_INVOKE_CHANNEL = 'capture-api';
+import { APP_INVOKE_CHANNEL, CAPTURE_INVOKE_CHANNEL, PREVIEW_INVOKE_CHANNEL } from './channels';
+
+export { APP_INVOKE_CHANNEL, CAPTURE_INVOKE_CHANNEL, PREVIEW_INVOKE_CHANNEL };
 
 const SENDER_REJECTED = 'This request is not allowed from this window.';
 

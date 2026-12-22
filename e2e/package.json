@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "perf": "playwright test --config playwright.perf.config.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

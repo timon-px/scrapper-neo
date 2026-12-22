@@ -14,6 +14,7 @@ import {
 } from 'electron';
 import { hardenAppWebContents, isCaptureToolbarUrl, rendererDevUrl } from '../security';
 import { CaptureSession } from './session';
+import { fromMain } from '../paths';
 
 /** ED-1: only builds that contain the capture window have this string (Uniqueizer bundle check). */
 export const CAPTURE_WINDOW_MARKER = 'scrapper.capture-window';
@@ -108,7 +109,7 @@ function toolbarEntry(): { url?: string; file?: string } {
   const devUrl = rendererDevUrl();
   return devUrl
     ? { url: `${devUrl}/capture/index.html` }
-    : { file: join(__dirname, '../renderer/capture/index.html') };
+    : { file: fromMain('../renderer/capture/index.html') };
 }
 
 async function prepareSession(ses: Session, opts: CaptureWindowOptions): Promise<void> {
@@ -142,7 +143,7 @@ export async function createCaptureWindow(
 
   const toolbar = new WebContentsView({
     webPreferences: {
-      preload: join(__dirname, '../preload/capture.cjs'),
+      preload: fromMain('../preload/capture.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

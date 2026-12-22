@@ -46,7 +46,17 @@ export interface Launched {
 
 /** Launches the app on a temp profile with the notice accepted and `work` as the output folder. */
 export async function launch(
-  opts: { env?: Record<string, string>; profile?: string; work?: string; entry?: string } = {},
+  opts: {
+    env?: Record<string, string>;
+    profile?: string;
+    work?: string;
+    entry?: string;
+    /**
+     * Playwright emulates `prefers-color-scheme: light` by default, which hides the app's theme
+     * from windows that follow the system theme (the toolbars). `true` turns that off.
+     */
+    realColorScheme?: boolean;
+  } = {},
 ): Promise<Launched> {
   const profile = opts.profile ?? (await mkdtemp(join(tmpdir(), 'scrapper-e2e-')));
   const work = opts.work ?? (await mkdtemp(join(tmpdir(), 'scrapper-e2e-out-')));
@@ -54,6 +64,8 @@ export async function launch(
     const app = await electron.launch({
       args: [opts.entry ?? appDir, `--user-data-dir=${profile}`],
       env: { ...(process.env as Record<string, string>), ...opts.env },
+      // `null` disables the emulation (accepted at runtime; missing from the typings).
+      ...(opts.realColorScheme ? ({ colorScheme: null } as object) : {}),
     });
     const page = await app.firstWindow();
     await page.waitForLoadState('domcontentloaded');

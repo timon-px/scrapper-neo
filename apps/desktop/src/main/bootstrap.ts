@@ -8,7 +8,7 @@ import {
   type ScrapeInput,
   type StartupError,
 } from '@scrapper/contracts';
-import { isValidSelector, parseHtml } from '@scrapper/engine';
+import { isValidSelectorText } from '@scrapper/engine';
 import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, Notification, shell } from 'electron';
 import { ulid } from 'ulid';
 import { AfterJob } from './after-job';
@@ -22,7 +22,7 @@ import {
   registerHandlers,
   registerPreviewHandlers,
 } from './ipc/handlers';
-import { IpcRouter } from './ipc/router';
+import { IpcRouter, type IpcMainLike } from './ipc/router';
 import { JobRepository } from './jobs/repository';
 import { JobService } from './jobs/service';
 import { UtilityEngineHost } from './jobs/utility-host';
@@ -35,8 +35,10 @@ import { FilterService } from './services/filters';
 import { PresetService } from './services/presets';
 import { SettingsService } from './services/settings';
 import { UpdateService, type Updater } from './updates';
+import { fromMain } from './paths';
 
 const edition = import.meta.env.APP_EDITION === 'uniqueizer' ? 'uniqueizer' : 'full';
+const ENGINE_WARMUP_MS = 3000;
 
 export interface AppCore {
   router: IpcRouter;
@@ -56,7 +58,6 @@ function broadcast<E extends keyof AppEvents>(event: E, payload: AppEvents[E]): 
   }
 }
 
-/** Moves the database (and its WAL files) aside as a timestamped backup. */
 /**
  * REL-4: electron-updater, only in packaged builds whose electron-builder config had a publish
  * feed (it writes app-update.yml next to the app).
@@ -73,6 +74,7 @@ async function loadUpdater(): Promise<Updater | null> {
   return autoUpdater as unknown as Updater;
 }
 
+/** Moves the database (and its WAL files) aside as a timestamped backup. */
 function backupDatabase(file: string): void {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   for (const suffix of ['', '-wal', '-shm']) {
@@ -95,7 +97,7 @@ function newRouter(
  * PART 8 §1 / PART 9 §6.9: a database that cannot be opened or migrated blocks start-up.
  * The window shows the error screen (Open logs, Copy details, Reset database, Restart).
  */
-function fatalCore(file: string, logsDir: string, e: unknown): AppCore {
+function fatalCore(file: string, logsDir: string, e: unknown, ipc: IpcMainLike): AppCore {
   const error: StartupError = {
     kind: 'database',
     title: "Scrapper couldn't open its database",
@@ -121,11 +123,12 @@ ${e.stack ?? ''}`
       platform.restart();
     },
   });
-  const detach = router.attach(ipcMain);
+  const detach = router.attach(ipc);
   return { router, startupError: error, dispose: detach };
 }
 
-export async function bootstrap(): Promise<AppCore> {
+/** `ipc` receives the invoke handlers: Electron's ipcMain, or the start-up IpcGate. */
+export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
   const userData = app.getPath('userData');
   const logsDir = join(userData, 'logs');
   mkdirSync(logsDir, { recursive: true });
@@ -138,7 +141,7 @@ export async function bootstrap(): Promise<AppCore> {
     db = openDatabase(dbFile);
   } catch (e) {
     log.error('Database could not be opened', e);
-    return fatalCore(dbFile, logsDir, e);
+    return fatalCore(dbFile, logsDir, e, ipc);
   }
 
   const now = () => Date.now();
@@ -164,17 +167,14 @@ export async function bootstrap(): Promise<AppCore> {
   nativeTheme.themeSource = settings.getStored().general.theme;
   redactor.setSecrets(settings.secretValues());
 
-  const selectorProbe = parseHtml('');
-  const validSelector = (s: string) => isValidSelector(selectorProbe, s);
+  const validSelector = isValidSelectorText;
   const filters = new FilterService(db.db, { now, newId, isValidSelector: validSelector });
   const seeded = filters.seed();
   if (seeded) log.info(`Seeded ${seeded} built-in filter rules`);
   const presets = new PresetService(db.db, { now, newId, warn });
   const repo = new JobRepository(db.db, warn);
 
-  const host = new UtilityEngineHost(join(__dirname, 'engine-host.js'), (m) =>
-    log.info(`[engine] ${m}`),
-  );
+  const host = new UtilityEngineHost(fromMain('engine-host.js'), (m) => log.info(`[engine] ${m}`));
   const tmpRoot = join(userData, 'tmp');
   const platform = electronPlatform(logsDir);
   const showJob = (id: string) => {
@@ -263,7 +263,8 @@ export async function bootstrap(): Promise<AppCore> {
   if (interrupted) log.warn(`Marked ${interrupted} unfinished jobs as interrupted`);
   const pruned = jobs.prune();
   if (pruned) log.info(`Pruned ${pruned} old jobs from history`);
-  host.start();
+  // Warm the engine process up once the window is on screen, not during start-up (PART 10 §6).
+  const engineWarmUp = setTimeout(() => host.start(), ENGINE_WARMUP_MS);
 
   // PRV: offline preview windows (Full edition only).
   const preview =
@@ -319,7 +320,7 @@ export async function bootstrap(): Promise<AppCore> {
       ? { proxyTestUrl: process.env.SCRAPPER_PROXY_TEST_URL }
       : {}),
   });
-  const detach = router.attach(ipcMain);
+  const detach = router.attach(ipc);
 
   return {
     jobs,
@@ -328,6 +329,7 @@ export async function bootstrap(): Promise<AppCore> {
     startupError: null,
     dispose: () => {
       updates.stop();
+      clearTimeout(engineWarmUp);
       detach();
       host.dispose();
       db.close();

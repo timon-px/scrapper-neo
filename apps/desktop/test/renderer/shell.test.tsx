@@ -104,6 +104,11 @@ describe('app shell', () => {
     await user.keyboard('?');
     const sheet = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(within(sheet).getByText('Ctrl+Shift+U')).toBeInTheDocument();
+    // Escape closes it (keyboard-only use).
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument(),
+    );
   });
 
   it('lists active jobs in the activity indicator', async () => {

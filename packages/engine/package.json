@@ -8,12 +8,14 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "sideEffects": false,
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@scrapper/contracts": "workspace:*",
     "cheerio": "^1.2.0",
+    "cheerio-select": "^2.1.0",
     "culori": "^4.0.2",
     "domhandler": "^5.0.3",
     "file-type": "^22.4.0",
