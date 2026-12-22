@@ -155,7 +155,11 @@ jobs:
           RELEASE: ${{ needs.prepare.outputs.sign_win }}
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: pnpm exec electron-builder --config electron-builder.config.cjs --win --publish never
+        shell: bash
+        run: |
+          # An unset secret arrives as an empty variable, which electron-builder reads as a path.
+          for v in WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; do [ -n "${!v}" ] || unset "$v"; done
+          pnpm exec electron-builder --config electron-builder.config.cjs --win --publish never
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -171,7 +175,11 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: pnpm exec electron-builder --config electron-builder.config.cjs --mac --publish never
+        shell: bash
+        run: |
+          # An unset secret arrives as an empty variable, which electron-builder reads as a path.
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do [ -n "${!v}" ] || unset "$v"; done
+          pnpm exec electron-builder --config electron-builder.config.cjs --mac --publish never
 
       - name: Package (Linux)
         if: runner.os == 'Linux'

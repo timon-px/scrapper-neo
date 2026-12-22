@@ -68,7 +68,14 @@ async function loadUpdater(): Promise<Updater | null> {
   const mod = await import('electron-updater');
   const autoUpdater = (mod.default ?? mod).autoUpdater;
   if (!autoUpdater) throw new Error('electron-updater did not provide autoUpdater');
-  autoUpdater.logger = log;
+  // A failed check (offline, no published release yet) is an expected state, reported to the UI
+  // and logged once as a warning by UpdateService: electron-updater's own copy is not an error.
+  autoUpdater.logger = {
+    info: (...a: unknown[]) => log.info(...a),
+    warn: (...a: unknown[]) => log.warn(...a),
+    error: (...a: unknown[]) => log.warn(...a),
+    debug: (...a: unknown[]) => log.debug(...a),
+  };
   // Releases ship full NSIS installers, never the web installer.
   if ('disableWebInstaller' in autoUpdater) autoUpdater.disableWebInstaller = true;
   return autoUpdater as unknown as Updater;
