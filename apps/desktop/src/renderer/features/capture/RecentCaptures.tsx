@@ -1,5 +1,6 @@
 import type { JobDTO } from '@scrapper/contracts';
 import { Link } from '@tanstack/react-router';
+import type { CSSProperties } from 'react';
 import { ChevronRight, Eye, FolderOpen } from 'lucide-react';
 import { StatusPill } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
@@ -38,53 +39,72 @@ export function RecentCaptures() {
         </p>
       ) : (
         // One grid for the whole list (rows are subgrids), so every column is as wide as its
-        // widest cell: titles start at the same x whatever the status, and counts, times and
-        // actions line up even when a row has no counts or fewer actions.
-        <ul className="grid grid-cols-[max-content_minmax(0,1fr)_max-content_max-content] divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface min-[960px]:grid-cols-[max-content_minmax(0,1fr)_max-content_max-content_max-content]">
+        // widest cell: titles start at the same x whatever the status, and counts and times line
+        // up even when a row has no counts. The row actions take no column: they sit at the right
+        // edge, and on hover or focus that row's counts and time slide left to make room.
+        <ul className="grid grid-cols-[max-content_minmax(0,1fr)_max-content] divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface min-[960px]:grid-cols-[max-content_minmax(0,1fr)_max-content_max-content]">
           {recent.data.map((job) => (
-            <li
-              key={job.id}
-              className="group relative col-span-full grid h-11 grid-cols-subgrid items-center gap-x-3 px-3 hover:bg-surface-2"
-            >
-              <span className="flex">
-                <StatusPill status={job.status} errorCode={job.error?.code} />
-              </span>
-              <Link
-                to="/jobs/$jobId"
-                params={{ jobId: job.id }}
-                className="min-w-0 truncate text-body font-medium text-fg after:absolute after:inset-0"
-              >
-                {job.title}
-              </Link>
-              <span className="tabular hidden text-right text-small text-muted min-[960px]:inline">
-                {counts(job)}
-              </span>
-              <span className="tabular text-right text-small text-muted">
-                {formatRelative(job.createdAt)}
-              </span>
-              <span className="relative z-10 flex items-center justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                {job.outputDir ? (
-                  <IconButton
-                    label="Open folder"
-                    icon={<FolderOpen />}
-                    size="sm"
-                    onClick={() => void openFolder(job.outputDir)}
-                  />
-                ) : null}
-                {canPreview(job) ? (
-                  <IconButton
-                    label="Preview"
-                    icon={<Eye />}
-                    size="sm"
-                    onClick={() => void openPreview(job.id)}
-                  />
-                ) : null}
-                <ChevronRight className="mx-1.5 size-4 text-subtle" aria-hidden />
-              </span>
-            </li>
+            <Row key={job.id} job={job} />
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+/** 28 px per icon button, 28 px for the chevron, 8 px from the time. */
+const BUTTON_W = 28;
+
+function Row({ job }: { job: JobDTO }) {
+  const folder = Boolean(job.outputDir);
+  const preview = canPreview(job);
+  const shift = (Number(folder) + Number(preview) + 1) * BUTTON_W + 8;
+  // Slides left by the actions' width while the row is hovered or holds focus.
+  const slide =
+    'transition-[translate] duration-150 ease-out motion-reduce:transition-none group-hover:[translate:calc(var(--shift)*-1)_0] group-focus-within:[translate:calc(var(--shift)*-1)_0]';
+  return (
+    <li
+      style={{ '--shift': `${shift}px` } as CSSProperties}
+      className="group relative col-span-full grid h-11 grid-cols-subgrid items-center gap-x-3 px-3 hover:bg-surface-2"
+    >
+      <span className="flex">
+        <StatusPill status={job.status} errorCode={job.error?.code} />
+      </span>
+      <Link
+        to="/jobs/$jobId"
+        params={{ jobId: job.id }}
+        // Gives up the room the sliding counts move into, so a long title never runs under them.
+        className="min-w-0 truncate text-body font-medium text-fg transition-[padding] duration-150 ease-out after:absolute after:inset-0 group-focus-within:pr-(--shift) group-hover:pr-(--shift) motion-reduce:transition-none"
+      >
+        {job.title}
+      </Link>
+      <span
+        className={`tabular hidden text-right text-small text-muted min-[960px]:inline ${slide}`}
+      >
+        {counts(job)}
+      </span>
+      <span className={`tabular text-right text-small text-muted ${slide}`}>
+        {formatRelative(job.createdAt)}
+      </span>
+      <span className="absolute inset-y-0 right-3 z-10 flex items-center opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+        {folder ? (
+          <IconButton
+            label="Open folder"
+            icon={<FolderOpen />}
+            size="sm"
+            onClick={() => void openFolder(job.outputDir)}
+          />
+        ) : null}
+        {preview ? (
+          <IconButton
+            label="Preview"
+            icon={<Eye />}
+            size="sm"
+            onClick={() => void openPreview(job.id)}
+          />
+        ) : null}
+        <ChevronRight className="mx-1.5 size-4 text-subtle" aria-hidden />
+      </span>
+    </li>
   );
 }
