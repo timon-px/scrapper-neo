@@ -284,7 +284,7 @@ engine host, lazy diagnostics, minified renderer, bundled main dependencies).
 
 | Item                                             | Status                                                                                                                                                                  |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release workflow (button or tag → checked draft) | Run 50960267552 for `v2.0.0`: tests, six builds (fuses and start-up checked on each), one draft                                                                         |
+| Release workflow (button or tag → checked draft) | Run 50966086105 for `v2.0.0` (draft in the public `scrapper-releases` feed repository): tests, six builds (fuses and start-up checked on each), one draft               |
 | Draft release with all installers                | Draft `v2.0.0` has all 38 files (installers for both editions on 3 OSes, `.yml`, `.blockmap`) and notes; **unsigned**: signing **pending (release)**, needs the secrets |
 | Fuses and packaged smoke test                    | Windows Full verified locally ("Fuses OK", "Smoke test OK"); CI packaged job on 3 OSes                                                                                  |
 | Auto-update N → N+1                              | `pnpm verify:update` verified download and signature check locally (Phase 10); the install and restart step is **pending (release)**                                    |
