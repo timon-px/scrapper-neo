@@ -1,6 +1,6 @@
 import { proxyLabel, type PublicProxy } from '@scrapper/contracts';
 import { Command as C } from 'cmdk';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { Popover as P } from 'radix-ui';
 import { useId, useState, type ReactNode } from 'react';
 import { countryName, proxyOptionIcon } from '../../components/ui/flag';
@@ -52,6 +52,8 @@ export interface ProxySelectProps {
   id?: string;
   className?: string;
   'aria-describedby'?: string;
+  /** Opens Settings → Proxies; offered in the list while no proxy is saved. */
+  onManage?: () => void;
 }
 
 /**
@@ -64,6 +66,7 @@ export function ProxySelect({
   proxies,
   id,
   className,
+  onManage,
   ...aria
 }: ProxySelectProps) {
   const [open, setOpen] = useState(false);
@@ -119,7 +122,13 @@ export function ProxySelect({
           )}
         >
           <C label="Proxies" shouldFilter={false} loop value={value}>
-            <div className="flex h-10 items-center gap-2 border-b border-border px-3">
+            {/* Nothing to search until a proxy is saved. */}
+            <div
+              className={cn(
+                'flex h-10 items-center gap-2 border-b border-border px-3',
+                proxies.length === 0 && 'sr-only',
+              )}
+            >
               <Search className="size-4 shrink-0 text-subtle" aria-hidden />
               <C.Input
                 value={query}
@@ -152,6 +161,20 @@ export function ProxySelect({
                   onSelect={choose}
                 />
               ))}
+              {proxies.length === 0 && onManage ? (
+                <Option
+                  value="manage-proxies"
+                  selected={false}
+                  icon={<Plus aria-hidden className="size-4 shrink-0 text-muted" />}
+                  title="Add a proxy…"
+                  detail="No proxies saved yet: add them in Settings → Proxies"
+                  code=""
+                  onSelect={() => {
+                    setOpen(false);
+                    onManage();
+                  }}
+                />
+              ) : null}
               {!showNone && shown.length === 0 ? (
                 <p className="px-3 py-6 text-center text-body text-muted">
                   No proxies match “{query.trim()}”

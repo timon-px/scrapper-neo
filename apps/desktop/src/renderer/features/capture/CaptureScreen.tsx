@@ -29,7 +29,6 @@ import { ApiError, call } from '../../lib/api';
 import { folderError } from '../../lib/folder';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
-import { cn } from '../../lib/utils';
 import { currentPreset, PresetPicker } from '../presets/PresetPicker';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
 import { RecentCaptures } from './RecentCaptures';
@@ -67,6 +66,8 @@ export function CaptureScreen({
   const settings = useSettings();
   const presets = usePresets('scrape');
   const navigate = useNavigate();
+  const manageProxies = () =>
+    void navigate({ to: '/settings/$section', params: { section: 'proxies' } });
   const qc = useQueryClient();
 
   const [url, setUrl] = useState('');
@@ -325,13 +326,7 @@ export function CaptureScreen({
 
             {initialised ? (
               // Save to and Proxy share a row; they stack when the card is narrow.
-              <div
-                className={cn(
-                  'grid items-start gap-4',
-                  proxies.length > 0 &&
-                    'grid-cols-[minmax(0,1fr)_minmax(200px,248px)] @max-[34rem]:grid-cols-1',
-                )}
-              >
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(200px,248px)] items-start gap-4 @max-[34rem]:grid-cols-1">
                 <Field label="Save to" error={dirError}>
                   <Input
                     ref={dirRef}
@@ -354,24 +349,19 @@ export function CaptureScreen({
                     }
                   />
                 </Field>
-                {proxies.length > 0 ? (
-                  <div className="flex min-w-0 items-end gap-1">
-                    <Field label="Proxy" className="min-w-0 flex-1">
-                      <ProxySelect
-                        value={selectedProxy}
-                        onValueChange={setProxyId}
-                        proxies={proxies}
-                      />
-                    </Field>
-                    <IconButton
-                      label="Manage proxies"
-                      icon={<Settings2 />}
-                      onClick={() =>
-                        void navigate({ to: '/settings/$section', params: { section: 'proxies' } })
-                      }
+                {/* Always shown: with no saved proxies it reads "No proxy" and its list
+                    and the button lead to Settings → Proxies. */}
+                <div className="flex min-w-0 items-end gap-1">
+                  <Field label="Proxy" className="min-w-0 flex-1">
+                    <ProxySelect
+                      value={selectedProxy}
+                      onValueChange={setProxyId}
+                      proxies={proxies}
+                      onManage={manageProxies}
                     />
-                  </div>
-                ) : null}
+                  </Field>
+                  <IconButton label="Manage proxies" icon={<Settings2 />} onClick={manageProxies} />
+                </div>
               </div>
             ) : (
               <Skeleton className="h-[58px]" />

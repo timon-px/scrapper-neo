@@ -33,8 +33,22 @@ describe('Capture screen', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Start capture/ })).toBeInTheDocument();
     expect(screen.getByText('Your captures will appear here.')).toBeInTheDocument();
-    // Without saved proxies there is nothing to choose.
-    expect(screen.queryByRole('combobox', { name: 'Proxy' })).not.toBeInTheDocument();
+  });
+
+  it('shows the Proxy field without saved proxies too, leading to Settings → Proxies', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/capture');
+    await ready();
+    const proxy = screen.getByRole('combobox', { name: 'Proxy' });
+    expect(proxy).toHaveTextContent('No proxy');
+    expect(screen.getByRole('button', { name: 'Manage proxies' })).toBeInTheDocument();
+    await user.click(proxy);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'No proxy (selected)Connect directly',
+      'Add a proxy…No proxies saved yet: add them in Settings → Proxies',
+    ]);
+    await user.click(screen.getByRole('option', { name: /^Add a proxy/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/proxies'));
   });
 
   it('starts with the default proxy and captures through the one chosen', async () => {
