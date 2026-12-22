@@ -304,7 +304,12 @@ test('CAP-1: the capture window uses the proxy and the user agent from settings'
         },
       },
     });
-    await invoke(page, 'settings.setSecret', { key: 'proxyPassword', value: 'pw' });
+    // Needs the OS secret store (on Linux CI, the keyring the workflow starts).
+    expect(
+      await invoke(page, 'settings.setSecret', { key: 'proxyPassword', value: 'pw' }),
+    ).toMatchObject({
+      ok: true,
+    });
     await page.reload();
     try {
       await openCaptureWindow(spaUrl());

@@ -54,9 +54,14 @@ jobs:
       - name: E2E
         if: runner.os != 'Linux'
         run: pnpm e2e
+      # Linux: a virtual display, and an unlocked keyring so safeStorage can encrypt secrets.
+      - name: Keyring (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
       - name: E2E (virtual display)
         if: runner.os == 'Linux'
-        run: xvfb-run -a pnpm e2e
+        run: |
+          dbus-run-session -- sh -c 'echo "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && xvfb-run -a pnpm e2e'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

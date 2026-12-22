@@ -168,6 +168,19 @@ export function scrollToTop(page: Page) {
  * animates them, so axe reads a description over the action button of the toast behind it. Their
  * colours are checked by the token contrast test (see docs/DECISIONS.md).
  */
-export function scanA11y(page: Page) {
+export async function scanA11y(page: Page) {
+  // Settled colours only: dialogs fade in and themes cross-fade, and a slow machine would
+  // otherwise be measured mid-animation (partly transparent text). Endless spinners are skipped.
+  await page.evaluate(async () => {
+    interface Anim {
+      finished: Promise<unknown>;
+      effect: { getComputedTiming(): { iterations?: number } } | null;
+    }
+    const d = (globalThis as unknown as { document: { getAnimations(): Anim[] } }).document;
+    const finite = d
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
+  });
   return new AxeBuilder({ page }).setLegacyMode(true).exclude('[data-sonner-toaster]').analyze();
 }
