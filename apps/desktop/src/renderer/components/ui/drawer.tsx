@@ -32,13 +32,19 @@ export function Drawer({ open, onOpenChange, title, description, children, foote
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className={overlayClass} />
+        {/* The title strip stays clear: no dim or blur over the window's own frame. */}
+        <D.Overlay
+          className={overlayClass.replace(
+            'inset-0',
+            'inset-x-0 top-[var(--titlebar-height)] bottom-0',
+          )}
+        />
         <D.Content
           ref={contentRef}
           onOpenAutoFocus={onOpenAutoFocus}
           className={cn(
-            // Below the title strip, clear of the window controls.
-            'fixed top-[var(--titlebar-height)] right-2 bottom-2 z-50 flex outline-none w-[480px] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-e3',
+            // Below the title strip with the same 8 px gap as the window edges.
+            'fixed top-[calc(var(--titlebar-height)+8px)] right-2 bottom-2 z-50 flex outline-none w-[480px] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-e3',
             'data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out',
           )}
         >
