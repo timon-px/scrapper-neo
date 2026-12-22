@@ -243,6 +243,9 @@ importers:
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@7.2.0)
+      flag-icons:
+        specifier: ^7.9.0
+        version: 7.9.0
       ulid:
         specifier: ^3.0.2
         version: 3.0.2
@@ -3259,6 +3262,9 @@ packages:
   find-up@5.0.0:
     resolution: {integrity: sha512-78/PXT1wlLLDgTzDs7sjq9hzz0vXD+zn+7wypEe4fXQxCmdmqfGsEPQxmiCSQI3ajFV91bVSsvNtrJRiW6nGng==}
     engines: {node: '>=10'}
+
+  flag-icons@7.9.0:
+    resolution: {integrity: sha512-xI+DWCqwN7gDPcy9at1KzCOge0u3hIXKLEGmS81HYX62Vt5UCnIcp79OEWR+Y82ph8qdxags+llZfJPoEOuwRg==}
 
   flat-cache@4.0.1:
     resolution: {integrity: sha512-f7ccFPK3SXFHpx15UIGyRJ/FJQctuKZ0zVuN3frBo4HnK3cay9VEW0R6yPYFHC0AgqhukPzKjq22t5DmAyqGyw==}
@@ -7744,6 +7750,8 @@ snapshots:
     dependencies:
       locate-path: 6.0.0
       path-exists: 4.0.0
+
+  flag-icons@7.9.0: {}
 
   flat-cache@4.0.1:
     dependencies:

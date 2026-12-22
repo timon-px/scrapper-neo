@@ -1,6 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { Select as S } from 'radix-ui';
-import { forwardRef } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
 export interface SelectOption<V extends string = string> {
@@ -9,6 +9,8 @@ export interface SelectOption<V extends string = string> {
   disabled?: boolean;
   /** Consecutive options with the same group are listed under its label. */
   group?: string;
+  /** A small decorative image before the label (shown in the trigger too). */
+  icon?: ReactNode;
 }
 
 export interface SelectProps<V extends string = string> {
@@ -35,7 +37,16 @@ function item<V extends string>(o: SelectOption<V>) {
         'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
       )}
     >
-      <S.ItemText>{o.label}</S.ItemText>
+      <S.ItemText>
+        {o.icon ? (
+          <span className="flex min-w-0 items-center gap-2">
+            {o.icon}
+            <span className="truncate">{o.label}</span>
+          </span>
+        ) : (
+          o.label
+        )}
+      </S.ItemText>
       <S.ItemIndicator className="absolute right-2 flex text-accent">
         <Check className="size-4" aria-hidden />
       </S.ItemIndicator>
@@ -83,7 +94,9 @@ function SelectInner<V extends string>(
         )}
         {...aria}
       >
-        <S.Value placeholder={placeholder} />
+        <span className="min-w-0 truncate">
+          <S.Value placeholder={placeholder} />
+        </span>
         <S.Icon className="text-muted">
           <ChevronDown className="size-4" aria-hidden />
         </S.Icon>

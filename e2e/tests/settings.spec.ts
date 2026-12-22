@@ -15,6 +15,16 @@ const launched: Launched[] = [];
 
 test.beforeAll(async () => {
   sites = await startSites({
+    // Stands in for ipinfo.io: the proxy's exit as the geolocation service sees it.
+    '/geo': send(
+      JSON.stringify({
+        ip: '203.0.113.7',
+        city: 'Frankfurt am Main',
+        region: 'Hesse',
+        country: 'DE',
+      }),
+      'application/json',
+    ),
     '/inline-filter': send(
       `<!DOCTYPE html><html><head><title>Inline</title></head><body><h1 id="kept">Kept</h1><script>window.${MARKER} = 1;</script><script>window.other = 2;</script></body></html>`,
     ),
@@ -45,7 +55,12 @@ async function openSection(l: Launched, name: string) {
 }
 
 test('journey 7: a proxy from a proxy string, a custom inline filter, export and import', async () => {
-  const l = await start({ env: { SCRAPPER_PROXY_TEST_URL: `${sites.main.origin}/inline-filter` } });
+  const l = await start({
+    env: {
+      SCRAPPER_PROXY_TEST_URL: `${sites.main.origin}/inline-filter`,
+      SCRAPPER_PROXY_GEO_URL: `${sites.main.origin}/geo`,
+    },
+  });
   const { page, app } = l;
 
   // Proxies → Add proxy from a proxy string, Test connection through the fixture proxy, save.
@@ -68,6 +83,10 @@ test('journey 7: a proxy from a proxy string, a custom inline filter, export and
   const saved = page.getByRole('list', { name: 'Saved proxies' });
   await expect(saved).toContainText(address);
   await expect(saved).toContainText('Default');
+  // A new proxy is checked once saved: the row shows where it exits, with its flag.
+  await expect(saved.getByText('Hesse, Germany')).toBeVisible({ timeout: 15_000 });
+  await expect(saved.locator('img[data-country="DE"]')).toBeVisible();
+  expect(proxy.records.some((r) => r.target.includes('/geo'))).toBe(true);
   expect((await scanA11y(page)).violations).toEqual([]);
 
   // Import list… with an Octo Browser CSV export: one new proxy, one already saved.

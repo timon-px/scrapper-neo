@@ -24,6 +24,7 @@ import { Card, CardHeader } from '../../components/ui/card';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
+import { proxyOptionIcon } from '../../components/ui/flag';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Segmented } from '../../components/ui/segmented';
 import { Select } from '../../components/ui/select';
@@ -282,11 +283,8 @@ export function CaptureScreen({
 
   return (
     <Page>
-      <div className="mx-auto flex max-w-[760px] flex-col gap-4">
-        <PageHeader
-          title="Capture"
-          subtitle="Save a web page with all its assets for offline use"
-        />
+      <PageHeader title="Capture" subtitle="Save a web page with all its assets for offline use" />
+      <div className="flex flex-col gap-4">
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Card padding="lg" className="@container flex flex-col gap-5">
             <Field
@@ -392,8 +390,12 @@ export function CaptureScreen({
                         value={selectedProxy}
                         onValueChange={setProxyId}
                         options={[
-                          { value: NO_PROXY, label: 'No proxy' },
-                          ...proxies.map((p) => ({ value: p.id, label: proxyLabel(p) })),
+                          { value: NO_PROXY, label: 'No proxy', icon: proxyOptionIcon(null) },
+                          ...proxies.map((p) => ({
+                            value: p.id,
+                            label: proxyLabel(p),
+                            icon: proxyOptionIcon(p.location?.country),
+                          })),
                         ]}
                       />
                     </Field>

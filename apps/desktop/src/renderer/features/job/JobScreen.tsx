@@ -133,7 +133,7 @@ export function JobScreen({ jobId }: { jobId: string }) {
   const { job, outputs } = q.data;
   return (
     <Page>
-      <div className="mx-auto flex max-w-[1100px] flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <Header job={job} outputs={outputs} onBack={back} />
         {job.status === 'failed' ? <FailedCallout job={job} outputs={outputs} /> : null}
         {ACTIVE.has(job.status) ? <ProgressCard job={job} /> : null}

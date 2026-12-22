@@ -355,9 +355,8 @@ export function UniqueizeScreen({
 
   return (
     <Page>
-      <div className="mx-auto flex max-w-[900px] flex-col gap-4">
-        <PageHeader title="Uniqueize" subtitle="Create distinct copies of HTML pages" />
-
+      <PageHeader title="Uniqueize" subtitle="Create distinct copies of HTML pages" />
+      <div className="flex flex-col gap-4">
         {source ? (
           <div
             role="status"

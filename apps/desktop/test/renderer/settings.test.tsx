@@ -447,6 +447,52 @@ describe('Settings (SET)', () => {
     expect(screen.getByRole('textbox', { name: 'Link placeholder' })).toHaveValue('{offer}');
   });
 
+  it('shows where each proxy exits, and checks a new proxy after it is saved', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
+      a.settings.network.proxies = [
+        {
+          id: 'p1',
+          name: 'Office',
+          protocol: 'http',
+          host: 'proxy.local',
+          port: 3128,
+          hasPassword: false,
+          location: {
+            country: 'DE',
+            region: 'Hesse',
+            city: 'Frankfurt am Main',
+            ip: '203.0.113.7',
+            checkedAt: '2026-12-22T10:00:00.000Z',
+          },
+        },
+      ];
+      a.handlers['proxies.test'] = (raw: unknown) => {
+        const input = raw as { id?: string };
+        const p = a.settings.network.proxies.find((x) => x.id === input.id);
+        if (p) p.location = { country: 'US', checkedAt: '2026-12-22T11:00:00.000Z' };
+        return { latencyMs: 12, status: 200, location: p?.location };
+      };
+    });
+    await section('Proxies');
+    const list = screen.getByRole('list', { name: 'Saved proxies' });
+    expect(within(list).getByText('Hesse, Germany')).toBeInTheDocument();
+    expect(list.querySelector('img[data-country="DE"]')).not.toBeNull();
+    expect(within(list).getByText(/exit IP 203.0.113.7/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add proxy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Proxy string' }),
+      'h.example:8080',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Add proxy' }));
+    await waitFor(() => expect(within(list).getByText('United States')).toBeInTheDocument());
+    expect(api.calls.filter((c) => c.channel === 'proxies.test').at(-1)!.input).toEqual({
+      id: 'proxy-2',
+    });
+  });
+
   it('groups the settings sections under labels', async () => {
     renderApp('/settings/general');
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });

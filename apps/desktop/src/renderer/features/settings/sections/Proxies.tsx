@@ -1,7 +1,10 @@
-import { proxyLabel, type PublicProxy } from '@scrapper/contracts';
+import { proxyLabel, type ProxyLocation, type PublicProxy } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { ListPlus, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { Globe, ListPlus, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { countryName, Flag, proxyOptionIcon } from '../../../components/ui/flag';
+import { Spinner } from '../../../components/ui/spinner';
+import { Tooltip } from '../../../components/ui/tooltip';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
 import { Dialog } from '../../../components/ui/dialog';
@@ -12,6 +15,7 @@ import { Skeleton } from '../../../components/ui/misc';
 import { Select } from '../../../components/ui/select';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
+import { formatRelative } from '../../../lib/format';
 import { cn } from '../../../lib/utils';
 import { keys, useSettings } from '../../../lib/queries';
 import { SettingsGroup } from '../fields';
@@ -31,6 +35,59 @@ export function proxyAddress(p: Pick<PublicProxy, 'protocol' | 'host' | 'port'>)
   return `${p.protocol}://${p.host}:${p.port}`;
 }
 
+/** "Hesse, Germany"; the country alone when the region is missing or repeats it. */
+export function regionText(l: Pick<ProxyLocation, 'country' | 'region'>): string {
+  const country = countryName(l.country);
+  return l.region && l.region !== country ? `${l.region}, ${country}` : country;
+}
+
+/** The proxy-list column: flag and region, with city, exit IP and check date in a tooltip. */
+function ProxyRegion({ location, checking }: { location?: ProxyLocation; checking: boolean }) {
+  const cell = 'flex w-44 shrink-0 items-center gap-2 text-small max-[1100px]:w-36';
+  if (checking) {
+    return (
+      <span className={cn(cell, 'text-muted')}>
+        <Spinner className="size-3.5" />
+        Checking…
+      </span>
+    );
+  }
+  if (!location) {
+    return (
+      <span className={cn(cell, 'text-muted')}>
+        <Globe aria-hidden className="size-4 shrink-0" />
+        Not checked
+      </span>
+    );
+  }
+  const country = countryName(location.country);
+  const place = [location.city, location.region, country]
+    .filter((v, i, all): v is string => Boolean(v) && all.indexOf(v) === i)
+    .join(', ');
+  const checked = formatRelative(Date.parse(location.checkedAt));
+  return (
+    <Tooltip
+      content={
+        <>
+          {place}
+          {location.ip ? <span className="block font-mono">{location.ip}</span> : null}
+          <span className="block opacity-70">Checked {checked}</span>
+        </>
+      }
+    >
+      <span className={cn(cell, 'text-fg')}>
+        <Flag country={location.country} />
+        <span className="truncate">{regionText(location)}</span>
+        {/* The tooltip's details, for screen readers (the tooltip opens on hover). */}
+        <span className="sr-only">
+          {location.city ? `, ${location.city}` : ''}
+          {location.ip ? `, exit IP ${location.ip}` : ''}
+        </span>
+      </span>
+    </Tooltip>
+  );
+}
+
 /** Saved proxies: add (fields or a proxy string), edit, test, delete, and the default one. */
 function ProxyList() {
   const qc = useQueryClient();
@@ -39,9 +96,31 @@ function ProxyList() {
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<PublicProxy | null>(null);
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
   const net = settings.data?.network;
   const proxies = net?.proxies ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: keys.settings });
+
+  /**
+   * Finds where new or changed proxies exit (a test through each, three at a time). Failures stay
+   * "Not checked"; the row's Test button says why.
+   */
+  const locate = async (ids: string[]) => {
+    setChecking((c) => new Set([...c, ...ids]));
+    const queue = [...ids];
+    const worker = async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        await call('proxies.test', { id }).catch(() => undefined);
+        setChecking((c) => {
+          const next = new Set(c);
+          next.delete(id);
+          return next;
+        });
+        void refresh();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  };
 
   const setDefault = async (id: string | null, done: string) => {
     try {
@@ -86,8 +165,12 @@ function ProxyList() {
                 )
               }
               options={[
-                { value: NO_PROXY, label: 'No proxy' },
-                ...proxies.map((p) => ({ value: p.id, label: proxyLabel(p) })),
+                { value: NO_PROXY, label: 'No proxy', icon: proxyOptionIcon(null) },
+                ...proxies.map((p) => ({
+                  value: p.id,
+                  label: proxyLabel(p),
+                  icon: proxyOptionIcon(p.location?.country),
+                })),
               ]}
             />
           </Field>
@@ -161,10 +244,15 @@ function ProxyList() {
                         {p.username ? ` · ${p.username}` : ''}
                       </span>
                     </div>
+                    <ProxyRegion location={p.location} checking={checking.has(p.id)} />
                     <ProxyTestButton
                       size="sm"
                       label={`Test ${label}`}
-                      run={() => call('proxies.test', { id: p.id })}
+                      run={async () => {
+                        const r = await call('proxies.test', { id: p.id });
+                        void refresh();
+                        return r;
+                      }}
                     />
                     <IconButton
                       label={`Edit ${label}`}
@@ -187,7 +275,9 @@ function ProxyList() {
               })}
             </ul>
             <p className="text-small text-muted">
-              Test opens https://example.com through the proxy and gives up after 10 seconds.
+              Test opens https://example.com through the proxy and gives up after 10 seconds, then
+              asks ipinfo.io, through the same proxy, where it exits. New proxies are checked when
+              they are saved.
             </p>
           </>
         )}
@@ -199,14 +289,18 @@ function ProxyList() {
           setAdding(false);
           setEditing(null);
           if (saved) void refresh();
+          if (saved && !saved.location) void locate([saved.id]);
         }}
       />
       <ImportProxiesDialog
         open={importing}
         saved={proxies}
-        onClose={(imported) => {
+        onClose={(created) => {
           setImporting(false);
-          if (imported) void refresh();
+          if (created) {
+            void refresh();
+            void locate(created.map((p) => p.id));
+          }
         }}
       />
       <Dialog

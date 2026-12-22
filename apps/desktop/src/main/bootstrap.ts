@@ -318,6 +318,9 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
     ...(!app.isPackaged && process.env.SCRAPPER_PROXY_TEST_URL
       ? { proxyTestUrl: process.env.SCRAPPER_PROXY_TEST_URL }
       : {}),
+    ...(!app.isPackaged && process.env.SCRAPPER_PROXY_GEO_URL
+      ? { proxyGeoUrl: process.env.SCRAPPER_PROXY_GEO_URL }
+      : {}),
   });
   const detach = router.attach(ipc);
 

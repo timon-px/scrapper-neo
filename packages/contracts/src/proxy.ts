@@ -25,10 +25,39 @@ export const ProxyFields = z.object({
 });
 export type ProxyFields = z.infer<typeof ProxyFields>;
 
+/** Free text from a geolocation service: trimmed, short, no control characters. */
+const GeoText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^\P{Cc}+$/u);
+
+/**
+ * Where a proxy exits, as a geolocation service saw it when the proxy was last tested. The service
+ * is untrusted: every field is validated before it is stored or shown.
+ */
+export const ProxyLocation = z.object({
+  /** ISO 3166-1 alpha-2, upper case. */
+  country: z.string().regex(/^[A-Z]{2}$/),
+  region: GeoText.optional(),
+  city: GeoText.optional(),
+  /** The exit IP address. */
+  ip: z
+    .string()
+    .max(45)
+    .regex(/^[0-9A-Fa-f:.]+$/)
+    .optional(),
+  checkedAt: z.string().max(40),
+});
+export type ProxyLocation = z.infer<typeof ProxyLocation>;
+
 /** A saved proxy as stored (main process): the password is safeStorage-encrypted, base64. */
 export const SavedProxy = ProxyFields.extend({
   id: z.string().min(1).max(64),
   passwordEnc: z.string().optional(),
+  /** Set by the last successful test; cleared when the address or credentials change. */
+  location: ProxyLocation.optional(),
 });
 export type SavedProxy = z.infer<typeof SavedProxy>;
 

@@ -62,7 +62,12 @@ export async function launch(
   const start = async () => {
     const app = await electron.launch({
       args: [opts.entry ?? appDir, `--user-data-dir=${profile}`],
-      env: { ...(process.env as Record<string, string>), ...opts.env },
+      env: {
+        ...(process.env as Record<string, string>),
+        // E2E has no internet: proxy geolocation goes nowhere unless a spec serves it.
+        SCRAPPER_PROXY_GEO_URL: 'http://127.0.0.1:9/geo',
+        ...opts.env,
+      },
       // `null` disables the emulation (accepted at runtime; missing from the typings).
       ...(opts.realColorScheme ? ({ colorScheme: null } as object) : {}),
     });

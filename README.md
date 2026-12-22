@@ -117,7 +117,10 @@ per line, a table whose header names a proxy column (Octo Browser's
 and `port` columns. A preview shows what will be imported; skipped lines are listed by number only,
 duplicates are left out, and the import saves all of them or none. Each capture picks a proxy (or none) on the Capture screen, next to Save to, starting from the
 default proxy; Uniqueize's text rewrite always uses the default. Passwords are encrypted with the
-OS secret store and are never shown again or exported. The single proxy of 2.0.3 and earlier
+OS secret store and are never shown again or exported. Each proxy shows where it exits, with the
+country's flag: Test (and saving a new or changed proxy) asks ipinfo.io, through that proxy, for
+its exit region, so the service sees only the proxy's address, never yours. The flags are from
+`flag-icons` (MIT). The single proxy of 2.0.3 and earlier
 becomes the first saved proxy.
 
 **No menu bar**: the window has no File, Edit, View or Window menu on Windows and Linux. Zoom

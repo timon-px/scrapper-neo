@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import {
   formatProxyString,
+  ProxyLocation,
   type AppInfo,
   type CaptureState,
   type StartupError,
@@ -83,6 +84,10 @@ export interface HandlerServices {
   updates?: Pick<UpdateService, 'check' | 'install'>;
   /** Overrides the proxy-test target (development builds only; E2E has no internet). */
   proxyTestUrl?: string;
+  /** Overrides the proxy geolocation service (development builds only). */
+  proxyGeoUrl?: string;
+  /** ISO time for stored proxy locations (tests). */
+  now?: () => Date;
 }
 
 /** Runs an engine call and maps an engine error to an app failure. */
@@ -237,10 +242,21 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       })
       .handle('proxies.test', async (input) => {
         const settings = s.settings.proxyTestSettings(input);
-        const { testProxy } = await diagnostics();
-        return engineCall(() =>
+        const { testProxy, lookupProxyGeo } = await diagnostics();
+        const result = await engineCall(() =>
           testProxy(settings, { ...(s.proxyTestUrl ? { url: s.proxyTestUrl } : {}) }),
         );
+        // Best effort: a connected proxy whose location can't be read still passes the test.
+        const geo = await lookupProxyGeo(settings, {
+          ...(s.proxyGeoUrl ? { url: s.proxyGeoUrl } : {}),
+        });
+        const parsed = geo
+          ? ProxyLocation.safeParse({ ...geo, checkedAt: (s.now?.() ?? new Date()).toISOString() })
+          : null;
+        if (!parsed?.success) return result;
+        const location = parsed.data;
+        if (input.id && !input.draft) s.settings.setProxyLocation(input.id, location);
+        return { ...result, location };
       })
       .handle('settings.testTextRewrite', async () => {
         const config = s.settings.textRewriteConfig({ ignoreEnabled: true });

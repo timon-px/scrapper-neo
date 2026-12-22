@@ -74,11 +74,14 @@ export function PageHeader({
   );
 }
 
-/** Page container: 32/24 px padding at ≥ 1100 px, 20/16 below; forms max 960 px. */
-export function Page({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
+/**
+ * Page container, the same on every screen so switching tabs never moves the header: content up
+ * to 960 px, centred, with 24 px edges (32 px in windows ≥ 1100 px wide) and 40 px below.
+ */
+export function Page({ children }: { children: ReactNode }) {
   return (
-    <div className="px-5 pt-4 pb-10 min-[1100px]:px-8 min-[1100px]:pt-6">
-      <div className={cn(narrow && 'mx-auto max-w-[960px]')}>{children}</div>
+    <div className="px-6 pt-6 pb-10 min-[1100px]:px-8 min-[1100px]:pt-8">
+      <div className="mx-auto w-full max-w-[960px]">{children}</div>
     </div>
   );
 }

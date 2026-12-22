@@ -50,7 +50,8 @@ export function SettingsScreen({ section }: { section: string }) {
       <div className="flex gap-8 max-[960px]:flex-col max-[960px]:gap-4">
         <nav
           aria-label="Settings sections"
-          className="flex w-[200px] shrink-0 flex-col gap-5 max-[960px]:hidden"
+          // Stays in view while a long section scrolls.
+          className="sticky top-6 flex w-[200px] shrink-0 flex-col gap-5 self-start max-[960px]:hidden min-[1100px]:top-8"
         >
           {SETTINGS_GROUPS.map((group) => (
             <div key={group} className="flex flex-col gap-1">

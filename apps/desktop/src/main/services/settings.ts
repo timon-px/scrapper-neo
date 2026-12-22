@@ -13,6 +13,7 @@ import {
   UiSettings,
   UniqueizeSettings,
   type ProxyInput,
+  type ProxyLocation,
   type PublicProxy,
   type SecretKey,
   type Settings,
@@ -332,7 +333,22 @@ export class SettingsService {
     else if (username !== undefined) next.username = username;
     if (password === null || password === '') delete next.passwordEnc;
     else if (password !== undefined) next.passwordEnc = this.encrypt(password);
+    // A new address or new credentials may exit somewhere else.
+    const moved =
+      (['protocol', 'host', 'port'] as const).some(
+        (k) => fields[k] !== undefined && fields[k] !== current[k],
+      ) ||
+      (username !== undefined && (username || undefined) !== current.username) ||
+      password !== undefined;
+    if (moved) delete next.location;
     const proxy = this.validProxy(next);
+    this.saveProxies(this.current.network.proxies.map((p) => (p.id === id ? proxy : p)));
+    return publicProxy(proxy);
+  }
+
+  /** Stores where a saved proxy exits (after a successful test). */
+  setProxyLocation(id: string, location: ProxyLocation): PublicProxy {
+    const proxy = this.validProxy({ ...this.proxy(id), location });
     this.saveProxies(this.current.network.proxies.map((p) => (p.id === id ? proxy : p)));
     return publicProxy(proxy);
   }

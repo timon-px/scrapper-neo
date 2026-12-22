@@ -26,6 +26,8 @@ import {
   UNIQUEIZE_OPTIONS,
   type Harness,
 } from './helpers';
+import { startHttpProxy } from '../../../../packages/engine/test/helpers/proxy';
+import { send, startFixtureServer } from '../../../../packages/engine/test/helpers/server';
 
 const APP_URL = 'file:///app/out/renderer/app/index.html';
 const appEvent: InvokeEvent = { sender: { id: 1 }, senderFrame: { url: APP_URL } };
@@ -65,7 +67,7 @@ let h: Harness;
 let ipc: FakeIpcMain;
 let platform: Platform & { opened: string[]; picked: string | null; jsonPath: string | null };
 
-function build() {
+function build(extras: Partial<Parameters<typeof registerHandlers>[1]> = {}) {
   h = createHarness({ host: new FakeHost() });
   ipc = new FakeIpcMain();
   platform = {
@@ -111,6 +113,7 @@ function build() {
     platform,
     guard: new PathGuard(h.repo),
     isValidSelector: (s) => isValidSelector(probe, s),
+    ...extras,
   });
   router.attach(ipc);
   return router;
@@ -657,6 +660,70 @@ describe('channel behaviour with valid input', () => {
     });
     expect((await error('proxies.test', { id: 'nope' })).code).toBe('NOT_FOUND');
     expect((await error('settings.testTextRewrite')).code).toBe('VALIDATION_ERROR');
+  });
+
+  it('proxies.test finds where a saved proxy exits, stores it, and drops it when the address changes', async () => {
+    const server = await startFixtureServer({
+      '/ok': send('ok', 'text/plain'),
+      '/geo': send(
+        JSON.stringify({
+          ip: '203.0.113.7',
+          city: 'Frankfurt am Main',
+          region: 'Hesse',
+          country: 'de',
+        }),
+        'application/json',
+      ),
+      '/geo-bad': send(JSON.stringify({ country: 'Germany' }), 'application/json'),
+    });
+    const fixture = await startHttpProxy();
+    try {
+      build({
+        proxyTestUrl: server.url('/ok'),
+        proxyGeoUrl: server.url('/geo'),
+        now: () => new Date('2026-12-22T10:00:00Z'),
+      });
+      const p = await data<{ id: string }>('proxies.create', {
+        protocol: 'http',
+        host: '127.0.0.1',
+        port: fixture.port,
+      });
+      const location = {
+        country: 'DE',
+        region: 'Hesse',
+        city: 'Frankfurt am Main',
+        ip: '203.0.113.7',
+        checkedAt: '2026-12-22T10:00:00.000Z',
+      };
+      expect(await data('proxies.test', { id: p.id })).toMatchObject({ status: 200, location });
+      expect(h.settings.get().network.proxies[0]!.location).toEqual(location);
+      // A draft test reports the location but stores nothing; a rename keeps it.
+      await data('proxies.update', { id: p.id, name: 'Office' });
+      expect(h.settings.get().network.proxies[0]!.location).toEqual(location);
+      await data('proxies.update', { id: p.id, username: 'u' });
+      expect(h.settings.get().network.proxies[0]!.location).toBeUndefined();
+      expect(
+        await data('proxies.test', {
+          id: p.id,
+          draft: { protocol: 'http', host: '127.0.0.1', port: fixture.port },
+        }),
+      ).toMatchObject({ location });
+      expect(h.settings.get().network.proxies[0]!.location).toBeUndefined();
+
+      // An unusable answer still passes the test, without a location.
+      build({ proxyTestUrl: server.url('/ok'), proxyGeoUrl: server.url('/geo-bad') });
+      const q = await data<{ id: string }>('proxies.create', {
+        protocol: 'http',
+        host: '127.0.0.1',
+        port: fixture.port,
+      });
+      const r = await data<Record<string, unknown>>('proxies.test', { id: q.id });
+      expect(r.status).toBe(200);
+      expect(r).not.toHaveProperty('location');
+    } finally {
+      await server.close();
+      await fixture.close();
+    }
   });
 
   it('proxies.* save passwords as secrets and never return them', async () => {

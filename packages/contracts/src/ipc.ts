@@ -11,7 +11,13 @@ import {
   type JobOutput,
 } from './jobs';
 import { PresetName, PresetOptions, type Preset } from './presets';
-import { MAX_SAVED_PROXIES, ProxyFields, ProxyInput, type PublicProxy } from './proxy';
+import {
+  MAX_SAVED_PROXIES,
+  ProxyFields,
+  ProxyInput,
+  type ProxyLocation,
+  type PublicProxy,
+} from './proxy';
 import { SecretKey, SettingsSection, type Settings } from './settings';
 
 const Id = z.string().min(1).max(64);
@@ -254,7 +260,11 @@ export interface IpcOutputs {
   'proxies.import': { created: PublicProxy[] };
   'proxies.update': PublicProxy;
   'proxies.delete': void;
-  'proxies.test': { latencyMs: number; status: number };
+  /**
+   * `location`: where the proxy exits, when the lookup worked. A test of a saved proxy (`id`
+   * without `draft`) also stores it on the proxy.
+   */
+  'proxies.test': { latencyMs: number; status: number; location?: ProxyLocation };
   /** `withPassword`: the copied string includes a password. */
   'proxies.copy': { withPassword: boolean };
   'filters.list': FilterRule[];

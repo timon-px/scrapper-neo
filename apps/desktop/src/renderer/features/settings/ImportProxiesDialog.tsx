@@ -33,7 +33,8 @@ export function ImportProxiesDialog({
 }: {
   open: boolean;
   saved: PublicProxy[];
-  onClose: (imported: boolean) => void;
+  /** The created proxies; null when cancelled. */
+  onClose: (created: PublicProxy[] | null) => void;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function ImportProxiesDialog({
         })),
       });
       notify.success(`${plural(created.length, 'proxy', 'proxies')} imported`);
-      onClose(true);
+      onClose(created);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The proxies couldn't be imported.");
     } finally {
@@ -114,13 +115,13 @@ export function ImportProxiesDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && onClose(false)}
+      onOpenChange={(o) => !o && onClose(null)}
       title="Import proxies"
       description="Paste proxies one per line, or a CSV export such as Octo Browser's (name, proxy_url, change_ip_url). Only proxies Scrapper can read for certain are imported; nothing is opened or fetched."
       size="form"
       footer={
         <>
-          <Button onClick={() => onClose(false)}>Cancel</Button>
+          <Button onClick={() => onClose(null)}>Cancel</Button>
           <Button
             variant="primary"
             loading={saving}

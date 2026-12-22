@@ -82,7 +82,7 @@ export function AppShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-bg shadow-e1 outline-none"
+          className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto rounded-lg border border-border bg-bg shadow-e1 outline-none"
         >
           <Outlet />
         </main>
