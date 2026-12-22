@@ -61,7 +61,13 @@ export function Switch({
       className={cn('flex items-start justify-between gap-4', disabled && 'opacity-40', className)}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={id} className="text-body font-medium text-fg">
+        <label
+          htmlFor={id}
+          className={cn(
+            'text-body font-medium text-fg',
+            disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+          )}
+        >
           {label}
         </label>
         {description ? (

@@ -6,6 +6,7 @@ import {
   expect,
   test,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { setViewport, scanA11y } from './support/app';
@@ -144,6 +145,50 @@ test.describe('app shell', () => {
           });
         }
       }
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('clickable controls show the hand cursor, disabled ones not-allowed', async () => {
+    const { app, page } = await launch(profile);
+    try {
+      const cursor = (l: Locator) =>
+        l.evaluate(
+          (el) =>
+            (
+              globalThis as unknown as { getComputedStyle: (e: unknown) => { cursor: string } }
+            ).getComputedStyle(el).cursor,
+        );
+      await invoke(page, 'settings.update', {
+        section: 'general',
+        patch: { confirmResponsibleUse: true },
+      });
+      await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      expect(await cursor(nav.getByRole('link', { name: /History/ }))).toBe('pointer');
+      expect(await cursor(page.getByRole('button', { name: 'Start capture' }))).toBe('pointer');
+      expect(await cursor(page.getByRole('radio', { name: 'Interactive' }))).toBe('pointer');
+      const strip = page.getByRole('switch', { name: 'Strip trackers and SEO meta' });
+      expect(await cursor(strip)).toBe('pointer');
+      expect(await cursor(page.getByText('Strip trackers and SEO meta', { exact: true }))).toBe(
+        'pointer',
+      );
+      // Text fields keep the text cursor.
+      expect(await cursor(page.getByRole('textbox', { name: 'Page address' }))).toBe('text');
+
+      await page.keyboard.press('ControlOrMeta+k');
+      const palette = page.getByRole('dialog', { name: 'Command palette' });
+      await expect(palette).toBeVisible();
+      expect(await cursor(palette.getByRole('option').first())).toBe('pointer');
+      await page.keyboard.press('Escape');
+
+      await page.keyboard.press('ControlOrMeta+2');
+      await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
+      const start = page.getByRole('button', { name: 'Uniqueize files' });
+      await expect(start).toBeDisabled();
+      expect(await cursor(start)).toBe('not-allowed');
     } finally {
       await app.close();
     }

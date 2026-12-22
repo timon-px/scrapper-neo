@@ -71,7 +71,7 @@ function SelectInner<V extends string>(
                 value={o.value}
                 disabled={o.disabled}
                 className={cn(
-                  'relative flex h-8 cursor-default items-center rounded-md pr-8 pl-2 text-body text-fg outline-none',
+                  'relative flex h-8 items-center rounded-md pr-8 pl-2 text-body text-fg outline-none',
                   'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
                 )}
               >

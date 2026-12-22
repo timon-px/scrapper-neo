@@ -28,7 +28,7 @@ export function Tr({
       aria-selected={selected}
       className={cn(
         'h-9 border-b border-border',
-        interactive && 'cursor-default hover:bg-surface-2',
+        interactive && 'cursor-pointer hover:bg-surface-2',
         selected && 'bg-accent-soft hover:bg-accent-soft',
         className,
       )}

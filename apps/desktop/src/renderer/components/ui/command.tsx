@@ -74,7 +74,7 @@ export function CommandDialog({
                           e.onSelect();
                         }}
                         className={cn(
-                          'flex h-9 cursor-default items-center gap-2.5 rounded-md px-2 text-body text-fg [&_svg]:size-4 [&_svg]:text-muted',
+                          'flex h-9 items-center gap-2.5 rounded-md px-2 text-body text-fg [&_svg]:size-4 [&_svg]:text-muted',
                           'data-[selected=true]:bg-surface-2',
                         )}
                       >

@@ -23,7 +23,7 @@ export interface MenuItem {
 
 const itemClass = (danger?: boolean) =>
   cn(
-    'flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-body outline-none [&_svg]:size-4',
+    'flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none [&_svg]:size-4',
     'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
     danger ? 'text-danger' : 'text-fg',
   );

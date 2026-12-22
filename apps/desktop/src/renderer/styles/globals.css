@@ -171,6 +171,31 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Clickable controls show the hand cursor (Tailwind's preflight resets buttons to the arrow).
+     Radix and cmdk give their menu items, options, tabs, switches and toggles these roles. */
+  button:not(:disabled),
+  a[href],
+  summary,
+  select:not(:disabled),
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='option'],
+  [role='radio'],
+  [role='checkbox'],
+  [role='switch'],
+  input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']) {
+    cursor: pointer;
+  }
+  /* §4: disabled controls show not-allowed. cmdk writes data-disabled="false" on enabled items. */
+  :disabled,
+  [aria-disabled='true'],
+  [data-disabled]:not([data-disabled='false']) {
+    cursor: not-allowed;
+  }
 }
 
 /* PART 9 §3.6: reduced motion disables transforms and spin; short opacity changes remain. */

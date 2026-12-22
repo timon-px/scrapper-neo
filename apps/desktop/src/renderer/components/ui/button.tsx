@@ -10,7 +10,7 @@ export const buttonVariants = cva(
   [
     'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium select-none',
     'transition-colors duration-[120ms] ease-enter',
-    'disabled:cursor-not-allowed disabled:opacity-40',
+    'disabled:cursor-not-allowed disabled:opacity-40 aria-busy:cursor-progress',
     '[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.75]',
   ],
   {
