@@ -339,6 +339,19 @@ export class JobService {
     this.log(id, 'info', line);
   }
 
+  /**
+   * Before the database closes (quit): writes the logs and assets running jobs still hold and
+   * stops their timers, so nothing is written to a closed database.
+   */
+  dispose(): void {
+    for (const live of this.live.values()) {
+      live.progress.cancel();
+      live.logs.flush();
+      live.assets.flush();
+    }
+    this.live.clear();
+  }
+
   private createLive(jobId: string): Live {
     return {
       ratio: 0,

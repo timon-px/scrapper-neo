@@ -160,7 +160,10 @@ export function createHarness(
     events,
     cipher,
     clock,
-    close: () => handle.close(),
+    close: () => {
+      jobs.dispose();
+      handle.close();
+    },
   };
 }
 

@@ -336,6 +336,7 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
       clearTimeout(engineWarmUp);
       detach();
       host.dispose();
+      jobs.dispose();
       db.close();
     },
   };

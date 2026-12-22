@@ -467,6 +467,22 @@ describe('JobService with a scripted host', () => {
     }
   });
 
+  it('writes the logs a running job still holds when it is disposed (quit)', async () => {
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    h.jobs.log(job.id, 'info', 'last words');
+    expect(h.repo.logs(job.id).map((l) => l.message)).toEqual([]);
+    h.jobs.dispose();
+    expect(h.repo.logs(job.id).map((l) => l.message)).toEqual([
+      'No proxy: connecting directly',
+      'last words',
+    ]);
+  });
+
   it('cancels queued and running jobs; finished jobs are a CONFLICT', async () => {
     h.settings.update('general', { maxConcurrentJobs: 1 });
     const a = await h.jobs.createUniqueize(uniqueizeInput());
