@@ -92,6 +92,7 @@ function build() {
     pathExists: async (p) => !p.includes('gone'),
     openLogs: async () => void platform.opened.push('logs'),
     restart: () => void platform.opened.push('restart'),
+    writeClipboard: (t) => void platform.opened.push(`clip:${t}`),
   };
   const router = new IpcRouter({
     senders: {
@@ -671,6 +672,16 @@ describe('channel behaviour with valid input', () => {
     expect((await error('proxies.create', { protocol: 'http', host: 'a b', port: 1 })).code).toBe(
       'VALIDATION_ERROR',
     );
+    // Copy: main fills in the saved password and writes the clipboard itself.
+    expect(await data('proxies.copy', { id: created.id })).toEqual({ withPassword: true });
+    expect(platform.opened.at(-1)).toBe('clip:socks5://u:pw-secret@proxy.local:1080');
+    expect(
+      await data('proxies.copy', {
+        id: created.id,
+        draft: { protocol: 'socks5', host: 'proxy.local', port: 1082 },
+      }),
+    ).toEqual({ withPassword: false });
+    expect(platform.opened.at(-1)).toBe('clip:socks5://proxy.local:1082');
     expect(
       await data('proxies.update', { id: created.id, port: 1081, password: null }),
     ).toMatchObject({ port: 1081, hasPassword: false });

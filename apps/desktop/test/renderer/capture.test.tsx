@@ -67,7 +67,7 @@ describe('Capture screen', () => {
     });
   });
 
-  it('No proxy captures direct, and Manage proxies opens Settings → Network', async () => {
+  it('No proxy captures direct, and Manage proxies opens Settings → Proxies', async () => {
     const user = userEvent.setup();
     const { api, router } = renderApp('/capture', {}, (a) => {
       a.settings.network.proxies = [
@@ -93,7 +93,7 @@ describe('Capture screen', () => {
     await router.navigate({ to: '/capture' });
     await ready();
     await user.click(screen.getByRole('button', { name: 'Manage proxies' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/network'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/proxies'));
   });
 
   it('empty URL: inline error and focus on the field (journey 3)', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProxyString, proxyLabel } from '../src';
+import { formatProxyString, parseProxyString, proxyLabel } from '../src';
 
 const ok = (s: string) => {
   const r = parseProxyString(s);
@@ -100,6 +100,30 @@ describe('parseProxyString', () => {
     expect(error('h:abc')).toMatch(/port must be a number/);
     expect(error('a:b:c:d')).toMatch(/doesn't look like a proxy string/);
     expect(error('http://bad_host!:1')).toMatch(/host/);
+  });
+});
+
+describe('formatProxyString', () => {
+  it('encodes credentials so parseProxyString reads them back', () => {
+    const p = {
+      protocol: 'socks5' as const,
+      host: 'h.local',
+      port: 1080,
+      username: 'us@er',
+      password: 'p:ss/w',
+    };
+    const s = formatProxyString(p);
+    expect(s).toBe('socks5://us%40er:p%3Ass%2Fw@h.local:1080');
+    expect(parseProxyString(s)).toEqual({ ok: true, proxy: p });
+  });
+
+  it('leaves out a password without a username, and empty credentials', () => {
+    expect(formatProxyString({ protocol: 'http', host: 'h', port: 1, password: 'x' })).toBe(
+      'http://h:1',
+    );
+    expect(formatProxyString({ protocol: 'http', host: 'h', port: 1, username: 'u' })).toBe(
+      'http://u@h:1',
+    );
   });
 });
 

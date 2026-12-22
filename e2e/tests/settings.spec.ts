@@ -48,9 +48,9 @@ test('journey 7: a proxy from a proxy string, a custom inline filter, export and
   const l = await start({ env: { SCRAPPER_PROXY_TEST_URL: `${sites.main.origin}/inline-filter` } });
   const { page, app } = l;
 
-  // Network → Add proxy from a proxy string, Test connection through the fixture proxy, save.
+  // Proxies → Add proxy from a proxy string, Test connection through the fixture proxy, save.
   const address = `127.0.0.1:${proxy.port}`;
-  await openSection(l, 'Network');
+  await openSection(l, 'Proxies');
   await page.getByRole('button', { name: 'Add proxy' }).click();
   const add = page.getByRole('dialog', { name: 'Add proxy' });
   await add.getByRole('textbox', { name: 'Proxy string' }).fill(`http://${address}`);
@@ -132,7 +132,7 @@ Same,http://${address},
     list: 'inline_keyword',
   });
   expect(rules.data.map((r) => r.value)).toContain(MARKER);
-  await openSection(fresh, 'Network');
+  await openSection(fresh, 'Proxies');
   await expect(fresh.page.getByRole('list', { name: 'Saved proxies' })).toContainText(address);
   await rm(exportDir, { recursive: true, force: true });
 });

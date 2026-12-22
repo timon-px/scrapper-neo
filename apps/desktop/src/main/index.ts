@@ -6,6 +6,7 @@ import type { AppCore } from './bootstrap';
 import { INVOKE_CHANNELS } from './ipc/channels';
 import { IpcGate } from './ipc/gate';
 import { log } from './logger';
+import { installAppMenu } from './menu';
 import { setMainDir } from './paths';
 import { installContentSecurityPolicy } from './security';
 import { createMainWindow } from './windows';
@@ -45,6 +46,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     const ready = sinceStart();
     installContentSecurityPolicy();
+    installAppMenu();
     const gate = new IpcGate(ipcMain, INVOKE_CHANNELS);
     let coreReady = 0;
     const started = import('./bootstrap')

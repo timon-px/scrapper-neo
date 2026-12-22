@@ -1,5 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import type { AppInfo, CaptureState, StartupError } from '@scrapper/contracts';
+import {
+  formatProxyString,
+  type AppInfo,
+  type CaptureState,
+  type StartupError,
+} from '@scrapper/contracts';
 import {
   checkDirectory,
   isInside,
@@ -38,6 +43,7 @@ export interface Platform {
   openLogs(): Promise<void>;
   /** Relaunches the app. */
   restart(): void;
+  writeClipboard(text: string): void;
 }
 
 /** Security model §5: openPath/showItemInFolder only for job outputs and folders picked this session. */
@@ -223,6 +229,11 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('proxies.delete', ({ id }) => {
         s.settings.deleteProxy(id);
         s.onSecretsChanged?.();
+      })
+      .handle('proxies.copy', (input) => {
+        const { proxy } = s.settings.proxyTestSettings(input);
+        s.platform.writeClipboard(formatProxyString(proxy));
+        return { withPassword: Boolean(proxy.password) };
       })
       .handle('proxies.test', async (input) => {
         const settings = s.settings.proxyTestSettings(input);

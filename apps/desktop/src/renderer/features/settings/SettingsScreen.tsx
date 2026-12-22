@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Page, PageHeader } from '../../components/ui/misc';
 import { Select } from '../../components/ui/select';
-import { SETTINGS_SECTIONS, settingsLabel } from '../../lib/nav';
+import { SETTINGS_GROUPS, SETTINGS_SECTIONS, settingsLabel } from '../../lib/nav';
 import { cn } from '../../lib/utils';
 import { SavedContext } from './draft';
 import { AboutSection } from './sections/About';
@@ -13,12 +13,14 @@ import { FiltersSection } from './sections/Filters';
 import { GeneralSection } from './sections/General';
 import { NetworkSection } from './sections/Network';
 import { PresetsSection } from './sections/Presets';
+import { ProxiesSection } from './sections/Proxies';
 
 const SAVED_MS = 2000;
 
 const SECTIONS: Record<string, () => ReactNode> = {
   general: () => <GeneralSection />,
   network: () => <NetworkSection />,
+  proxies: () => <ProxiesSection />,
   filters: () => <FiltersSection />,
   capture: () => <CaptureDefaultsSection />,
   uniqueize: () => <UniqueizeDefaultsSection />,
@@ -46,24 +48,37 @@ export function SettingsScreen({ section }: { section: string }) {
     <Page>
       <PageHeader title="Settings" />
       <div className="flex gap-8 max-[960px]:flex-col max-[960px]:gap-4">
-        <nav aria-label="Settings sections" className="w-[200px] shrink-0 max-[960px]:hidden">
-          <ul className="flex flex-col gap-0.5">
-            {SETTINGS_SECTIONS.map((s) => (
-              <li key={s.id}>
-                <Link
-                  to="/settings/$section"
-                  params={{ section: s.id }}
-                  aria-current={s.id === section ? 'page' : undefined}
-                  className={cn(
-                    'flex h-8 items-center rounded-md px-2.5 text-body text-muted hover:bg-surface-2 hover:text-fg',
-                    s.id === section && 'bg-surface-2 font-medium text-fg',
-                  )}
-                >
-                  {s.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <nav
+          aria-label="Settings sections"
+          className="flex w-[200px] shrink-0 flex-col gap-5 max-[960px]:hidden"
+        >
+          {SETTINGS_GROUPS.map((group) => (
+            <div key={group} className="flex flex-col gap-1">
+              <p
+                id={`settings-group-${group}`}
+                className="px-2.5 text-small font-medium text-muted"
+              >
+                {group}
+              </p>
+              <ul aria-labelledby={`settings-group-${group}`} className="flex flex-col gap-0.5">
+                {SETTINGS_SECTIONS.filter((s) => s.group === group).map((s) => (
+                  <li key={s.id}>
+                    <Link
+                      to="/settings/$section"
+                      params={{ section: s.id }}
+                      aria-current={s.id === section ? 'page' : undefined}
+                      className={cn(
+                        'flex h-8 items-center rounded-md px-2.5 text-body text-muted hover:bg-surface-2 hover:text-fg',
+                        s.id === section && 'bg-surface-2 font-medium text-fg',
+                      )}
+                    >
+                      {s.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
         <div className="min-[961px]:hidden">
           <Select
@@ -73,7 +88,11 @@ export function SettingsScreen({ section }: { section: string }) {
             onValueChange={(v) =>
               void navigate({ to: '/settings/$section', params: { section: v } })
             }
-            options={SETTINGS_SECTIONS.map((s) => ({ value: s.id, label: s.label }))}
+            options={SETTINGS_SECTIONS.map((s) => ({
+              value: s.id,
+              label: s.label,
+              group: s.group,
+            }))}
           />
         </div>
         <section aria-labelledby="settings-section-title" className="min-w-0 max-w-[720px] flex-1">

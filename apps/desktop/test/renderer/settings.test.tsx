@@ -63,10 +63,10 @@ describe('Settings (SET)', () => {
     const user = userEvent.setup();
     const { router } = renderApp('/settings/general');
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
-    await user.click(within(nav).getByRole('link', { name: 'Network' }));
-    await section('Network');
+    await user.click(within(nav).getByRole('link', { name: 'Connection' }));
+    await section('Connection');
     expect(router.state.location.pathname).toBe('/settings/network');
-    expect(within(nav).getByRole('link', { name: 'Network' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Connection' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -74,9 +74,13 @@ describe('Settings (SET)', () => {
 
   it('adds a proxy from a proxy string; the password is sent once and never shown', async () => {
     const user = userEvent.setup();
-    const { api } = renderApp('/settings/network');
-    await section('Network');
-    expect(screen.getByText('No proxies yet. Captures go direct.')).toBeInTheDocument();
+    const { api } = renderApp('/settings/proxies');
+    await section('Proxies');
+    expect(
+      screen.getByText(
+        'No proxies yet, so captures go direct. Add one, or import a list or a CSV export.',
+      ),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add proxy' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
     const source = within(dialog).getByRole('textbox', { name: 'Proxy string' });
@@ -115,8 +119,8 @@ describe('Settings (SET)', () => {
 
   it('validates the host and port before saving', async () => {
     const user = userEvent.setup();
-    const { api } = renderApp('/settings/network');
-    await section('Network');
+    const { api } = renderApp('/settings/proxies');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Add proxy' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
     expect(within(dialog).getByRole('button', { name: 'Test connection' })).toBeDisabled();
@@ -141,7 +145,7 @@ describe('Settings (SET)', () => {
 
   it('edits a proxy: an empty password keeps the saved one, Remove clears it', async () => {
     const user = userEvent.setup();
-    const { api } = renderApp('/settings/network', {}, (a) => {
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
       a.settings.network.proxies = [
         {
           id: 'p1',
@@ -154,7 +158,7 @@ describe('Settings (SET)', () => {
         },
       ];
     });
-    await section('Network');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Edit Office' }));
     let dialog = await screen.findByRole('dialog', { name: 'Edit proxy' });
     const port = within(dialog).getByRole('textbox', { name: 'Port' });
@@ -187,7 +191,7 @@ describe('Settings (SET)', () => {
   it('tests saved proxies and unsaved fields, and shows the result', async () => {
     const user = userEvent.setup();
     let answer: () => unknown = () => ({ latencyMs: 42, status: 200 });
-    const { api } = renderApp('/settings/network', {}, (a) => {
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
       a.settings.network.proxies = [
         {
           id: 'p1',
@@ -200,7 +204,7 @@ describe('Settings (SET)', () => {
       ];
       a.handlers['proxies.test'] = () => answer();
     });
-    await section('Network');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Test proxy.local:3128' }));
     expect(await screen.findByText('Connected · 42 ms')).toBeInTheDocument();
     expect(api.calls.find((c) => c.channel === 'proxies.test')!.input).toEqual({ id: 'p1' });
@@ -229,14 +233,14 @@ describe('Settings (SET)', () => {
 
   it('changes the default proxy and deletes a proxy after confirming', async () => {
     const user = userEvent.setup();
-    const { api } = renderApp('/settings/network', {}, (a) => {
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
       a.settings.network.proxies = [
         { id: 'p1', name: 'One', protocol: 'http', host: 'a.local', port: 1, hasPassword: false },
         { id: 'p2', name: 'Two', protocol: 'http', host: 'b.local', port: 2, hasPassword: false },
       ];
       a.settings.network.defaultProxyId = 'p1';
     });
-    await section('Network');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'More actions for Two' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Set as default' }));
     await waitFor(() =>
@@ -261,12 +265,12 @@ describe('Settings (SET)', () => {
 
   it('imports an Octo Browser CSV file with a preview; change-IP links are ignored', async () => {
     const user = userEvent.setup();
-    const { api } = renderApp('/settings/network', {}, (a) => {
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
       a.settings.network.proxies = [
         { id: 'p1', name: '', protocol: 'http', host: 'old.local', port: 1, hasPassword: false },
       ];
     });
-    await section('Network');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Import list…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
     const csv = [
@@ -310,8 +314,8 @@ describe('Settings (SET)', () => {
 
   it('imports a pasted list or the clipboard, and drops the text when closed', async () => {
     const user = userEvent.setup();
-    const { api } = renderApp('/settings/network');
-    await section('Network');
+    const { api } = renderApp('/settings/proxies');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Import list…' }));
     let dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
     const box = within(dialog).getByRole('textbox', { name: 'Proxies' });
@@ -348,7 +352,7 @@ describe('Settings (SET)', () => {
 
   it('refuses an import that would pass 200 proxies', async () => {
     const user = userEvent.setup();
-    renderApp('/settings/network', {}, (a) => {
+    renderApp('/settings/proxies', {}, (a) => {
       a.settings.network.proxies = Array.from({ length: 199 }, (_, i) => ({
         id: `p${i}`,
         name: '',
@@ -358,7 +362,7 @@ describe('Settings (SET)', () => {
         hasPassword: false,
       }));
     });
-    await section('Network');
+    await section('Proxies');
     await user.click(screen.getByRole('button', { name: 'Import list…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Import proxies' });
     await user.click(within(dialog).getByRole('textbox', { name: 'Proxies' }));
@@ -367,6 +371,79 @@ describe('Settings (SET)', () => {
       within(dialog).getByText('Only 1 more proxy fit (up to 200). Remove some lines.'),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Import 2 proxies' })).toBeDisabled();
+  });
+
+  it('shows the saved proxy as a string when editing; Copy goes through main', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/proxies', {}, (a) => {
+      a.settings.network.proxies = [
+        {
+          id: 'p1',
+          name: 'Office',
+          protocol: 'socks5',
+          host: 'proxy.local',
+          port: 1080,
+          username: 'al ice',
+          hasPassword: true,
+        },
+      ];
+      a.handlers['proxies.copy'] = () => ({ withPassword: true });
+    });
+    await section('Proxies');
+    await user.click(screen.getByRole('button', { name: 'Edit Office' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit proxy' });
+    const source = within(dialog).getByRole('textbox', { name: 'Proxy string' });
+    // The saved password is never in the renderer, so the string has none.
+    expect(source).toHaveValue('socks5://al%20ice@proxy.local:1080');
+    await user.click(within(dialog).getByRole('button', { name: 'Copy proxy string' }));
+    expect(await screen.findByText('Proxy string copied')).toBeInTheDocument();
+    expect(screen.getByText('It includes the password.')).toBeInTheDocument();
+    expect(api.calls.find((c) => c.channel === 'proxies.copy')!.input).toEqual({
+      id: 'p1',
+      draft: {
+        name: 'Office',
+        protocol: 'socks5',
+        host: 'proxy.local',
+        port: 1080,
+        username: 'al ice',
+      },
+    });
+    // Editing the address fields rewrites the string; the password hint stays in place.
+    const port = within(dialog).getByRole('textbox', { name: 'Port' });
+    await user.clear(port);
+    expect(source).toHaveValue('');
+    expect(within(dialog).getByRole('button', { name: 'Copy proxy string' })).toBeDisabled();
+    await user.type(port, '1081');
+    expect(source).toHaveValue('socks5://al%20ice@proxy.local:1081');
+    const username = within(dialog).getByRole('textbox', { name: 'Username' });
+    await user.clear(username);
+    expect(source).toHaveValue('socks5://proxy.local:1081');
+    expect(
+      within(dialog).getByText('Without a username, the saved password is removed when you save.'),
+    ).toBeInTheDocument();
+    await user.type(username, 'bob');
+    expect(within(dialog).getByText(/Saved. Leave empty to keep it/)).toBeInTheDocument();
+  });
+
+  it('groups the settings sections under labels', async () => {
+    renderApp('/settings/general');
+    const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
+    const groups = within(nav).getAllByRole('list');
+    expect(groups.map((g) => g.getAttribute('aria-labelledby'))).toHaveLength(4);
+    expect(
+      groups.map((g) => [
+        document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent,
+        within(g)
+          .getAllByRole('link')
+          .map((l) => l.textContent),
+      ]),
+    ).toEqual([
+      ['App', ['General', 'About']],
+      ['Network', ['Connection', 'Proxies']],
+      ['Jobs', ['Capture defaults', 'Uniqueize defaults', 'Presets', 'Filters']],
+      ['Advanced', ['Experimental']],
+    ]);
+    await expectAxeClean();
   });
 
   it('never saves the proxy list or default through the draft', () => {

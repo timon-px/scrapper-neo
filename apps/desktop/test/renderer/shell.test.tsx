@@ -83,7 +83,7 @@ describe('app shell', () => {
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Command palette' });
     expect(within(dialog).getByText('New interactive capture')).toBeInTheDocument();
-    expect(within(dialog).getByText('Settings: Network')).toBeInTheDocument();
+    expect(within(dialog).getByText('Settings: Connection')).toBeInTheDocument();
     await user.type(within(dialog).getByRole('combobox'), 'history');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe('/history'));

@@ -7,6 +7,8 @@ export interface SelectOption<V extends string = string> {
   value: V;
   label: string;
   disabled?: boolean;
+  /** Consecutive options with the same group are listed under its label. */
+  group?: string;
 }
 
 export interface SelectProps<V extends string = string> {
@@ -20,6 +22,38 @@ export interface SelectProps<V extends string = string> {
   className?: string;
   'aria-label'?: string;
   'aria-describedby'?: string;
+}
+
+function item<V extends string>(o: SelectOption<V>) {
+  return (
+    <S.Item
+      key={o.value}
+      value={o.value}
+      disabled={o.disabled}
+      className={cn(
+        'relative flex h-8 items-center rounded-md pr-8 pl-2 text-body text-fg outline-none',
+        'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
+      )}
+    >
+      <S.ItemText>{o.label}</S.ItemText>
+      <S.ItemIndicator className="absolute right-2 flex text-accent">
+        <Check className="size-4" aria-hidden />
+      </S.ItemIndicator>
+    </S.Item>
+  );
+}
+
+/** Runs of options that share a group (options without one form unlabelled runs). */
+export function groupOptions<V extends string>(
+  options: ReadonlyArray<SelectOption<V>>,
+): Array<{ label: string | undefined; options: Array<SelectOption<V>> }> {
+  const out: Array<{ label: string | undefined; options: Array<SelectOption<V>> }> = [];
+  for (const o of options) {
+    const last = out.at(-1);
+    if (last && last.label === o.group) last.options.push(o);
+    else out.push({ label: o.group, options: [o] });
+  }
+  return out;
 }
 
 /** Radix Select: input-like trigger; menu with shadow-2, 32 px items and a check on the selected one. */
@@ -65,22 +99,18 @@ function SelectInner<V extends string>(
           )}
         >
           <S.Viewport>
-            {options.map((o) => (
-              <S.Item
-                key={o.value}
-                value={o.value}
-                disabled={o.disabled}
-                className={cn(
-                  'relative flex h-8 items-center rounded-md pr-8 pl-2 text-body text-fg outline-none',
-                  'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
-                )}
-              >
-                <S.ItemText>{o.label}</S.ItemText>
-                <S.ItemIndicator className="absolute right-2 flex text-accent">
-                  <Check className="size-4" aria-hidden />
-                </S.ItemIndicator>
-              </S.Item>
-            ))}
+            {groupOptions(options).map((g, i) =>
+              g.label === undefined ? (
+                g.options.map(item)
+              ) : (
+                <S.Group key={g.label} className={cn(i > 0 && 'mt-1 border-t border-border pt-1')}>
+                  <S.Label className="px-2 pt-1 pb-0.5 text-small font-medium text-muted">
+                    {g.label}
+                  </S.Label>
+                  {g.options.map(item)}
+                </S.Group>
+              ),
+            )}
           </S.Viewport>
         </S.Content>
       </S.Portal>

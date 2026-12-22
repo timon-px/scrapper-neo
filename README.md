@@ -106,18 +106,24 @@ mandatory. `BUILD_VERSION` and `BUILD_OUTPUT` override the version and output fo
 a background download, a dot on the sidebar while an update is available, and an "Update ready —
 Restart to install" toast; Settings → About also offers Restart to install.
 
-**Proxies**: Settings → Network keeps a list of saved proxies (HTTP, HTTPS or SOCKS5, with an
+**Proxies**: Settings → Proxies keeps a list of saved proxies (HTTP, HTTPS or SOCKS5, with an
 optional username and password). Add one by its fields or by pasting a proxy string such as
 `socks5://user:pass@host:1080`, `user:pass@host:port` or `host:port:user:pass`; edit, test or
-delete it later. **Import list…** takes many at once: paste them, read the clipboard or open a
+delete it later. Editing shows the proxy as a string (without the password), and its copy button
+puts the full string, password included, on the clipboard. **Import list…** takes many at once: paste them, read the clipboard or open a
 CSV/TXT file (up to 1 MB). It recognises only formats it can read for certain: proxy strings one
 per line, a table whose header names a proxy column (Octo Browser's
 `name,proxy_url,change_ip_url` export; the change-IP links are ignored), or a table with `host`
 and `port` columns. A preview shows what will be imported; skipped lines are listed by number only,
-duplicates are left out, and the import saves all of them or none. Each capture picks a proxy (or none) on the Capture screen, starting from the
+duplicates are left out, and the import saves all of them or none. Each capture picks a proxy (or none) on the Capture screen, next to Save to, starting from the
 default proxy; Uniqueize's text rewrite always uses the default. Passwords are encrypted with the
 OS secret store and are never shown again or exported. The single proxy of 2.0.3 and earlier
 becomes the first saved proxy.
+
+**No menu bar**: the window has no File, Edit, View or Window menu on Windows and Linux. Zoom
+stays on Ctrl `=`, Ctrl `-` and Ctrl `0`; in development builds F12 and Ctrl+Shift+I open the
+developer tools. macOS keeps the app, Edit and Window menus in the system menu bar, so Cmd+C/V,
+Cmd+Q and Cmd+W work.
 
 **Release notes for 2.0.0 on macOS** must tell users of 1.x to delete the old app
 (`com.timonpx.scrapper`) themselves: it has a different bundle ID, so 2.0 installs beside it.

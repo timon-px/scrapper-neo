@@ -179,3 +179,18 @@ export function parseProxyString(input: string): ParseProxyResult {
   }
   return { ok: false, message: "This doesn't look like a proxy string" };
 }
+
+/**
+ * A proxy as a URL string, `scheme://[user[:pass]@]host:port`, with the credentials
+ * percent-encoded; `parseProxyString` reads it back.
+ */
+export function formatProxyString(
+  p: Pick<ParsedProxy, 'protocol' | 'host' | 'port'> & {
+    username?: string | undefined;
+    password?: string | undefined;
+  },
+): string {
+  const user = p.username ? encodeURIComponent(p.username) : '';
+  const pass = p.username && p.password ? `:${encodeURIComponent(p.password)}` : '';
+  return `${p.protocol}://${user ? `${user}${pass}@` : ''}${p.host}:${p.port}`;
+}

@@ -1,5 +1,6 @@
 import type { WindowBounds } from '@scrapper/contracts';
-import { BrowserWindow, nativeTheme, screen } from 'electron';
+import { app, BrowserWindow, nativeTheme, screen } from 'electron';
+import { handleAppKeys } from './menu';
 import { hardenAppWebContents, rendererDevUrl } from './security';
 import { fromMain } from './paths';
 
@@ -57,6 +58,8 @@ export function createMainWindow(opts: MainWindowOptions = {}): BrowserWindow {
   });
 
   hardenAppWebContents(win.webContents);
+  // Zoom (and dev tools in development) without a menu bar.
+  handleAppKeys(win.webContents, process.platform, !app.isPackaged);
   win.once('ready-to-show', () => {
     void Promise.resolve(opts.bounds)
       .catch(() => undefined)

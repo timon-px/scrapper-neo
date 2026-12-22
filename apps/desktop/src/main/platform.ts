@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises';
 import type { AppInfo } from '@scrapper/contracts';
-import { app, BrowserWindow, dialog, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, safeStorage, shell } from 'electron';
 import type { Platform } from './ipc/handlers';
 import type { SecretCipher } from './services/settings';
 
@@ -58,6 +58,7 @@ export function electronPlatform(logsDir: string): Platform {
     openLogs: async () => {
       await shell.openPath(logsDir);
     },
+    writeClipboard: (text) => clipboard.writeText(text),
     restart: () => {
       app.relaunch();
       app.exit(0);

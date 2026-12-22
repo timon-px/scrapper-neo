@@ -93,7 +93,9 @@ export function Dialog({
               )}
             </div>
           </div>
-          {children ? <div className="min-h-0 overflow-y-auto px-5 pt-4">{children}</div> : null}
+          {children ? (
+            <div className="min-h-0 overflow-y-auto px-5 pt-4 pb-1">{children}</div>
+          ) : null}
           {footer ? (
             <div className="flex justify-end gap-2 px-5 pt-5 pb-5">{footer}</div>
           ) : (

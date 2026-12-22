@@ -15,6 +15,7 @@ import {
   Globe,
   Link2,
   MousePointerClick,
+  Settings2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -32,6 +33,7 @@ import { ApiError, call } from '../../lib/api';
 import { folderError } from '../../lib/folder';
 import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
+import { cn } from '../../lib/utils';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
 import { RecentCaptures } from './RecentCaptures';
 
@@ -286,7 +288,7 @@ export function CaptureScreen({
           subtitle="Save a web page with all its assets for offline use"
         />
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
-          <Card padding="lg" className="flex flex-col gap-5">
+          <Card padding="lg" className="@container flex flex-col gap-5">
             <Field
               label="Page address"
               error={urlError}
@@ -353,57 +355,61 @@ export function CaptureScreen({
             </div>
 
             {initialised ? (
-              <Field label="Save to" error={dirError}>
-                <Input
-                  ref={dirRef}
-                  mono
-                  spellCheck={false}
-                  value={outputDir}
-                  onChange={(e) => {
-                    setOutputDir(e.target.value);
-                    if (dirError) setDirError(null);
-                  }}
-                  trailing={
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={<FolderOpen />}
-                      onClick={() => void browse()}
-                    >
-                      Browse
-                    </Button>
-                  }
-                />
-              </Field>
+              // Save to and Proxy share a row; they stack when the card is narrow.
+              <div
+                className={cn(
+                  'grid items-start gap-4',
+                  proxies.length > 0 &&
+                    'grid-cols-[minmax(0,1fr)_minmax(200px,248px)] @max-[34rem]:grid-cols-1',
+                )}
+              >
+                <Field label="Save to" error={dirError}>
+                  <Input
+                    ref={dirRef}
+                    mono
+                    spellCheck={false}
+                    value={outputDir}
+                    onChange={(e) => {
+                      setOutputDir(e.target.value);
+                      if (dirError) setDirError(null);
+                    }}
+                    trailing={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<FolderOpen />}
+                        onClick={() => void browse()}
+                      >
+                        Browse
+                      </Button>
+                    }
+                  />
+                </Field>
+                {proxies.length > 0 ? (
+                  <div className="flex min-w-0 items-end gap-1">
+                    <Field label="Proxy" className="min-w-0 flex-1">
+                      <Select
+                        value={selectedProxy}
+                        onValueChange={setProxyId}
+                        options={[
+                          { value: NO_PROXY, label: 'No proxy' },
+                          ...proxies.map((p) => ({ value: p.id, label: proxyLabel(p) })),
+                        ]}
+                      />
+                    </Field>
+                    <IconButton
+                      label="Manage proxies"
+                      icon={<Settings2 />}
+                      onClick={() =>
+                        void navigate({ to: '/settings/$section', params: { section: 'proxies' } })
+                      }
+                    />
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <Skeleton className="h-[58px]" />
             )}
-
-            {initialised && proxies.length > 0 ? (
-              <Field
-                label="Proxy"
-                className="w-72"
-                description={
-                  <Button
-                    variant="link"
-                    onClick={() =>
-                      void navigate({ to: '/settings/$section', params: { section: 'network' } })
-                    }
-                  >
-                    Manage proxies
-                  </Button>
-                }
-              >
-                <Select
-                  value={selectedProxy}
-                  onValueChange={setProxyId}
-                  options={[
-                    { value: NO_PROXY, label: 'No proxy' },
-                    ...proxies.map((p) => ({ value: p.id, label: proxyLabel(p) })),
-                  ]}
-                />
-              </Field>
-            ) : null}
           </Card>
 
           <Card padding="lg">

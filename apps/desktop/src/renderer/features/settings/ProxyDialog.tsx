@@ -1,12 +1,15 @@
 import {
+  formatProxyString,
   parseProxyString,
   ProxyHost,
   type ProxyProtocol,
   type PublicProxy,
 } from '@scrapper/contracts';
+import { Copy } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
+import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { notify } from '../../components/ui/toast';
@@ -43,9 +46,24 @@ const EMPTY: Form = {
   removePassword: false,
 };
 
+/**
+ * The address fields as a proxy string, without the password (it stays in its masked field);
+ * empty until the host and port are valid.
+ */
+function sourceOf(f: Pick<Form, 'protocol' | 'host' | 'port' | 'username'>): string {
+  const host = ProxyHost.safeParse(f.host);
+  if (!host.success || rangeError(f.port, 1, 65535)) return '';
+  return formatProxyString({
+    protocol: f.protocol,
+    host: host.data,
+    port: Number(f.port.trim()),
+    username: f.username || undefined,
+  });
+}
+
 function fromProxy(p: PublicProxy | null): Form {
   if (!p) return EMPTY;
-  return {
+  const f = {
     ...EMPTY,
     name: p.name,
     protocol: p.protocol,
@@ -53,6 +71,7 @@ function fromProxy(p: PublicProxy | null): Form {
     port: String(p.port),
     username: p.username ?? '',
   };
+  return { ...f, source: sourceOf(f) };
 }
 
 type Errors = Partial<Record<'source' | 'host' | 'port' | 'form', string>>;
@@ -95,7 +114,21 @@ export function ProxyDialog({
   const savedPassword = editing && proxy.hasPassword && !form.removePassword;
 
   const update = (patch: Partial<Form>, clear: Array<keyof Errors> = []) => {
-    setForm((f) => ({ ...f, ...patch }));
+    setForm((f) => {
+      const next = { ...f, ...patch };
+      // Editing the address fields rewrites the proxy string to match them.
+      const address = ['protocol', 'host', 'port', 'username'] as const;
+      if (patch.source === undefined && address.some((k) => k in patch)) {
+        next.source = sourceOf(next);
+      }
+      return next;
+    });
+    if (
+      patch.source === undefined &&
+      ['protocol', 'host', 'port', 'username'].some((k) => k in patch)
+    ) {
+      clear = [...clear, 'source'];
+    }
     if (clear.length) {
       setErrors((e) => {
         const next = { ...e };
@@ -185,6 +218,47 @@ export function ProxyDialog({
 
   const testable = Object.keys(validate(form)).length === 0;
 
+  /** Main builds the string, with the typed or saved password, and writes the clipboard. */
+  const copy = async () => {
+    try {
+      const { withPassword } = await call('proxies.copy', {
+        ...(editing ? { id: proxy.id } : {}),
+        draft: draft(),
+      });
+      notify.success('Proxy string copied', {
+        description: withPassword ? 'It includes the password.' : 'Without a password.',
+      });
+    } catch (e) {
+      notify.error(e instanceof ApiError ? e.message : "The proxy string couldn't be copied.");
+    }
+  };
+
+  // Always one line of help, so the dialog keeps its height while typing.
+  const passwordHint = !form.username ? (
+    editing && proxy.hasPassword ? (
+      'Without a username, the saved password is removed when you save.'
+    ) : (
+      'Used only with a username.'
+    )
+  ) : savedPassword ? (
+    <>
+      Saved. Leave empty to keep it, or{' '}
+      <Button variant="link" onClick={() => update({ removePassword: true })}>
+        remove it
+      </Button>
+      .
+    </>
+  ) : editing && proxy.hasPassword && !form.password ? (
+    <>
+      The saved password is removed when you save.{' '}
+      <Button variant="link" onClick={() => update({ removePassword: false })}>
+        Keep it
+      </Button>
+    </>
+  ) : (
+    'Stored encrypted and never shown again.'
+  );
+
   return (
     <Dialog
       open={open}
@@ -222,7 +296,7 @@ export function ProxyDialog({
         <Field
           label="Proxy string"
           error={errors.source}
-          description="Paste a proxy to fill in the fields below, for example socks5://user:pass@host:1080 or host:port:user:pass."
+          description="Paste a proxy to fill in the fields below, for example socks5://user:pass@host:1080 or host:port:user:pass. Copy includes the password."
         >
           <Input
             mono
@@ -232,6 +306,16 @@ export function ProxyDialog({
             value={form.source}
             onChange={(e) => applySource(e.target.value, false)}
             onBlur={(e) => applySource(e.target.value, true)}
+            className="[&_input]:pr-10"
+            trailing={
+              <IconButton
+                label="Copy proxy string"
+                icon={<Copy />}
+                size="sm"
+                disabled={!testable}
+                onClick={() => void copy()}
+              />
+            }
           />
         </Field>
         <Field label="Name" description="Optional. Without a name the list shows host:port.">
@@ -279,29 +363,7 @@ export function ProxyDialog({
               onChange={(e) => update({ username: e.target.value })}
             />
           </Field>
-          <Field
-            label="Password"
-            description={
-              savedPassword ? (
-                <>
-                  Saved. Leave empty to keep it, or{' '}
-                  <Button variant="link" onClick={() => update({ removePassword: true })}>
-                    remove it
-                  </Button>
-                  .
-                </>
-              ) : editing && proxy.hasPassword && !form.password ? (
-                <>
-                  The saved password is removed when you save.{' '}
-                  <Button variant="link" onClick={() => update({ removePassword: false })}>
-                    Keep it
-                  </Button>
-                </>
-              ) : form.username ? undefined : (
-                'Used only with a username.'
-              )
-            }
-          >
+          <Field label="Password" description={passwordHint}>
             <Input
               type="password"
               autoComplete="new-password"

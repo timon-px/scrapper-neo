@@ -66,6 +66,11 @@ export const IpcInputs = {
    * dialog's `draft`, which keeps the saved password of `id` when it has none of its own.
    */
   'proxies.test': z.object({ id: Id.optional(), draft: ProxyInput.optional() }),
+  /**
+   * Copies a proxy string to the clipboard from main, so a saved password never reaches the
+   * renderer. Same inputs as `proxies.test`.
+   */
+  'proxies.copy': z.object({ id: Id.optional(), draft: ProxyInput.optional() }),
   'filters.list': z.object({ list: FilterList.optional() }).optional(),
   'filters.create': z.object({
     list: FilterList,
@@ -250,6 +255,8 @@ export interface IpcOutputs {
   'proxies.update': PublicProxy;
   'proxies.delete': void;
   'proxies.test': { latencyMs: number; status: number };
+  /** `withPassword`: the copied string includes a password. */
+  'proxies.copy': { withPassword: boolean };
   'filters.list': FilterRule[];
   'filters.create': FilterRule;
   'filters.update': FilterRule;

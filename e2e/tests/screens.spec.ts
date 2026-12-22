@@ -21,6 +21,7 @@ const THEMES = ['light', 'dark'] as const;
 const SECTIONS = [
   'general',
   'network',
+  'proxies',
   'filters',
   'capture',
   'uniqueize',
