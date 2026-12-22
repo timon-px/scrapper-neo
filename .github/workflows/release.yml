@@ -306,7 +306,7 @@ jobs:
             # repository the tag is created on its default branch when the draft is published, and
             # the private history stays out of the notes.
             if [ "$EXTERNAL" = "true" ]; then
-              flags+=(--target "$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)")
+              flags+=(--target "$(gh repo view "$GH_REPO" --json defaultBranchRef --jq .defaultBranchRef.name)")
             else
               flags+=(--verify-tag --generate-notes)
             fi
