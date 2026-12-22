@@ -209,7 +209,10 @@ test.describe('app shell', () => {
         patch: { confirmResponsibleUse: true },
       });
       await expect(page.getByRole('heading', { level: 1, name: 'Capture' })).toBeVisible();
+      // CI screens are small: below the narrow breakpoint the sidebar collapses to icons.
+      await setViewport(app, page, 1280, 720);
       const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+      await expect(sidebar.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
       for (const theme of ['light', 'dark'] as const) {
         await setTheme(page, theme);
         await sendUpdate({ status: 'downloading', version: '9.9.9', progress: 0.42 });
@@ -227,6 +230,14 @@ test.describe('app shell', () => {
         await sendUpdate({ status: 'idle' });
         await expect(card).toHaveCount(0);
       }
+
+      // Collapsed, the card becomes an icon button named for the version.
+      await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click();
+      await sendUpdate({ status: 'ready', version: '9.9.9' });
+      await expect(
+        sidebar.getByRole('button', { name: 'Restart to install version 9.9.9' }),
+      ).toBeVisible();
+      expect((await scanA11y(page)).violations, 'collapsed ready').toEqual([]);
     } finally {
       await app.close();
     }
