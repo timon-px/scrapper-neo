@@ -2,7 +2,7 @@ import { proxyLabel, type ProxyLocation, type PublicProxy } from '@scrapper/cont
 import { useQueryClient } from '@tanstack/react-query';
 import { Globe, ListPlus, MoreHorizontal, Pencil, PlugZap, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { countryName, Flag, proxyOptionIcon } from '../../../components/ui/flag';
+import { countryName, Flag } from '../../../components/ui/flag';
 import { Spinner } from '../../../components/ui/spinner';
 import { Tooltip } from '../../../components/ui/tooltip';
 import { Badge } from '../../../components/ui/badge';
@@ -12,7 +12,14 @@ import { IconButton } from '../../../components/ui/icon-button';
 import { Field } from '../../../components/ui/input';
 import { DropdownMenu, type MenuItem } from '../../../components/ui/menu';
 import { Skeleton } from '../../../components/ui/misc';
-import { Select } from '../../../components/ui/select';
+import { NO_PROXY, ProxySelect } from '../../proxies/ProxySelect';
+import {
+  PAGE_SIZES,
+  pageCount,
+  pageOf,
+  Pagination,
+  type PageSize,
+} from '../../../components/ui/pagination';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
 import { formatRelative } from '../../../lib/format';
@@ -27,8 +34,6 @@ import { ProxyCheckResult, runCheck, type ProxyCheck } from '../ProxyTest';
 export function ProxiesSection() {
   return <ProxyList />;
 }
-
-const NO_PROXY = 'none';
 
 /** The address of a saved proxy, as in a proxy string (without credentials). */
 export function proxyAddress(p: Pick<PublicProxy, 'protocol' | 'host' | 'port'>): string {
@@ -117,6 +122,12 @@ function ProxyList() {
   const proxies = net?.proxies ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: keys.settings });
 
+  /** Paging: the page is clamped on every render, so deleting the last rows of a page is safe. */
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
+  const current = Math.min(page, pageCount(proxies.length, pageSize));
+  const visible = proxies.slice((current - 1) * pageSize, current * pageSize);
+
   /**
    * Tests proxies, three at a time: by hand, and after they are added, edited or imported (which
    * also finds where they exit). Each row shows the result; a failure says why on hover.
@@ -173,7 +184,7 @@ function ProxyList() {
             description="New captures start with it, and the text-rewrite service always uses it."
             className="w-72"
           >
-            <Select
+            <ProxySelect
               value={net?.defaultProxyId ?? NO_PROXY}
               onValueChange={(v) =>
                 void setDefault(
@@ -181,14 +192,7 @@ function ProxyList() {
                   v === NO_PROXY ? 'No default proxy' : 'Default proxy changed',
                 )
               }
-              options={[
-                { value: NO_PROXY, label: 'No proxy', icon: proxyOptionIcon(null) },
-                ...proxies.map((p) => ({
-                  value: p.id,
-                  label: proxyLabel(p),
-                  icon: proxyOptionIcon(p.location?.country),
-                })),
-              ]}
+              proxies={proxies}
             />
           </Field>
         </SettingsGroup>
@@ -227,7 +231,7 @@ function ProxyList() {
               aria-label="Saved proxies"
               className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface"
             >
-              {proxies.map((p) => {
+              {visible.map((p) => {
                 const label = proxyLabel(p);
                 const isDefault = net?.defaultProxyId === p.id;
                 const items: Array<MenuItem | 'separator'> = [
@@ -296,6 +300,21 @@ function ProxyList() {
                 );
               })}
             </ul>
+            {proxies.length > PAGE_SIZES[0] ? (
+              <Pagination
+                label="Saved proxies pages"
+                itemsLabel="proxies"
+                page={current}
+                pageSize={pageSize}
+                total={proxies.length}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  // Keep the first row in view at the new size.
+                  setPage(pageOf((current - 1) * pageSize, size));
+                  setPageSize(size);
+                }}
+              />
+            ) : null}
             <p className="text-small text-muted">
               Test opens https://example.com through the proxy and gives up after 10 seconds, then
               asks ipinfo.io, through the same proxy, where it exits. New proxies are checked when
@@ -308,6 +327,8 @@ function ProxyList() {
         open={adding || editing !== null}
         proxy={editing}
         onClose={(saved) => {
+          // A new proxy goes to the end of the list: show its page.
+          if (saved && adding) setPage(pageOf(proxies.length, pageSize));
           setAdding(false);
           setEditing(null);
           if (saved) void refresh();
@@ -320,6 +341,8 @@ function ProxyList() {
         onClose={(created) => {
           setImporting(false);
           if (created) {
+            // Imported proxies are appended: show the page where they start.
+            if (created.length) setPage(pageOf(proxies.length, pageSize));
             void refresh();
             void check(created.map((p) => p.id));
           }

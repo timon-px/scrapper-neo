@@ -123,6 +123,9 @@ its exit region, so the service sees only the proxy's address, never yours. The 
 `flag-icons` (MIT). The list shows the two-letter country code, with the full place and exit IP on hover. Beside
 it, the last test (by hand, or the check after a proxy is added, edited or imported) shows as an
 icon and, when it connected, the time it took; hover for the full result, click to copy it.
+The list is paged (10, 25 or 50 per page); a new or imported proxy opens the page it lands on.
+Wherever a proxy is picked (the Capture screen, the default proxy), the list has a search box
+that matches the name, address, protocol, username, country code or name, region, city and exit IP.
 The single proxy of 2.0.3 and earlier becomes the first saved proxy.
 
 **Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard

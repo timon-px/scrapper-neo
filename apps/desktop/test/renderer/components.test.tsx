@@ -14,7 +14,9 @@ import { EmptyState, PageHeader, Skeleton } from '../../src/renderer/components/
 import { Progress, StageStepper } from '../../src/renderer/components/ui/progress';
 import { Segmented } from '../../src/renderer/components/ui/segmented';
 import { Switch } from '../../src/renderer/components/ui/switch';
+import { pageCount, pageItems, pageOf } from '../../src/renderer/components/ui/pagination';
 import { PathText } from '../../src/renderer/components/ui/table';
+import { proxyMatches } from '../../src/renderer/features/proxies/ProxySelect';
 import { TooltipProvider } from '../../src/renderer/components/ui/tooltip';
 import { formatBytes, formatDuration, truncateMiddle } from '../../src/renderer/lib/format';
 import { matches } from '../../src/renderer/lib/shortcuts';
@@ -324,5 +326,59 @@ describe('accessibility', () => {
       </TooltipProvider>,
     );
     await expectNoAxeViolations(container);
+  });
+});
+
+describe('pagination', () => {
+  it('counts pages, finds the page of an item and picks at most 7 page buttons', () => {
+    expect(pageCount(0, 10)).toBe(1);
+    expect(pageCount(10, 10)).toBe(1);
+    expect(pageCount(11, 10)).toBe(2);
+    expect(pageOf(0, 10)).toBe(1);
+    expect(pageOf(10, 10)).toBe(2);
+    expect(pageOf(-1, 10)).toBe(1);
+    expect(pageItems(1, 1)).toEqual([1]);
+    expect(pageItems(3, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(pageItems(2, 20)).toEqual([1, 2, 3, 4, 5, 'gap', 20]);
+    expect(pageItems(10, 20)).toEqual([1, 'gap', 9, 10, 11, 'gap', 20]);
+    expect(pageItems(19, 20)).toEqual([1, 'gap', 16, 17, 18, 19, 20]);
+    for (let p = 1; p <= 20; p++) expect(pageItems(p, 20).length).toBeLessThanOrEqual(7);
+  });
+});
+
+describe('proxy search', () => {
+  const p = {
+    id: 'p1',
+    name: 'Office',
+    protocol: 'socks5' as const,
+    host: 'eu.example',
+    port: 1080,
+    username: 'alice',
+    hasPassword: true,
+    location: {
+      country: 'DE',
+      region: 'Hesse',
+      city: 'Frankfurt am Main',
+      ip: '203.0.113.7',
+      checkedAt: '2026-12-22T10:00:00.000Z',
+    },
+  };
+  it('matches every word against name, address, login, country code and name, region, city, IP', () => {
+    for (const q of [
+      'office',
+      'socks5',
+      'eu.example:1080',
+      'alice',
+      'de',
+      'germany',
+      'hesse',
+      'frankfurt main',
+      '203.0.113',
+      '  OFFICE  Germany ',
+      '',
+    ])
+      expect(proxyMatches(p, q)).toBe(true);
+    for (const q of ['france', 'office paris', 'http://']) expect(proxyMatches(p, q)).toBe(false);
+    expect(proxyMatches({ ...p, location: undefined }, 'germany')).toBe(false);
   });
 });

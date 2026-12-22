@@ -1,5 +1,4 @@
 import {
-  proxyLabel,
   type Preset,
   type ScrapeInput,
   type ScrapeOptions,
@@ -21,10 +20,9 @@ import { Button } from '../../components/ui/button';
 import { Card, CardHeader } from '../../components/ui/card';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
-import { proxyOptionIcon } from '../../components/ui/flag';
+import { NO_PROXY, ProxySelect } from '../proxies/ProxySelect';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Segmented } from '../../components/ui/segmented';
-import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
@@ -39,7 +37,6 @@ import { RecentCaptures } from './RecentCaptures';
 type Mode = 'static' | 'interactive';
 
 /** The Proxy select's value for a direct capture. */
-export const NO_PROXY = 'none';
 
 /** SCR-IN-1 copy; other cases come from `validate.url`. */
 const URL_EMPTY = 'Enter a web address';
@@ -360,17 +357,10 @@ export function CaptureScreen({
                 {proxies.length > 0 ? (
                   <div className="flex min-w-0 items-end gap-1">
                     <Field label="Proxy" className="min-w-0 flex-1">
-                      <Select
+                      <ProxySelect
                         value={selectedProxy}
                         onValueChange={setProxyId}
-                        options={[
-                          { value: NO_PROXY, label: 'No proxy', icon: proxyOptionIcon(null) },
-                          ...proxies.map((p) => ({
-                            value: p.id,
-                            label: proxyLabel(p),
-                            icon: proxyOptionIcon(p.location?.country),
-                          })),
-                        ]}
+                        proxies={proxies}
                       />
                     </Field>
                     <IconButton

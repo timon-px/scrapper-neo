@@ -593,6 +593,73 @@ describe('Settings (SET)', () => {
     expect(within(rows[0]!).queryByText(/Not checked/)).toBeNull();
   });
 
+  it('pages the saved proxies: size, clamping after a delete, and the new proxy’s page', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings/proxies', {}, (a) => {
+      a.settings.network.proxies = Array.from({ length: 23 }, (_, i) => ({
+        id: `p${i + 1}`,
+        name: `Proxy ${i + 1}`,
+        protocol: 'http' as const,
+        host: `h${i + 1}.example`,
+        port: 8000 + i,
+        hasPassword: false,
+      }));
+    });
+    await section('Proxies');
+    const list = screen.getByRole('list', { name: 'Saved proxies' });
+    const pages = screen.getByRole('navigation', { name: 'Saved proxies pages' });
+    const names = () =>
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('.font-medium')!.textContent);
+    expect(names()).toHaveLength(10);
+    expect(names()[0]).toBe('Proxy 1');
+    expect(pages).toHaveTextContent('1–10 of 23');
+    expect(within(pages).getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    expect(within(pages).getByRole('button', { name: 'Page 1' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(within(pages).getByRole('button', { name: 'Page 3' }));
+    expect(names()).toEqual(['Proxy 21', 'Proxy 22', 'Proxy 23']);
+    expect(pages).toHaveTextContent('21–23 of 23');
+    expect(within(pages).getByRole('button', { name: 'Next page' })).toBeDisabled();
+
+    // Deleting every row of the last page moves back to the page before it.
+    for (const n of [23, 22, 21]) {
+      await user.click(within(list).getByRole('button', { name: `More actions for Proxy ${n}` }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+      const confirm = await screen.findByRole('dialog', { name: 'Delete this proxy?' });
+      await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(within(list).queryByText(`Proxy ${n}`)).toBeNull());
+    }
+    await waitFor(() => expect(names()[0]).toBe('Proxy 11'));
+    expect(pages).toHaveTextContent('11–20 of 20');
+
+    // A bigger page keeps the first visible row on screen.
+    await user.click(within(pages).getByRole('combobox', { name: 'Proxies per page' }));
+    await user.click(await screen.findByRole('option', { name: '25 per page' }));
+    expect(names()).toHaveLength(20);
+    expect(pages).toHaveTextContent('1–20 of 20');
+    await user.click(within(pages).getByRole('combobox', { name: 'Proxies per page' }));
+    await user.click(await screen.findByRole('option', { name: '10 per page' }));
+
+    // A new proxy is added at the end, and its page is shown.
+    await user.click(within(pages).getByRole('button', { name: 'Page 1' }));
+    await user.click(screen.getByRole('button', { name: 'Add proxy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add proxy' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Proxy string' }),
+      'new.example:9000',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Add proxy' }));
+    await waitFor(() => expect(names()).toEqual(['new.example:9000']));
+    expect(screen.getByRole('navigation', { name: 'Saved proxies pages' })).toHaveTextContent(
+      '21–21 of 21',
+    );
+  });
+
   it('groups the settings sections under labels', async () => {
     renderApp('/settings/general');
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });

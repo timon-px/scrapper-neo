@@ -49,8 +49,26 @@ describe('Capture screen', () => {
           port: 1,
           hasPassword: false,
         },
-        { id: 'p2', name: '', protocol: 'socks5', host: 'b.local', port: 2, hasPassword: true },
+        {
+          id: 'p2',
+          name: '',
+          protocol: 'socks5',
+          host: 'b.local',
+          port: 2,
+          hasPassword: true,
+          location: {
+            country: 'US',
+            region: 'Virginia',
+            city: 'Ashburn',
+            checkedAt: '2026-12-22T10:00:00.000Z',
+          },
+        },
       ];
+      a.settings.network.proxies[0]!.location = {
+        country: 'DE',
+        region: 'Hesse',
+        checkedAt: '2026-12-22T10:00:00.000Z',
+      };
       a.settings.network.defaultProxyId = 'p1';
     });
     const input = await ready();
@@ -58,7 +76,28 @@ describe('Capture screen', () => {
     expect(proxy).toHaveTextContent('Office');
     await expectAxeClean();
     await user.click(proxy);
-    await user.click(await screen.findByRole('option', { name: 'b.local:2' }));
+    const search = await screen.findByLabelText('Search proxies');
+    expect(search).toHaveFocus();
+    // Every option has its address and where it exits; the search covers all of it.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'No proxyConnect directly',
+      'Officehttp://a.local:1 · Hesse, GermanyDE',
+      'b.local:2socks5://b.local:2 · Ashburn, Virginia, United StatesUS',
+    ]);
+    await user.type(search, 'germany');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Officehttp://a.local:1 · Hesse, GermanyDE',
+    ]);
+    await user.clear(search);
+    await user.type(search, 'nowhere');
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    expect(screen.getByText('No proxies match “nowhere”')).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, 'us socks');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(proxy).toHaveTextContent('b.local:2'));
+    expect(proxy).toHaveFocus();
     await user.type(input, 'example.com');
     await user.click(screen.getByRole('button', { name: /Start capture/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/J1'));
