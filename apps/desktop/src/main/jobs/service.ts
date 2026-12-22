@@ -13,6 +13,7 @@ import {
   type LogLevel,
   type ScrapeInput,
   type UniqueizeInput,
+  usedProxyLog,
 } from '@scrapper/contracts';
 import { checkDirectory, normalizeUrl, prepareOutputDirectory } from '@scrapper/engine';
 import type { HostJob, HostToMain } from '../../engine-host/protocol';
@@ -132,13 +133,14 @@ export class JobService {
     }
     this.deps.settings.assertProxy(input.proxyId);
     const filters = this.deps.filters.snapshot();
+    const proxy = this.deps.settings.usedProxy(input.proxyId);
     const stored: ScrapeInput = { ...input, url: url.normalized };
     const job = this.insert({
       type: 'scrape',
       mode: input.mode,
       title: url.host,
       input: stored,
-      options: { ...input.options, filters },
+      options: { ...input.options, filters, ...(proxy ? { proxy } : {}) },
       outputDir: null,
       presetId: input.presetId,
       parentJobId: input.parentJobId,
@@ -302,6 +304,7 @@ export class JobService {
     this.live.set(id, this.createLive(id));
     let job: HostJob;
     if (dto.type === 'scrape') {
+      this.logProxy(id, dto);
       const options = dto.options as { filters?: FilterSnapshot };
       job = {
         type: 'scrape',
@@ -322,6 +325,18 @@ export class JobService {
     }
     this.progress(id, { stage: dto.type === 'scrape' ? 'fetching' : 'rewriting', ratio: 0 });
     this.deps.host.run(id, job);
+  }
+
+  /** Logs the proxy a capture connects through, as it is now (it may have changed since). */
+  private logProxy(id: string, job: JobDTO): void {
+    const proxyId = (job.input as ScrapeInput).proxyId;
+    let line: string;
+    try {
+      line = usedProxyLog(this.deps.settings.usedProxy(proxyId));
+    } catch {
+      line = usedProxyLog(job.proxy);
+    }
+    this.log(id, 'info', line);
   }
 
   private createLive(jobId: string): Live {
@@ -597,6 +612,7 @@ export class JobService {
     this.running.add(id);
     this.live.set(id, this.createLive(id));
     this.log(id, 'info', 'Retrying failed assets');
+    this.logProxy(id, job);
     this.progress(id, { stage: 'downloading', ratio: 0 });
     this.deps.host.run(id, {
       type: 'scrape-retry',

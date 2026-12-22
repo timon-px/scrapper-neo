@@ -84,6 +84,22 @@ describe('History (HIS)', () => {
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(4));
   });
 
+  it('shows the proxy of a capture that went through one, and nothing for a direct one', async () => {
+    renderApp('/history', {}, (api) => {
+      seed(api);
+      api.jobs[0] = {
+        ...api.jobs[0]!,
+        proxy: { name: '', protocol: 'socks5', host: 'home.local', port: 1080 },
+      };
+    });
+    const rows = await screen.findAllByRole('row', { name: /.example$/ });
+    expect(within(rows[0]!).getAllByText('home.local:1080').length).toBeGreaterThan(0);
+    expect(rows[0]!.querySelectorAll('[data-used-proxy]')[0]).toHaveTextContent(
+      'Proxy: home.local:1080',
+    );
+    expect(rows[1]!.querySelector('[data-used-proxy]')).toBeNull();
+  });
+
   it('shows a filtered empty state', async () => {
     const user = userEvent.setup();
     renderApp('/history', {}, seed);

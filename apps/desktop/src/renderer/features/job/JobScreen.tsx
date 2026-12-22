@@ -36,6 +36,7 @@ import { formatBytes, formatDuration, formatNumber, formatRelative } from '../..
 import { keys, useCaptureState, useJob } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
+import { UsedProxyTag, usedProxyText } from '../proxies/UsedProxy';
 import { JobTabs } from './JobTabs';
 
 const ACTIVE = new Set(['queued', 'running', 'awaiting_capture']);
@@ -78,6 +79,11 @@ export function jobMeta(job: JobDTO): string {
 export function summaryText(job: JobDTO, outputs: JobOutput[]): string {
   const s = job.summary;
   const lines = [`${job.title} — ${job.status}`, jobMeta(job)];
+  if (job.type === 'scrape') {
+    lines.push(
+      job.proxy ? `Proxy: ${usedProxyText(job.proxy).replace(/^Through /, '')}` : 'Proxy: none',
+    );
+  }
   if (job.outputDir) lines.push(`Output: ${job.outputDir}`);
   if (s) {
     if (job.type === 'scrape') {
@@ -250,7 +256,17 @@ function Header({
             <h1 className="truncate text-display text-fg">{job.title}</h1>
             <StatusPill status={job.status} errorCode={job.error?.code} />
           </div>
-          <p className="tabular mt-0.5 text-body text-muted">{jobMeta(job)}</p>
+          <p className="tabular mt-0.5 flex min-w-0 items-center text-body text-muted">
+            <span className="shrink-0">{jobMeta(job)}</span>
+            {job.type === 'scrape' ? (
+              <>
+                <span aria-hidden className="shrink-0">
+                  &nbsp;·&nbsp;
+                </span>
+                <UsedProxyTag proxy={job.proxy} direct />
+              </>
+            ) : null}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {job.status === 'awaiting_capture' ? null : active ? (

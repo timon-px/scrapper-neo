@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { canPreview, openFolder, openPreview } from '../../app/events';
+import { UsedProxyTag } from '../proxies/UsedProxy';
 import { StatusPill } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -350,9 +351,8 @@ export function HistoryScreen() {
                 <Th className="w-32">Status</Th>
                 <Th>Title</Th>
                 <Th className="w-40 max-[1000px]:hidden">Type</Th>
-                <Th className="w-56">Result</Th>
+                <Th className="w-52">Result</Th>
                 <Th className="w-28">Started</Th>
-                <Th className="w-24 max-[1000px]:hidden">Duration</Th>
                 <Th className="w-28">
                   <span className="sr-only">Actions</span>
                 </Th>
@@ -485,20 +485,32 @@ function HistoryRow({
       </Td>
       <Td>
         <span className="block truncate font-medium text-fg">{job.title}</span>
-        <span className="block truncate font-mono text-code text-muted">
-          <span className="min-[1000px]:hidden">{typeLabel(job)} · </span>
-          {secondLine(job)}
+        <span className="flex min-w-0 items-center gap-2 text-muted">
+          <span className="min-w-0 truncate font-mono text-code">
+            <span className="min-[1000px]:hidden">{typeLabel(job)} · </span>
+            {secondLine(job)}
+          </span>
+          {/* While the Type column is hidden, the proxy (if any) follows the address. */}
+          <UsedProxyTag proxy={job.proxy} compact className="shrink-0 min-[1000px]:hidden" />
         </span>
       </Td>
-      <Td className="text-muted max-[1000px]:hidden">{typeLabel(job)}</Td>
+      <Td className="text-muted max-[1000px]:hidden">
+        <span className="block truncate">{typeLabel(job)}</span>
+        {/* The proxy a capture went through; nothing for a direct one. */}
+        <UsedProxyTag proxy={job.proxy} className="flex max-w-full text-small" />
+      </Td>
       <Td className="tabular text-muted">{resultText(job)}</Td>
+      {/* Started, with how long the job took below it (the Title column gets the room). */}
       <Td className="tabular text-muted">
         <Tooltip content={new Date(started).toLocaleString()}>
-          <span>{formatRelative(started)}</span>
+          <span className="block truncate">{formatRelative(started)}</span>
         </Tooltip>
-      </Td>
-      <Td className="tabular text-muted max-[1000px]:hidden">
-        {job.summary ? formatDuration(job.summary.durationMs) : '—'}
+        {job.summary ? (
+          <span className="block truncate text-small text-muted">
+            <span className="sr-only">Took </span>
+            {formatDuration(job.summary.durationMs)}
+          </span>
+        ) : null}
       </Td>
       <Td onClick={(e) => e.stopPropagation()}>
         <span className="flex items-center justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">

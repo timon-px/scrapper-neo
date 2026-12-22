@@ -18,6 +18,7 @@ import {
   type SecretKey,
   type Settings,
   type SettingsSection,
+  type UsedProxy,
 } from '@scrapper/contracts';
 import type { EngineNetSettings, TextRewriteConfig } from '@scrapper/engine';
 import { isAllowedEndpoint } from '@scrapper/engine';
@@ -376,6 +377,19 @@ export class SettingsService {
         issues: [{ path: ['proxyId'], message: 'Unknown proxy' }],
       });
     }
+  }
+
+  /** What a job records of the proxy it uses (no credentials); undefined without one. */
+  usedProxy(id: string | undefined): UsedProxy | undefined {
+    if (!id) return undefined;
+    const p = this.proxy(id);
+    return {
+      name: p.name,
+      protocol: p.protocol,
+      host: p.host,
+      port: p.port,
+      ...(p.location ? { location: p.location } : {}),
+    };
   }
 
   /** The id of the default proxy, if any. */

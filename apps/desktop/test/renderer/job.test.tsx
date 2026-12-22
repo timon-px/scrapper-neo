@@ -88,6 +88,43 @@ describe('Job detail', () => {
     expect(within(pages).getByText('Saved')).toBeInTheDocument();
   });
 
+  it('shows the proxy a capture went through, with its address and place on hover', async () => {
+    const user = userEvent.setup();
+    const proxy = {
+      name: 'Office',
+      protocol: 'http' as const,
+      host: 'office.local',
+      port: 3128,
+      location: { country: 'DE', city: 'Berlin', checkedAt: '2026-12-22T10:00:00.000Z' },
+    };
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [job({ proxy })];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    const tag = screen.getByText('Office').closest('[data-used-proxy]')!;
+    expect(tag).toHaveTextContent('Proxy: Office');
+    expect(tag.querySelector('img[data-country="DE"]')).not.toBeNull();
+    await user.hover(tag);
+    expect(
+      (await screen.findAllByText('Through Office · http://office.local:3128 · Berlin, Germany'))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(summaryText(job({ proxy }), [])).toContain(
+      'Proxy: Office · http://office.local:3128 · Berlin, Germany',
+    );
+    expect(summaryText(job(), [])).toContain('Proxy: none');
+  });
+
+  it('says "No proxy" for a direct capture', async () => {
+    renderApp('/jobs/J1', {}, (api) => {
+      api.jobs = [job()];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'shop.example' });
+    expect(screen.getByText('No proxy').closest('[data-used-proxy]')).toHaveTextContent(
+      'Proxy: No proxy',
+    );
+  });
+
   it('assets tab sorts failed rows first and filters by status', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/jobs/J1', {}, (fake) => {

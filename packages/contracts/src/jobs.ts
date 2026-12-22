@@ -11,6 +11,7 @@ import type {
 } from './enums';
 import { ScrapeMode } from './enums';
 import type { AppError } from './errors';
+import type { UsedProxy } from './proxy';
 import { LinkPlaceholder, TransformFlags } from './settings';
 
 export const ScrapeOptions = z.object({
@@ -84,6 +85,8 @@ export interface JobDTO {
   input: ScrapeInput | UniqueizeInput;
   options: unknown;
   outputDir?: string;
+  /** A capture's proxy as it was when the capture was created; absent for a direct capture. */
+  proxy?: UsedProxy;
   summary?: JobSummary;
   error?: Pick<AppError, 'code' | 'message'>;
   parentJobId?: string;

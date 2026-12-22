@@ -1,4 +1,4 @@
-import { proxyLabel, type PublicProxy } from '@scrapper/contracts';
+import { proxyAddress, proxyLabel, type PublicProxy } from '@scrapper/contracts';
 import { Command as C } from 'cmdk';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { Popover as P } from 'radix-ui';
@@ -9,11 +9,6 @@ import { cn } from '../../lib/utils';
 
 /** The value of "No proxy" in a proxy picker. */
 export const NO_PROXY = 'none';
-
-/** "http://host:port" (no credentials). */
-function address(p: Pick<PublicProxy, 'protocol' | 'host' | 'port'>): string {
-  return `${p.protocol}://${p.host}:${p.port}`;
-}
 
 /** "Frankfurt am Main, Hesse, Germany" without repeats; empty when the exit is unknown. */
 export function proxyPlace(p: Pick<PublicProxy, 'location'>): string {
@@ -33,7 +28,7 @@ export function proxyMatches(p: PublicProxy, query: string): boolean {
   if (words.length === 0) return true;
   const haystack = [
     proxyLabel(p),
-    address(p),
+    proxyAddress(p),
     p.username,
     p.location?.country,
     proxyPlace(p),
@@ -156,7 +151,7 @@ export function ProxySelect({
                   selected={p.id === value}
                   icon={proxyOptionIcon(p.location?.country)}
                   title={proxyLabel(p)}
-                  detail={[address(p), proxyPlace(p)].filter(Boolean).join(' · ')}
+                  detail={[proxyAddress(p), proxyPlace(p)].filter(Boolean).join(' · ')}
                   code={p.location?.country}
                   onSelect={choose}
                 />

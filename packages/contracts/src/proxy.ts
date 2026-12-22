@@ -75,6 +75,31 @@ export function proxyLabel(p: Pick<ProxyFields, 'name' | 'host' | 'port'>): stri
   return p.name.trim() || `${p.host}:${p.port}`;
 }
 
+/**
+ * The proxy a capture went through, as it was saved when the capture was created: it stays
+ * readable after the proxy is renamed, changed or deleted. Never holds credentials.
+ */
+export const UsedProxy = ProxyFields.pick({
+  name: true,
+  protocol: true,
+  host: true,
+  port: true,
+}).extend({ location: ProxyLocation.optional() });
+export type UsedProxy = z.infer<typeof UsedProxy>;
+
+/** "http://host:port" (no credentials). */
+export function proxyAddress(p: Pick<ProxyFields, 'protocol' | 'host' | 'port'>): string {
+  return `${p.protocol}://${p.host}:${p.port}`;
+}
+
+/** The log line for the proxy of a capture: which one, its address and where it exits. */
+export function usedProxyLog(p: UsedProxy | undefined): string {
+  if (!p) return 'No proxy: connecting directly';
+  const name = p.name.trim();
+  const where = p.location ? `, exits in ${p.location.country}` : '';
+  return `Proxy: ${name ? `${name} (${proxyAddress(p)})` : proxyAddress(p)}${where}`;
+}
+
 export interface ParsedProxy {
   protocol: ProxyProtocol;
   host: string;

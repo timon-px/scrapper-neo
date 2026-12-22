@@ -128,6 +128,10 @@ imported proxy opens the page it lands on. Tick proxies (or a whole page, then "
 delete many, or all, at once.
 Wherever a proxy is picked (the Capture screen, the default proxy), the list has a search box
 that matches the name, address, protocol, username, country code or name, region, city and exit IP.
+Each capture records the proxy it went through (name, address and exit country, never the
+credentials), so it stays readable after the proxy is renamed or deleted: the job page shows it
+(or "No proxy") next to the start time, History shows it under the capture's type, the copied
+summary includes it, and the job log starts with it.
 The single proxy of 2.0.3 and earlier becomes the first saved proxy.
 
 **Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard

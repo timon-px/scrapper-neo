@@ -242,6 +242,58 @@ describe('JobService with a scripted host', () => {
     expect(h.settings.defaultProxyId()).toBe(office.id);
   });
 
+  it('records and logs the proxy of a capture, without credentials, kept after the proxy changes', async () => {
+    const office = h.settings.createProxy({
+      name: 'Office',
+      protocol: 'http',
+      host: 'office.local',
+      port: 3128,
+      username: 'u',
+      password: 'pw',
+    });
+    h.settings.setProxyLocation(office.id, {
+      country: 'DE',
+      city: 'Berlin',
+      checkedAt: '2026-12-22T10:00:00.000Z',
+    });
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+      proxyId: office.id,
+    });
+    const used = {
+      name: 'Office',
+      protocol: 'http',
+      host: 'office.local',
+      port: 3128,
+      location: { country: 'DE', city: 'Berlin', checkedAt: '2026-12-22T10:00:00.000Z' },
+    };
+    expect(job.proxy).toEqual(used);
+    host.finish(job.id);
+    expect(h.jobs.logs(job.id).items.map((l) => l.message)).toContain(
+      'Proxy: Office (http://office.local:3128), exits in DE',
+    );
+    // Renaming and deleting the proxy leaves the record as it was.
+    h.settings.updateProxy(office.id, { name: 'Renamed' });
+    h.settings.deleteProxy(office.id);
+    expect(h.jobs.get(job.id).job.proxy).toEqual(used);
+    expect(JSON.stringify(h.jobs.get(job.id).job)).not.toMatch(/"username"|"password"|passwordEnc/);
+
+    const direct = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+    });
+    expect(direct.proxy).toBeUndefined();
+    host.finish(direct.id);
+    expect(h.jobs.logs(direct.id).items.map((l) => l.message)).toContain(
+      'No proxy: connecting directly',
+    );
+  });
+
   it('refuses a capture with an unknown proxy and fails a queued one whose proxy was deleted', async () => {
     const bad = await failure(() =>
       h.jobs.createScrape({
@@ -397,7 +449,9 @@ describe('JobService with a scripted host', () => {
       const logBatches = h.events
         .filter((e) => e.event === 'job.log')
         .map((e) => (e.payload as JobLog[]).map((l) => l.message));
-      expect(logBatches).toEqual([['log 1', 'log 2', 'log 3', 'log 4']]); // debug not persisted by default
+      expect(logBatches).toEqual([
+        ['No proxy: connecting directly', 'log 1', 'log 2', 'log 3', 'log 4'],
+      ]); // debug not persisted by default
       expect(h.jobs.assets(job.id).items).toHaveLength(1);
       host.send({
         kind: 'event',

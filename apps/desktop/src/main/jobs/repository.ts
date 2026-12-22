@@ -1,5 +1,6 @@
 import {
   JobSummary,
+  UsedProxy,
   type AppError,
   type AssetStatus,
   type AssetType,
@@ -95,6 +96,12 @@ export class JobRepository {
     const summary = r.summaryJson
       ? JobSummary.safeParse(parseJson(r.summaryJson, null, this.warn))
       : undefined;
+    const options = parseJson<unknown>(r.optionsJson, {}, this.warn);
+    // A capture saves its proxy in its options when it is created.
+    const proxy =
+      r.type === 'scrape' && options && typeof options === 'object' && 'proxy' in options
+        ? UsedProxy.safeParse(options.proxy)
+        : undefined;
     return {
       id: r.id,
       type: r.type,
@@ -102,8 +109,9 @@ export class JobRepository {
       status: r.status,
       title: r.title,
       input: parseJson(r.inputJson, {} as JobDTO['input'], this.warn),
-      options: parseJson(r.optionsJson, {}, this.warn),
+      options,
       ...(r.outputDir ? { outputDir: r.outputDir } : {}),
+      ...(proxy?.success ? { proxy: proxy.data } : {}),
       ...(summary?.success ? { summary: summary.data } : {}),
       ...(r.errorCode
         ? { error: { code: r.errorCode as AppError['code'], message: r.errorMessage ?? '' } }
