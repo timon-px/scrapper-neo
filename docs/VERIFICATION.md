@@ -11,7 +11,7 @@ are marked **pending (release)**.
 | --- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
 | 1   | Functional coverage      | Every PART 4 feature implemented; every PART 7 acceptance criterion mapped to passing tests (below)       |
 | 2   | Parity                   | All parity rules covered by unit or golden tests                                                          |
-| 3   | Workflow (journeys 1–12) | Pass on Windows locally; CI runs them on Windows, macOS and Linux                                         |
+| 3   | Workflow (journeys 1–12) | Pass on Windows, macOS and Linux (GitHub Actions run 50950987137)                                         |
 | 4   | Architecture             | Pass                                                                                                      |
 | 5   | Data                     | Pass                                                                                                      |
 | 6   | API (IPC)                | Pass                                                                                                      |
@@ -164,7 +164,11 @@ I-18 also run through the app in E2E.
 `pnpm e2e` on Windows: 29 passed, among them journeys 1–12 (`shell`, `capture`, `interactive`,
 `uniqueize`, `settings`, `history`, `keyboard`, `theme`, `edition`, `recovery` specs). The CI
 `e2e` job runs the same suite on `windows-latest`, `macos-latest` and `ubuntu-latest` (under
-`xvfb-run`).
+`xvfb-run`): all green in run 50950987137, together with the check job (lint, typecheck, format,
+coverage thresholds, build, edition check, audit, engine performance) and the packaged smoke test
+for both editions on all three OSes. On Linux, proxy authentication in the capture window is not
+checked (no usable secret store on the runner; see DECISIONS); the discard journey has passed on
+its retry twice there.
 
 ## 4. Architecture
 
