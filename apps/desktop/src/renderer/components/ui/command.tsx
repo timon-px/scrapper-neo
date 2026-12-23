@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { overlayClass } from './dialog';
 import { Kbd } from './kbd';
+import { TruncatedText } from './truncated-text';
 
 export interface CommandEntry {
   id: string;
@@ -79,7 +80,7 @@ export function CommandDialog({
                         )}
                       >
                         {e.icon}
-                        <span className="flex-1 truncate">{e.label}</span>
+                        <TruncatedText className="flex-1">{e.label}</TruncatedText>
                         {e.shortcut ? <Kbd>{e.shortcut}</Kbd> : null}
                       </C.Item>
                     ))}

@@ -13,6 +13,7 @@ import { ToggleSwitch } from '../../../components/ui/switch';
 import { Tabs } from '../../../components/ui/tabs';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
+import { TruncatedText } from '../../../components/ui/truncated-text';
 
 export const INVALID_SELECTOR = 'Not a valid CSS selector';
 
@@ -143,13 +144,18 @@ function RuleList({ list }: { list: FilterList }) {
                 aria-label={`Enabled: ${r.value}`}
               />
               <div className="min-w-0 flex-1">
-                <p
+                <TruncatedText
+                  as="p"
                   data-selectable
-                  className={`truncate font-mono text-code ${r.enabled ? 'text-fg' : 'text-muted line-through'}`}
+                  className={`font-mono text-code ${r.enabled ? 'text-fg' : 'text-muted line-through'}`}
                 >
                   {r.value}
-                </p>
-                {r.note ? <p className="truncate text-small text-muted">{r.note}</p> : null}
+                </TruncatedText>
+                {r.note ? (
+                  <TruncatedText as="p" className="text-small text-muted">
+                    {r.note}
+                  </TruncatedText>
+                ) : null}
               </div>
               {r.builtin ? (
                 <Badge tone="neutral">Built-in</Badge>

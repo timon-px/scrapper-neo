@@ -2,6 +2,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { Select as S } from 'radix-ui';
 import { forwardRef, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
+import { TruncatedText } from './truncated-text';
 
 export interface SelectOption<V extends string = string> {
   value: V;
@@ -41,7 +42,7 @@ function item<V extends string>(o: SelectOption<V>) {
         {o.icon ? (
           <span className="flex min-w-0 items-center gap-2">
             {o.icon}
-            <span className="truncate">{o.label}</span>
+            <TruncatedText>{o.label}</TruncatedText>
           </span>
         ) : (
           o.label

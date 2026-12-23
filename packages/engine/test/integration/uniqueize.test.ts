@@ -464,6 +464,34 @@ describe('runUniqueize', () => {
     expect((await readdir(root)).filter((f) => f.startsWith('.'))).toEqual([]);
   });
 
+  it('saves under chosen names and processes a result again under a longer name', async () => {
+    const root = fresh();
+    const site = await writeSite(join(root, 'landing'), BASIC);
+    const zip = await writeZip(join(root, 'offer.zip'), BASIC);
+    const first = await runUniqueize(
+      {
+        ...input([site, zip], root),
+        input: {
+          ...input([site, zip], root).input,
+          outputNames: { [site]: 'spring sale', [zip]: 'promo' },
+        },
+      },
+      { rng: seededRng(5) },
+    );
+    expect(first.status).toBe('succeeded');
+    expect((await readdir(root)).sort()).toEqual([
+      'landing',
+      'offer.zip',
+      'promo.zip',
+      'spring sale',
+    ]);
+    // A result taken as a source again keeps its name and gets the suffix on top.
+    const again = join(root, 'spring sale');
+    await runUniqueize(input([again], root), { rng: seededRng(6) });
+    expect(await readdir(root)).toContain('spring sale-unique');
+    expect(Object.keys(await readSite(again))).toContain('index.html');
+  });
+
   it('reports a site without index.html and carries on with the others', async () => {
     const root = fresh();
     const bad = await writeSite(join(root, 'php-only'), { 'index.php': '<?php ?>' });

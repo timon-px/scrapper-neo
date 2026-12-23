@@ -149,7 +149,11 @@ Optional: the colour micro-shift in inline styles and Latin↔Cyrillic look-alik
 collapsed Advanced section, saved in presets, sets the excluded folders (copied byte for byte;
 `send` by default), the extra attribute chance (30 %), the file types to rename and the names
 never renamed (`favicon.ico`). A folder becomes `<name>-unique` and an archive
-`<name>-unique.zip`, next to the first site unless another folder (outside the sites) is chosen;
+`<name>-unique.zip` (a result processed again gets a second `-unique`, so it never takes another
+result's name), next to the first site unless another folder (outside the sites) is chosen.
+The Save as column shows each result's name; click it to choose another (an archive keeps
+`.zip`), and names a system can't write or that clash with a site or another result are
+flagged before the run;
 Replace it or Add a number decides what happens to an earlier result. The originals are never
 changed, and each result is written under a temporary name and then moved into place. 2.0.6
 replaced the per-file transforms with these site steps and removed the experimental AI text

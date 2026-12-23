@@ -6,6 +6,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { countryName, proxyOptionIcon } from '../../components/ui/flag';
 import { useLayerState } from '../../components/ui/layer';
 import { cn } from '../../lib/utils';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 /** The value of "No proxy" in a proxy picker. */
 export const NO_PROXY = 'none';
@@ -100,7 +101,7 @@ export function ProxySelect({
         >
           <span className="flex min-w-0 items-center gap-2">
             {proxyOptionIcon(selected ? selected.location?.country : null)}
-            <span className="truncate">{selected ? proxyLabel(selected) : 'No proxy'}</span>
+            <TruncatedText>{selected ? proxyLabel(selected) : 'No proxy'}</TruncatedText>
           </span>
           <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden />
         </button>
@@ -214,11 +215,11 @@ function Option({
     >
       {icon}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className={cn('truncate', selected && 'font-medium text-accent')}>
+        <TruncatedText className={cn(selected && 'font-medium text-accent')} tooltip={title}>
           {title}
           {selected ? <span className="sr-only"> (selected)</span> : null}
-        </span>
-        <span className="truncate text-small text-muted">{detail}</span>
+        </TruncatedText>
+        <TruncatedText className="text-small text-muted">{detail}</TruncatedText>
       </span>
       {/* Country code, or a dash when where it exits is unknown; empty for "No proxy". */}
       <span

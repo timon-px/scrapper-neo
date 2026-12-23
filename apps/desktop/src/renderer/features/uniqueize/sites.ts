@@ -1,4 +1,9 @@
-import { MAX_SITE_SOURCES, type SiteCheck, type SiteProblem } from '@scrapper/contracts';
+import {
+  MAX_SITE_SOURCES,
+  outputNameError,
+  type SiteCheck,
+  type SiteProblem,
+} from '@scrapper/contracts';
 import type { Tone } from '../../components/ui/badge';
 
 /** Sites per job. */
@@ -21,6 +26,8 @@ export interface SiteRow {
   reason?: SiteProblem;
   /** The row-level message. */
   error?: string;
+  /** The result name the user chose, without an archive's `.zip` (unset: `<name>-unique`). */
+  customName?: string;
 }
 
 /** Splits a path on `/` or `\` into the last name and its folder. */
@@ -39,11 +46,79 @@ export function splitPath(path: string): { name: string; folder: string } {
 export const guessKind = (path: string): SiteRow['kind'] =>
   /\.zip$/i.test(path) ? 'zip' : 'folder';
 
-/** The engine's naming: `landing` → `landing-unique`, `offer.zip` → `offer-unique.zip`. */
+/** An archive's extension as written (`.zip`, `.ZIP`), or '' for a folder. */
+export const extOf = (name: string, kind: SiteRow['kind']): string =>
+  kind === 'zip' && /\.zip$/i.test(name) ? name.slice(-4) : '';
+
+/** The default result name without the extension: `landing` → `landing-unique`. */
+export function defaultBase(name: string, kind: SiteRow['kind']): string {
+  const ext = extOf(name, kind);
+  return `${ext ? name.slice(0, -ext.length) : name}-unique`;
+}
+
+/**
+ * The engine's naming: `landing` → `landing-unique`, `offer.zip` → `offer-unique.zip`. The
+ * suffix is only added, never stripped (`landing-unique-2` → `landing-unique-2-unique`).
+ */
 export function uniqueName(name: string, kind: SiteRow['kind']): string {
-  const ext = kind === 'zip' && /\.zip$/i.test(name) ? name.slice(-4) : '';
-  const base = (ext ? name.slice(0, -4) : name).replace(/-unique(?:-\d+)?$/, '');
-  return `${base}-unique${ext}`;
+  return defaultBase(name, kind) + extOf(name, kind);
+}
+
+export interface PlannedName {
+  /** The result's name as it will be written (with an archive's extension). */
+  name: string;
+  /** Why the chosen name can't be used. */
+  error?: string;
+}
+
+/**
+ * The names the engine will give the ready rows' results in `dir` (planOutputs without the
+ * disk checks): chosen names are claimed first; default names that repeat, or that would be a
+ * listed site, get `-2`, `-3`, …; a chosen name that is invalid, repeated or a listed site is
+ * an error.
+ */
+export function planNames(
+  rows: readonly SiteRow[],
+  dir: string,
+  platform: string,
+): Map<string, PlannedName> {
+  const sep = platform === 'win32' ? '\\' : '/';
+  const join = (name: string) => (/[\\/]$/.test(dir) ? dir + name : dir + sep + name);
+  const ready = rows.filter((r) => r.state === 'ok');
+  const sites = new Set(ready.map((r) => pathKey(r.path.replace(/[\\/]+$/, ''), platform)));
+  const key = (name: string) => pathKey(join(name), platform);
+  const chosenCount = new Map<string, number>();
+  for (const r of ready) {
+    if (r.customName === undefined) continue;
+    const k = key(r.customName + extOf(r.name, r.kind));
+    chosenCount.set(k, (chosenCount.get(k) ?? 0) + 1);
+  }
+  const taken = new Set(chosenCount.keys());
+  const out = new Map<string, PlannedName>();
+  for (const r of ready) {
+    const ext = extOf(r.name, r.kind);
+    if (r.customName !== undefined) {
+      const name = r.customName + ext;
+      const error =
+        outputNameError(r.customName) ??
+        (sites.has(key(name))
+          ? 'A site in the list has this name'
+          : (chosenCount.get(key(name)) ?? 0) > 1
+            ? 'Another site is saved under this name'
+            : undefined);
+      out.set(r.id, error ? { name, error } : { name });
+      continue;
+    }
+    const base = defaultBase(r.name, r.kind);
+    for (let n = 1; ; n++) {
+      const name = `${base}${n > 1 ? `-${n}` : ''}${ext}`;
+      if (taken.has(key(name)) || sites.has(key(name))) continue;
+      taken.add(key(name));
+      out.set(r.id, { name });
+      break;
+    }
+  }
+  return out;
 }
 
 /** Path comparison key: case-insensitive on Windows and macOS (like the engine's checks). */

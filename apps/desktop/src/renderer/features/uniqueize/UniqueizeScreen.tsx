@@ -1,9 +1,11 @@
-import type { UniqueizeInput, UniqueizeOptions } from '@scrapper/contracts';
+import { outputNameError, type UniqueizeInput, type UniqueizeOptions } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
   ArrowRight,
   File,
+  Pencil,
+  RotateCcw,
   FileArchive,
   Folder,
   FolderOpen,
@@ -22,6 +24,7 @@ import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Spinner } from '../../components/ui/spinner';
+import { TruncatedText } from '../../components/ui/truncated-text';
 import { PathText, TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
@@ -36,14 +39,18 @@ import { ChangeFields, CollisionField, uniqueizeOptionsError } from './ChangeFie
 import {
   applyCheck,
   contentsText,
+  defaultBase,
   DUPLICATE_MS,
+  extOf,
   guessKind,
   MAX_SITES,
   partitionNew,
   pathKey,
+  planNames,
   rowStatus,
   splitPath,
   uniqueName,
+  type PlannedName,
   type SiteRow,
 } from './sites';
 
@@ -81,6 +88,8 @@ export function UniqueizeScreen({
   const dirRef = useRef<HTMLInputElement>(null);
   const rowsRef = useRef(rows);
   const nextId = useRef(0);
+  /** Chosen names of a re-run job, applied to its rows when they are added. */
+  const pendingNames = useRef<Record<string, string>>({});
   useEffect(() => {
     rowsRef.current = rows;
   });
@@ -163,6 +172,7 @@ export function UniqueizeScreen({
       ...splitPath(p),
       kind: guessKind(p),
       state: 'checking',
+      ...(pendingNames.current[p] !== undefined ? { customName: pendingNames.current[p] } : {}),
     }));
     setRows((r) => [...r, ...newRows, ...dupRows]);
     if (dupRows.length) dropTransient(dupRows.map((d) => d.id));
@@ -211,6 +221,7 @@ export function UniqueizeScreen({
         const input = job.input as UniqueizeInput;
         setOptions(input.options);
         setPresetId(undefined);
+        pendingNames.current = input.outputNames ?? {};
         setOutputDir(input.outputDir);
         setDirTouched(true);
         setDirError('The original output folder no longer exists — choose a new one');
@@ -296,16 +307,34 @@ export function UniqueizeScreen({
   const listed = rows.filter((r) => r.state !== 'duplicate');
   const checking = rows.some((r) => r.state === 'checking');
   const optionsError = options ? uniqueizeOptionsError(options) : undefined;
+  const names = planNames(rows, targetDir, platform);
+  const nameErrors = [...names.values()].filter((p) => p.error).length;
+  const rename = (id: string, customName: string | undefined) =>
+    setRows((rs) =>
+      rs.map((r) => {
+        if (r.id !== id) return r;
+        const { customName: _old, ...rest } = r;
+        return customName === undefined ? rest : { ...rest, customName };
+      }),
+    );
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (!options || submitting || ready.length === 0 || checking || optionsError) return;
+    if (!options || submitting || ready.length === 0 || checking || optionsError || nameErrors)
+      return;
     if (!(await checkDir(targetDir))) return dirRef.current?.focus();
     setSubmitting(true);
     try {
       const { job } = await call('jobs.createUniqueize', {
         sources: ready.map((r) => r.path),
         outputDir: targetDir,
+        ...(ready.some((r) => r.customName !== undefined)
+          ? {
+              outputNames: Object.fromEntries(
+                ready.flatMap((r) => (r.customName !== undefined ? [[r.path, r.customName]] : [])),
+              ),
+            }
+          : {}),
         options,
         ...(current.preset && !current.edited ? { presetId: current.preset.id } : {}),
         ...(fromJobId || rerunJobId ? { parentJobId: fromJobId ?? rerunJobId } : {}),
@@ -324,7 +353,6 @@ export function UniqueizeScreen({
 
   useShortcuts([{ keys: 'Mod+Enter', label: 'Uniqueize', run: () => void submit() }]);
 
-  const examples = ready[0] ? [ready[0]] : EXAMPLES;
   const n = ready.length;
 
   return (
@@ -353,12 +381,19 @@ export function UniqueizeScreen({
             />
             {rows.length > 0 ? (
               <>
-                <SiteTable rows={rows} onRemove={(id) => removeRows((r) => r.id !== id)} />
+                <SiteTable
+                  rows={rows}
+                  names={names}
+                  onRename={rename}
+                  onRemove={(id) => removeRows((r) => r.id !== id)}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-small text-muted">
                   <span className="tabular" aria-live="polite">
                     {checking
                       ? 'Checking sites…'
-                      : `${n} of ${plural(listed.length, 'site')} ready`}
+                      : nameErrors
+                        ? `${plural(nameErrors, 'name')} to fix under Save as`
+                        : `${n} of ${plural(listed.length, 'site')} ready`}
                   </span>
                   <div className="flex items-center gap-1">
                     {invalid.length ? (
@@ -416,19 +451,27 @@ export function UniqueizeScreen({
               />
             ) : null}
             <div className="flex flex-col gap-1.5 text-small text-muted">
-              <p className="flex flex-wrap items-center gap-2">
-                {ready[0] ? 'Saved as' : 'Folders stay folders and archives stay archives:'}
-                {examples.map((s, i) => (
-                  <span key={s.name} className="inline-flex items-center gap-2">
-                    {i > 0 ? <span aria-hidden>·</span> : null}
-                    <code className="font-mono text-code text-fg">{s.name}</code>
-                    <ArrowRight aria-label="becomes" className="size-3.5" />
-                    <code className="font-mono text-code text-fg">
-                      {uniqueName(s.name, s.kind)}
-                    </code>
-                  </span>
-                ))}
-              </p>
+              {ready.length ? (
+                <p className="flex items-center gap-1.5">
+                  <Pencil aria-hidden className="size-3.5 shrink-0" />
+                  Each site is saved under the name in its Save as column; click a name to change
+                  it.
+                </p>
+              ) : (
+                <p className="flex flex-wrap items-center gap-2">
+                  Folders stay folders and archives stay archives:
+                  {EXAMPLES.map((s, i) => (
+                    <span key={s.name} className="inline-flex items-center gap-2">
+                      {i > 0 ? <span aria-hidden>·</span> : null}
+                      <code className="font-mono text-code text-fg">{s.name}</code>
+                      <ArrowRight aria-label="becomes" className="size-3.5" />
+                      <code className="font-mono text-code text-fg">
+                        {uniqueName(s.name, s.kind)}
+                      </code>
+                    </span>
+                  ))}
+                </p>
+              )}
               <p className="flex items-center gap-1.5">
                 <ShieldCheck aria-hidden className="size-3.5 shrink-0 text-success" />
                 The original folders and archives are never changed.
@@ -471,7 +514,7 @@ export function UniqueizeScreen({
               icon={<Shuffle />}
               shortcut="Mod+Enter"
               loading={submitting}
-              disabled={n === 0 || !options || checking || Boolean(optionsError)}
+              disabled={n === 0 || !options || checking || Boolean(optionsError) || nameErrors > 0}
             >
               {n === 0 ? 'Uniqueize sites' : `Uniqueize ${plural(n, 'site')}`}
             </Button>
@@ -555,16 +598,131 @@ function DropZone({
   );
 }
 
-function SiteTable({ rows, onRemove }: { rows: SiteRow[]; onRemove: (id: string) => void }) {
+/** A ready site's result name: shown as a button, edited in place (Enter or leaving saves). */
+function SaveAsCell({
+  row,
+  planned,
+  onRename,
+}: {
+  row: SiteRow;
+  planned: PlannedName | undefined;
+  onRename: (customName: string | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  /** Enter and Escape give the focus back to the name; clicking elsewhere leaves it there. */
+  const refocus = useRef(false);
+  const editing = draft !== null;
+  useEffect(() => {
+    if (editing) inputRef.current?.focus();
+    else if (refocus.current) {
+      refocus.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
+  const ext = extOf(row.name, row.kind);
+  if (row.state !== 'ok' || !planned) return <span className="text-muted">—</span>;
+  const base = planned.name.slice(0, planned.name.length - ext.length);
+  const commit = () => {
+    if (draft === null) return;
+    const value = draft.trim();
+    setDraft(null);
+    // Unchanged keeps what was there (an automatic name stays automatic).
+    if (value === base) return;
+    // Empty, or the default again, goes back to the default name.
+    onRename(value === '' || value === defaultBase(row.name, row.kind) ? undefined : value);
+  };
+  if (draft !== null) {
+    const error = draft.trim() === '' ? undefined : (outputNameError(draft.trim()) ?? undefined);
+    return (
+      <div className="flex flex-col gap-0.5 py-1">
+        <Input
+          ref={inputRef}
+          mono
+          spellCheck={false}
+          aria-label={`Name of the copy of ${row.name}`}
+          aria-invalid={error ? true : undefined}
+          className="h-7"
+          value={draft}
+          placeholder={defaultBase(row.name, row.kind)}
+          onChange={(e) => setDraft(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              refocus.current = true;
+              commit();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              refocus.current = true;
+              setDraft(null);
+            }
+          }}
+          trailing={ext ? <span className="pr-2 font-mono text-code text-muted">{ext}</span> : null}
+        />
+        {error ? (
+          <TruncatedText className="block text-small text-danger">{error}</TruncatedText>
+        ) : null}
+      </div>
+    );
+  }
   return (
-    <div className="max-h-[360px] overflow-y-auto rounded-md border border-border">
-      <Table aria-label="Sites">
+    <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 items-center gap-0.5">
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={() => setDraft(base)}
+          aria-label={`Rename the copy of ${row.name}, now ${planned.name}`}
+          className="group -mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <TruncatedText
+            className={cn('font-mono text-code', planned.error ? 'text-danger' : 'text-fg')}
+          >
+            {planned.name}
+          </TruncatedText>
+          <Pencil aria-hidden className="size-3.5 shrink-0 text-muted group-hover:text-fg" />
+        </button>
+        {row.customName !== undefined ? (
+          <IconButton
+            label={`Use the default name, ${uniqueName(row.name, row.kind)}`}
+            icon={<RotateCcw />}
+            size="sm"
+            className="size-6 shrink-0"
+            onClick={() => onRename(undefined)}
+          />
+        ) : null}
+      </div>
+      {planned.error ? (
+        <TruncatedText className="block text-small text-danger">{planned.error}</TruncatedText>
+      ) : null}
+    </div>
+  );
+}
+
+function SiteTable({
+  rows,
+  names,
+  onRemove,
+  onRename,
+}: {
+  rows: SiteRow[];
+  names: Map<string, PlannedName>;
+  onRemove: (id: string) => void;
+  onRename: (id: string, customName: string | undefined) => void;
+}) {
+  return (
+    <div className="max-h-[400px] overflow-y-auto rounded-md border border-border">
+      <Table aria-label="Sites" className="table-fixed">
         <THead>
           <Tr>
             <Th>Name</Th>
-            <Th className="max-[900px]:hidden">Location</Th>
+            <Th className="w-[28%]">Save as</Th>
+            <Th className="w-[20%] max-[1300px]:hidden">Location</Th>
             <Th className="w-36 max-[1000px]:hidden">Contents</Th>
-            <Th className="w-24 max-[1100px]:hidden">Size</Th>
             <Th className="w-36">Status</Th>
             <Th className="w-12 px-2">
               <span className="sr-only">Remove</span>
@@ -578,29 +736,44 @@ function SiteTable({ rows, onRemove }: { rows: SiteRow[]; onRemove: (id: string)
             const notSite = row.reason === 'unsupported' || row.reason === 'not-zip';
             const Icon = notSite ? File : row.kind === 'zip' ? FileArchive : Folder;
             return (
-              <Tr key={row.id} title={row.error}>
-                <Td>
-                  <span className="inline-flex min-w-0 items-center gap-2">
+              <Tr key={row.id}>
+                <Td className="overflow-visible">
+                  <div className="flex min-w-0 items-center gap-2">
                     <Icon aria-hidden className="size-4 shrink-0 text-muted" />
-                    <span className="truncate">{row.name}</span>
+                    <TruncatedText tooltip={row.path}>{row.name}</TruncatedText>
                     <span className="sr-only">
                       {notSite ? ', file' : row.kind === 'zip' ? ', archive' : ', folder'}
                     </span>
-                  </span>
+                  </div>
                   {row.error ? (
-                    <span className="block truncate text-small text-muted">{row.error}</span>
+                    <TruncatedText className="block text-small text-muted">
+                      {row.error}
+                    </TruncatedText>
                   ) : null}
                 </Td>
-                <Td className="text-muted max-[900px]:hidden">
-                  <PathText path={row.folder} max={36} />
+                <Td className="overflow-visible">
+                  <SaveAsCell
+                    row={row}
+                    planned={names.get(row.id)}
+                    onRename={(name) => onRename(row.id, name)}
+                  />
+                </Td>
+                <Td className="text-muted max-[1300px]:hidden">
+                  <PathText path={row.folder} max={28} />
                 </Td>
                 <Td className="tabular text-muted max-[1000px]:hidden">
-                  {contentsText(row) || '—'}
+                  {contentsText(row) ? (
+                    <>
+                      <TruncatedText className="block">{contentsText(row)}</TruncatedText>
+                      {row.size !== undefined ? (
+                        <span className="block text-small">{formatBytes(row.size)}</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    '—'
+                  )}
                 </Td>
-                <Td className="tabular text-muted max-[1100px]:hidden">
-                  {row.size !== undefined ? formatBytes(row.size) : '—'}
-                </Td>
-                <Td>
+                <Td className="overflow-visible">
                   {status ? (
                     <Badge tone={status.tone}>{status.label}</Badge>
                   ) : (

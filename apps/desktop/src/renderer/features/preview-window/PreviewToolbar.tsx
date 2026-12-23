@@ -12,6 +12,7 @@ import { ApiError } from '../../lib/api';
 import { callPreview, subscribePreview } from '../../lib/preview-api';
 import { useApplyTheme, useResolvedTheme } from '../../lib/theme';
 import { createOverlayHost } from '../capture-window/CaptureToolbar';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 /** The preview window's top strip (PART 9 §6.7). */
 export function PreviewToolbarApp() {
@@ -114,12 +115,19 @@ export function PreviewToolbar() {
           options={pages.map((p) => ({ value: String(p.ordinal), label: p.name }))}
         />
       ) : pages.length === 1 ? (
-        <span className="truncate font-mono text-code text-muted">{pages[0]!.name}</span>
+        <TruncatedText className="font-mono text-code text-muted" side="bottom">
+          {pages[0]!.name}
+        </TruncatedText>
       ) : null}
 
-      <div className="min-w-0 flex-1 truncate text-right text-small text-danger" role="status">
+      <TruncatedText
+        as="div"
+        className="min-w-0 flex-1 text-right text-small text-danger"
+        role="status"
+        side="bottom"
+      >
         {error}
-      </div>
+      </TruncatedText>
       <Button
         size="sm"
         variant="ghost"

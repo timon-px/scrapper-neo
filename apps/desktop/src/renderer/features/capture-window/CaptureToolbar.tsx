@@ -24,6 +24,7 @@ import { Tooltip, TooltipProvider } from '../../components/ui/tooltip';
 import { ApiError } from '../../lib/api';
 import { callCapture, subscribeCapture } from '../../lib/capture-api';
 import { useApplyTheme, useResolvedTheme } from '../../lib/theme';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 const OVERLAY_RELEASE_MS = 150;
 const NOTICE_MS = { success: 2500, info: 3500, error: 6000 } as const;
@@ -236,11 +237,11 @@ export function CaptureToolbar() {
               }
               className="max-w-[360px] animate-pop-in"
             >
-              <span className="truncate">{notice.message}</span>
+              <TruncatedText side="bottom">{notice.message}</TruncatedText>
             </Badge>
           ) : status ? (
             <Badge tone={status.tone} pulse={state?.status === 'loading'} className="max-w-[260px]">
-              <span className="truncate">{status.label(count)}</span>
+              <TruncatedText side="bottom">{status.label(count)}</TruncatedText>
             </Badge>
           ) : null}
         </div>
@@ -506,12 +507,12 @@ function SnapshotList({
               onClick={() => onRemove(s.index)}
             />
           </div>
-          <p className="w-[160px] truncate text-small text-fg" title={s.title}>
+          <TruncatedText as="p" className="w-[160px] text-small text-fg">
             {s.title || 'Untitled'}
-          </p>
-          <p className="w-[160px] truncate font-mono text-caption text-muted" title={s.url}>
+          </TruncatedText>
+          <TruncatedText as="p" className="w-[160px] font-mono text-caption text-muted">
             {s.url}
-          </p>
+          </TruncatedText>
         </li>
       ))}
     </ul>

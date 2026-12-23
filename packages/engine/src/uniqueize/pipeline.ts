@@ -34,40 +34,68 @@ export interface UniqueizeContext {
 export type SourceKind = 'folder' | 'zip';
 
 /**
- * `landing` → `landing-unique`, `offer.zip` → `offer-unique.zip`; `-unique-<n>` for n ≥ 2.
- * A source that is itself a result (`landing-unique`) doesn't pile up suffixes.
+ * The result's name: `landing` → `landing-unique`, `offer.zip` → `offer-unique.zip`, or the
+ * chosen `name` (an archive keeps its extension); `-<n>` is added for n ≥ 2. The suffix is only
+ * ever added, never stripped: `landing-unique-2` → `landing-unique-2-unique`, so a result never
+ * takes the name of another one.
  */
-export function uniqueName(sourcePath: string, kind: SourceKind, n = 1): string {
-  const name = basename(sourcePath);
-  const ext = kind === 'zip' ? extname(name) : '';
-  const base = (ext ? name.slice(0, -ext.length) : name).replace(/-unique(?:-\d+)?$/, '');
-  return `${base}-unique${n > 1 ? `-${n}` : ''}${ext}`;
+export function uniqueName(sourcePath: string, kind: SourceKind, n = 1, name?: string): string {
+  const leaf = basename(sourcePath);
+  const ext = kind === 'zip' ? extname(leaf) : '';
+  const base = name ?? `${ext ? leaf.slice(0, -ext.length) : leaf}-unique`;
+  return `${base}${n > 1 ? `-${n}` : ''}${ext}`;
 }
 
 const keyOf = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
 
+export interface PlannedOutput {
+  path: string;
+  /** Set when a chosen name can't be used; the site is then skipped. */
+  error?: string;
+}
+
 /**
- * Output paths for all sources, in order. A name is never a source itself or a folder that
- * holds a source (replacing it would delete the site); duplicates within the job get
- * `-unique-2`, `-unique-3`, …; with `suffix`, names that exist on disk are skipped too.
+ * Output paths for all sources, in order. A path is never a source itself or a folder that
+ * holds a source (replacing it would delete the site). Default names that repeat within the job
+ * get `-2`, `-3`, …; with `suffix`, names that exist on disk are skipped too. A chosen name is
+ * used as given (numbered only by `suffix`): if a site or another result already has it, that
+ * site fails with the reason instead of quietly getting another name.
  */
 export async function planOutputs(
-  sources: ReadonlyArray<{ path: string; kind: SourceKind }>,
+  sources: ReadonlyArray<{ path: string; kind: SourceKind; name?: string }>,
   outputDir: string,
   onCollision: 'overwrite' | 'suffix',
-): Promise<string[]> {
+): Promise<PlannedOutput[]> {
   const taken = new Set<string>();
   const roots = sources.map((s) => resolve(s.path));
-  const out: string[] = [];
+  // Chosen names are claimed first, so a default name never takes one.
+  for (const s of sources) {
+    if (s.name !== undefined)
+      taken.add(keyOf(resolve(join(outputDir, uniqueName(s.path, s.kind, 1, s.name)))));
+  }
+  const claimed = new Set<string>();
+  const out: PlannedOutput[] = [];
   for (const source of sources) {
     for (let n = 1; ; n++) {
-      const candidate = join(outputDir, uniqueName(source.path, source.kind, n));
-      const abs = resolve(candidate);
-      if (taken.has(keyOf(abs))) continue;
-      if (roots.some((r) => isInsidePath(abs, r))) continue;
+      const candidate = join(outputDir, uniqueName(source.path, source.kind, n, source.name));
+      const key = keyOf(resolve(candidate));
+      const holdsSite = roots.some((r) => isInsidePath(resolve(candidate), r));
+      if (source.name !== undefined) {
+        if (n === 1 && (holdsSite || claimed.has(key))) {
+          out.push({
+            path: candidate,
+            error: holdsSite
+              ? `“${basename(candidate)}” is a site in this job; choose another name`
+              : `Another site in this job is also saved as “${basename(candidate)}”`,
+          });
+          break;
+        }
+        if (n > 1 && (taken.has(key) || holdsSite)) continue;
+      } else if (taken.has(key) || holdsSite) continue;
       if (onCollision === 'suffix' && (await pathExists(candidate))) continue;
-      taken.add(keyOf(abs));
-      out.push(candidate);
+      taken.add(key);
+      claimed.add(key);
+      out.push({ path: candidate });
       break;
     }
   }
@@ -135,10 +163,15 @@ export async function runUniqueize(
   let cancelled = false;
   try {
     await ensureDir(input.outputDir);
-    const sources: Array<{ path: string; kind: SourceKind }> = [];
+    const sources: Array<{ path: string; kind: SourceKind; name?: string }> = [];
     for (const path of input.sources) {
       const s = await stat(path).catch(() => null);
-      sources.push({ path, kind: s?.isDirectory() ? 'folder' : 'zip' });
+      const name = input.outputNames?.[path];
+      sources.push({
+        path,
+        kind: s?.isDirectory() ? 'folder' : 'zip',
+        ...(name !== undefined ? { name } : {}),
+      });
     }
     const outputs = await planOutputs(sources, input.outputDir, input.options.onCollision);
     const folders = sources.filter((s) => s.kind === 'folder').map((s) => resolve(s.path));
@@ -149,11 +182,13 @@ export async function runUniqueize(
         cancelled = true;
         break;
       }
-      const output = outputs[i]!;
+      const planned = outputs[i]!;
+      const output = planned.path;
       const name = basename(source.path);
       let bytes: number | undefined;
       let error: string | undefined;
       try {
+        if (planned.error) throw new EngineError('VALIDATION_ERROR', planned.error);
         if (folders.some((f) => isInsidePath(f, resolve(output)))) {
           throw new EngineError('VALIDATION_ERROR', 'The output folder is inside a site folder');
         }

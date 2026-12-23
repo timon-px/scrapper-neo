@@ -23,6 +23,7 @@ import { ApiError, call } from '../../lib/api';
 import { keys, usePresets } from '../../lib/queries';
 import { uniqueizeOptionsError } from '../uniqueize/ChangeFields';
 import { placeholderError, ScrapeOptionFields, UniqueizeOptionFields } from './OptionFields';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 const JOB_NOUN: Record<JobType, string> = { scrape: 'captures', uniqueize: 'uniqueize jobs' };
 
@@ -154,11 +155,15 @@ export function PresetList({ type }: { type: JobType }) {
                     {p.builtIn ? (
                       <Lock aria-hidden className="size-3.5 shrink-0 text-muted" />
                     ) : null}
-                    <span className="truncate text-body font-medium text-fg">{p.name}</span>
+                    <TruncatedText className="text-body font-medium text-fg">
+                      {p.name}
+                    </TruncatedText>
                     {p.builtIn ? <Badge>Built-in</Badge> : null}
                     {p.isStart ? <Badge tone="accent">New {JOB_NOUN[type]}</Badge> : null}
                   </span>
-                  <span className="truncate text-small text-muted">{presetSummary(p)}</span>
+                  <TruncatedText className="text-small text-muted">
+                    {presetSummary(p)}
+                  </TruncatedText>
                 </div>
                 {p.builtIn ? (
                   <IconButton

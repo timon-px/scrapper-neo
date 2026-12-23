@@ -14,6 +14,7 @@ import { ApiError, call } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useJobAssets, useJobLogs } from '../../lib/queries';
 import { cn } from '../../lib/utils';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 const ACTIVE = new Set(['queued', 'running', 'awaiting_capture']);
 
@@ -165,8 +166,8 @@ function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                     <Badge tone="neutral">Pending</Badge>
                   )}
                 </Td>
-                <Td className="text-danger" title={o?.error}>
-                  {o?.error ?? ''}
+                <Td className="text-danger">
+                  {o?.error ? <TruncatedText className="block">{o.error}</TruncatedText> : null}
                 </Td>
               </Tr>
             );

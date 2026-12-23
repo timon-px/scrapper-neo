@@ -25,6 +25,7 @@ import { SHORTCUTS } from '../../lib/shortcuts';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import logoUrl from './logo.svg';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 interface NavItemProps {
   to: string;
@@ -109,13 +110,15 @@ function Activity({ collapsed }: { collapsed: boolean }) {
         {active.map((job) => (
           <li key={job.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
             <div className="min-w-0 flex-1">
-              <Link
+              <TruncatedText
+                as={Link}
                 to="/jobs/$jobId"
                 params={{ jobId: job.id }}
-                className="block truncate text-body font-medium text-fg hover:underline"
+                className="block text-body font-medium text-fg hover:underline"
+                side="right"
               >
                 {job.title}
-              </Link>
+              </TruncatedText>
               <div className="mt-1 flex items-center gap-2">
                 <StatusPill status={job.status} errorCode={job.error?.code} />
                 {job.status === 'running' ? (

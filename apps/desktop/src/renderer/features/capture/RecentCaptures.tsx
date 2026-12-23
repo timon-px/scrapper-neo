@@ -8,6 +8,7 @@ import { Skeleton } from '../../components/ui/misc';
 import { formatNumber, formatRelative } from '../../lib/format';
 import { useRecentScrapes } from '../../lib/queries';
 import { canPreview, openFolder, openPreview } from '../../app/events';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 function counts(job: JobDTO): string | null {
   const s = job.summary;
@@ -70,14 +71,15 @@ function Row({ job }: { job: JobDTO }) {
       <span className="flex">
         <StatusPill status={job.status} errorCode={job.error?.code} />
       </span>
-      <Link
+      <TruncatedText
+        as={Link}
         to="/jobs/$jobId"
         params={{ jobId: job.id }}
         // Gives up the room the sliding counts move into, so a long title never runs under them.
-        className="min-w-0 truncate text-body font-medium text-fg transition-[padding] duration-150 ease-out after:absolute after:inset-0 group-focus-within:pr-(--shift) group-hover:pr-(--shift) motion-reduce:transition-none"
+        className="min-w-0 text-body font-medium text-fg transition-[padding] duration-150 ease-out after:absolute after:inset-0 group-focus-within:pr-(--shift) group-hover:pr-(--shift) motion-reduce:transition-none"
       >
         {job.title}
-      </Link>
+      </TruncatedText>
       <span
         className={`tabular hidden text-right text-small text-muted min-[960px]:inline ${slide}`}
       >

@@ -18,6 +18,7 @@ import { pageCount, pageItems, pageOf } from '../../src/renderer/components/ui/p
 import { PathText } from '../../src/renderer/components/ui/table';
 import { proxyMatches } from '../../src/renderer/features/proxies/ProxySelect';
 import { TooltipProvider } from '../../src/renderer/components/ui/tooltip';
+import { TruncatedText } from '../../src/renderer/components/ui/truncated-text';
 import { formatBytes, formatDuration, truncateMiddle } from '../../src/renderer/lib/format';
 import { matches } from '../../src/renderer/lib/shortcuts';
 
@@ -380,5 +381,54 @@ describe('proxy search', () => {
       expect(proxyMatches(p, q)).toBe(true);
     for (const q of ['france', 'office paris', 'http://']) expect(proxyMatches(p, q)).toBe(false);
     expect(proxyMatches({ ...p, location: undefined }, 'germany')).toBe(false);
+  });
+});
+
+describe('TruncatedText', () => {
+  /** jsdom has no layout: fakes how wide the text is against its box. */
+  function sized(el: HTMLElement, scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scrollWidth });
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth });
+  }
+
+  it('shows the full text in a tooltip only when it is cut off', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <TruncatedText>a-very-long-site-folder-name</TruncatedText>
+      </TooltipProvider>,
+    );
+    const long = screen.getByText('a-very-long-site-folder-name');
+    expect(long).toHaveClass('truncate');
+    sized(long, 400, 120);
+    await user.hover(long);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-site-folder-name');
+  });
+
+  it('stays quiet when the text fits', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <TruncatedText tooltip="/sites/short">short</TruncatedText>
+      </TooltipProvider>,
+    );
+    const short = screen.getByText('short');
+    sized(short, 40, 120);
+    await user.hover(short);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('gives a path its tooltip when the box is narrower than the shortened path', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <PathText path="/home/me/sites" max={48} />
+      </TooltipProvider>,
+    );
+    const text = screen.getByText('/home/me/sites');
+    sized(text, 300, 80);
+    await user.hover(text);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/home/me/sites');
   });
 });

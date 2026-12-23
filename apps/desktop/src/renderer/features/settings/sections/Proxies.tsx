@@ -41,6 +41,7 @@ import { SettingsGroup } from '../fields';
 import { ImportProxiesDialog } from '../ImportProxiesDialog';
 import { ProxyDialog } from '../ProxyDialog';
 import { ProxyCheckResult, runCheck, type ProxyCheck } from '../ProxyTest';
+import { TruncatedText } from '../../../components/ui/truncated-text';
 
 /** Settings → Proxies: the saved proxies and the default one. */
 export function ProxiesSection() {
@@ -408,13 +409,15 @@ function ProxyList() {
                         />
                         <div className="flex min-w-0 flex-1 flex-col">
                           <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-body font-medium text-fg">{label}</span>
+                            <TruncatedText className="text-body font-medium text-fg">
+                              {label}
+                            </TruncatedText>
                             {isDefault ? <Badge tone="accent">Default</Badge> : null}
                           </span>
-                          <span className="truncate font-mono text-small text-muted">
+                          <TruncatedText className="font-mono text-small text-muted">
                             {proxyAddress(p)}
                             {p.username ? ` · ${p.username}` : ''}
-                          </span>
+                          </TruncatedText>
                         </div>
                         <ProxyRegion
                           location={p.location}

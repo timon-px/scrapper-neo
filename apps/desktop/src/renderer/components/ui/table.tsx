@@ -1,5 +1,11 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import {
+  useRef,
+  type HTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from 'react';
 import { truncateMiddle } from '../../lib/format';
 import { cn } from '../../lib/utils';
 import { Tooltip } from './tooltip';
@@ -74,7 +80,10 @@ export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElemen
   return <td className={cn('max-w-0 truncate px-3 text-fg', className)} {...props} />;
 }
 
-/** A middle-truncated monospace path with the full path in a tooltip. */
+/**
+ * A middle-truncated monospace path (the start and the last folder stay visible). When the room is
+ * narrower still, it also ends in "…"; the full path is in a tooltip whenever any of it is hidden.
+ */
 export function PathText({
   path,
   max = 48,
@@ -85,14 +94,22 @@ export function PathText({
   className?: string;
 }): ReactNode {
   const short = truncateMiddle(path, max);
-  const text = (
-    <span data-selectable className={cn('font-mono text-code', className)}>
-      {short}
-    </span>
-  );
-  return short === path ? (
-    text
-  ) : (
-    <Tooltip content={<span className="break-all">{path}</span>}>{text}</Tooltip>
+  const ref = useRef<HTMLSpanElement>(null);
+  const hidden = () =>
+    short !== path ||
+    (ref.current !== null && ref.current.scrollWidth > ref.current.clientWidth + 1);
+  return (
+    <Tooltip content={<span className="break-all">{path}</span>} shouldOpen={hidden}>
+      <span
+        ref={ref}
+        data-selectable
+        className={cn(
+          'inline-block max-w-full truncate align-bottom font-mono text-code',
+          className,
+        )}
+      >
+        {short}
+      </span>
+    </Tooltip>
   );
 }

@@ -31,6 +31,7 @@ import { ApiError, call } from '../../lib/api';
 import { formatDuration, formatNumber, formatRelative } from '../../lib/format';
 import { keys } from '../../lib/queries';
 import { cn } from '../../lib/utils';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 export const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 250;
@@ -485,18 +486,18 @@ function HistoryRow({
         <StatusPill status={job.status} errorCode={job.error?.code} />
       </Td>
       <Td>
-        <span className="block truncate font-medium text-fg">{job.title}</span>
+        <TruncatedText className="block font-medium text-fg">{job.title}</TruncatedText>
         <span className="flex min-w-0 items-center gap-2 text-muted">
-          <span className="min-w-0 truncate font-mono text-code">
+          <TruncatedText className="min-w-0 font-mono text-code" tooltip={secondLine(job)}>
             <span className="min-[1000px]:hidden">{typeLabel(job)} · </span>
             {secondLine(job)}
-          </span>
+          </TruncatedText>
           {/* While the Type column is hidden, the proxy (if any) follows the address. */}
           <UsedProxyTag proxy={proxy} compact className="shrink-0 min-[1000px]:hidden" />
         </span>
       </Td>
       <Td className="text-muted max-[1000px]:hidden">
-        <span className="block truncate">{typeLabel(job)}</span>
+        <TruncatedText className="block">{typeLabel(job)}</TruncatedText>
         {/* The proxy a capture went through; nothing for a direct one. */}
         <UsedProxyTag proxy={proxy} className="flex max-w-full text-small" />
       </Td>

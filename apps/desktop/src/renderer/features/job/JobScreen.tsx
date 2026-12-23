@@ -38,6 +38,7 @@ import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { UsedProxyTag, useJobProxy, usedProxyText } from '../proxies/UsedProxy';
 import { JobTabs } from './JobTabs';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 const ACTIVE = new Set(['queued', 'running', 'awaiting_capture']);
 const UNIQUEIZE_STAGES = [
@@ -258,7 +259,9 @@ function Header({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h1 className="truncate text-display text-fg">{job.title}</h1>
+            <TruncatedText as="h1" className="text-display text-fg" side="bottom">
+              {job.title}
+            </TruncatedText>
             <StatusPill status={job.status} errorCode={job.error?.code} />
           </div>
           <p className="tabular mt-0.5 flex min-w-0 items-center text-body text-muted">
@@ -463,9 +466,9 @@ function ProgressCard({ job }: { job: JobDTO }) {
       </div>
       <Progress value={job.status === 'queued' ? undefined : (ratio ?? 0)} label="Job progress" />
       <div className="flex items-center justify-between gap-4 text-small text-muted">
-        <span className="min-w-0 truncate font-mono text-code" data-selectable>
+        <TruncatedText className="min-w-0 font-mono text-code" data-selectable>
           {progress?.message ?? (job.status === 'queued' ? 'Waiting for a free slot' : '')}
-        </span>
+        </TruncatedText>
         {counters ? <span className="tabular shrink-0">{counters}</span> : null}
       </div>
     </Card>
@@ -538,12 +541,12 @@ function AwaitingCard({ job }: { job: JobDTO }) {
                   {s.index + 1}
                 </span>
               </div>
-              <p className="truncate text-small text-fg" title={s.title}>
+              <TruncatedText as="p" className="text-small text-fg">
                 {s.title || 'Untitled'}
-              </p>
-              <p className="truncate font-mono text-caption text-muted" title={s.url}>
+              </TruncatedText>
+              <TruncatedText as="p" className="font-mono text-caption text-muted">
                 {s.url}
-              </p>
+              </TruncatedText>
             </li>
           ))}
         </ul>

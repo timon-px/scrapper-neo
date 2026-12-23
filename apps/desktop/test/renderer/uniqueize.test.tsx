@@ -10,6 +10,7 @@ import {
   applyCheck,
   contentsText,
   partitionNew,
+  planNames,
   rowStatus,
   splitPath,
   uniqueName,
@@ -150,8 +151,10 @@ describe('Uniqueize screen', () => {
     expect(within(row('empty')).getByText('No index.html')).toBeInTheDocument();
     expect(within(row('empty')).getByText('No index.html inside')).toBeInTheDocument();
     expect(screen.getByLabelText('Save to')).toHaveValue('C:\\sites');
-    expect(screen.getByText('Saved as')).toBeInTheDocument();
-    expect(screen.getByText('landing-unique')).toBeInTheDocument();
+    // Each ready site shows the name its copy gets; invalid ones have none.
+    expect(within(row('landing')).getByText('landing-unique')).toBeInTheDocument();
+    expect(within(row('offer.zip')).getByText('offer-unique.zip')).toBeInTheDocument();
+    expect(within(row('empty')).queryByRole('button', { name: /Rename/ })).toBeNull();
 
     await user.click(screen.getByRole('switch', { name: /Look-alike characters/ }));
     await user.click(screen.getByRole('radio', { name: 'Add a number' }));
@@ -164,6 +167,70 @@ describe('Uniqueize screen', () => {
       ...DEFAULT_UNIQUEIZE_OPTIONS,
       transforms: { colorJitter: true, homoglyphs: true },
       onCollision: 'suffix',
+    });
+    expect(sent).not.toHaveProperty('outputNames');
+  });
+
+  it('renames copies in place, checks the names and sends only the chosen ones', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/uniqueize', {}, validator);
+    await ready();
+    drop(['C:\\sites\\landing', 'C:\\other\\landing', 'C:\\sites\\offer.zip']);
+    await screen.findByText('3 of 3 sites ready');
+    const table = screen.getByRole('table', { name: 'Sites' });
+    // The same default name twice: the second gets a number, like the engine does.
+    expect(within(table).getByText('landing-unique')).toBeInTheDocument();
+    expect(within(table).getByText('landing-unique-2')).toBeInTheDocument();
+
+    // Enter saves; an archive keeps its .zip.
+    await user.click(screen.getByRole('button', { name: /Rename the copy of offer\.zip/ }));
+    const input = screen.getByRole('textbox', { name: 'Name of the copy of offer.zip' });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('offer-unique');
+    await user.clear(input);
+    await user.type(input, 'promo{Enter}');
+    expect(within(table).getByText('promo.zip')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Rename the copy of offer\.zip, now promo\.zip/ }),
+    ).toHaveFocus();
+
+    // Escape cancels.
+    await user.click(screen.getByRole('button', { name: /now landing-unique-2/ }));
+    await user.type(screen.getByRole('textbox', { name: /Name of the copy/ }), 'xyz{Escape}');
+    expect(within(table).getByText('landing-unique-2')).toBeInTheDocument();
+
+    // A name the system can't take is flagged as you type and blocks the run once saved.
+    await user.click(screen.getByRole('button', { name: /now landing-unique$/ }));
+    const first = screen.getByRole('textbox', { name: /Name of the copy/ });
+    await user.clear(first);
+    await user.type(first, 'a/b');
+    expect(screen.getByText('A name can\'t contain < > : " / \\ | ? or *')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('1 name to fix under Save as')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Uniqueize 3 sites/ })).toBeDisabled();
+
+    // Taking the name of a listed site is refused too; the reset button brings the default back.
+    await user.click(screen.getByRole('button', { name: /now a\/b/ }));
+    const again = screen.getByRole('textbox', { name: /Name of the copy/ });
+    await user.clear(again);
+    await user.type(again, 'offer.zip{Enter}');
+    expect(screen.getByText('A site in the list has this name')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /now offer\.zip/ }));
+    await user.clear(screen.getByRole('textbox', { name: /Name of the copy/ }));
+    await user.type(screen.getByRole('textbox', { name: /Name of the copy/ }), 'spring{Enter}');
+    await user.click(screen.getAllByRole('button', { name: /Use the default name/ })[0]!);
+    expect(within(table).getAllByText(/^landing-unique/)).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /now landing-unique$/ }));
+    await user.clear(screen.getByRole('textbox', { name: /Name of the copy/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: /Name of the copy/ }),
+      'spring sale{Enter}',
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 3 sites/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
+    expect(createCall(api)).toMatchObject({
+      outputNames: { 'C:\\sites\\landing': 'spring sale', 'C:\\sites\\offer.zip': 'promo' },
     });
   });
 
@@ -429,8 +496,46 @@ describe('uniqueize site helpers', () => {
   it('names copies like the engine', () => {
     expect(uniqueName('landing', 'folder')).toBe('landing-unique');
     expect(uniqueName('offer.ZIP', 'zip')).toBe('offer-unique.ZIP');
-    expect(uniqueName('landing-unique-3', 'folder')).toBe('landing-unique');
+    // Never stripped: a result processed again can't take another result's name.
+    expect(uniqueName('landing-unique-3', 'folder')).toBe('landing-unique-3-unique');
     expect(uniqueName('site.v2', 'folder')).toBe('site.v2-unique');
+  });
+
+  it('plans result names like the engine and flags unusable chosen ones', () => {
+    const site = (id: string, over: Partial<SiteRow> = {}): SiteRow => ({
+      id,
+      path: id,
+      ...splitPath(id),
+      kind: id.endsWith('.zip') ? 'zip' : 'folder',
+      state: 'ok',
+      ...over,
+    });
+    const rows = [
+      site('C:\\s\\a'),
+      site('C:\\t\\a'),
+      site('C:\\s\\b', { customName: 'A-UNIQUE' }),
+      site('C:\\s\\c.zip', { customName: 'x' }),
+      site('C:\\s\\d', { customName: 'x.zip' }),
+      site('C:\\s\\e', { customName: 'a' }),
+      site('C:\\s\\f', { customName: 'con' }),
+      site('C:\\s\\gone', { state: 'invalid' }),
+    ];
+    const plan = planNames(rows, 'C:\\s', 'win32');
+    expect(Object.fromEntries(plan)).toEqual({
+      'C:\\s\\a': { name: 'a-unique-2' },
+      'C:\\t\\a': { name: 'a-unique-3' },
+      'C:\\s\\b': { name: 'A-UNIQUE' },
+      'C:\\s\\c.zip': { name: 'x.zip', error: 'Another site is saved under this name' },
+      'C:\\s\\d': { name: 'x.zip', error: 'Another site is saved under this name' },
+      'C:\\s\\e': { name: 'a', error: 'A site in the list has this name' },
+      'C:\\s\\f': { name: 'con', error: 'Windows reserves this name' },
+    });
+    // Case matters where the disk cares about it.
+    expect(
+      planNames([site('/s/a'), site('/s/b', { customName: 'A-unique' })], '/s', 'linux').get(
+        '/s/a',
+      ),
+    ).toEqual({ name: 'a-unique' });
   });
 
   it('partitions new and repeated paths per platform', () => {

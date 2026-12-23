@@ -404,13 +404,51 @@ describe('output names', () => {
   });
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
-  it('adds -unique to folders and archives without piling it up', () => {
+  it('adds -unique to folders and archives, never strips it, and uses a chosen name', () => {
     expect(uniqueName('/x/landing', 'folder')).toBe('landing-unique');
     expect(uniqueName('/x/offer.zip', 'zip')).toBe('offer-unique.zip');
     expect(uniqueName('/x/offer.ZIP', 'zip', 3)).toBe('offer-unique-3.ZIP');
-    expect(uniqueName('/x/landing-unique', 'folder')).toBe('landing-unique');
-    expect(uniqueName('/x/landing-unique-4', 'folder', 2)).toBe('landing-unique-2');
+    // A result processed again keeps its whole name, so it never lands on another result.
+    expect(uniqueName('/x/landing-unique', 'folder')).toBe('landing-unique-unique');
+    expect(uniqueName('/x/landing-unique-2', 'folder')).toBe('landing-unique-2-unique');
     expect(uniqueName('/x/site.v2', 'folder')).toBe('site.v2-unique');
+    expect(uniqueName('/x/landing', 'folder', 1, 'spring')).toBe('spring');
+    expect(uniqueName('/x/offer.zip', 'zip', 2, 'promo')).toBe('promo-2.zip');
+  });
+
+  it('claims chosen names first and refuses one that a site or another result has', async () => {
+    const out = join(dir, 'chosen');
+    await mkdir(join(out, 'taken'), { recursive: true });
+    const plan = await planOutputs(
+      [
+        { path: join(dir, 'x'), kind: 'folder' },
+        { path: join(dir, 'y'), kind: 'folder', name: 'x-unique' },
+        { path: join(dir, 'z'), kind: 'folder', name: 'taken' },
+        { path: join(out, 'site'), kind: 'folder' },
+        { path: join(dir, 'w'), kind: 'folder', name: 'site' },
+      ],
+      out,
+      'suffix',
+    );
+    expect(plan).toEqual([
+      { path: join(out, 'x-unique-2') },
+      { path: join(out, 'x-unique') },
+      { path: join(out, 'taken-2') },
+      { path: join(out, 'site-unique') },
+      { path: join(out, 'site'), error: '“site” is a site in this job; choose another name' },
+    ]);
+    const dup = await planOutputs(
+      [
+        { path: join(dir, 'p'), kind: 'zip', name: 'same' },
+        { path: join(dir, 'q'), kind: 'zip', name: 'same' },
+      ],
+      out,
+      'overwrite',
+    );
+    expect(dup[1]).toEqual({
+      path: join(out, 'same'),
+      error: 'Another site in this job is also saved as “same”',
+    });
   });
 
   it('never picks a source, a folder holding a source, or a taken name', async () => {
@@ -428,14 +466,14 @@ describe('output names', () => {
       out,
       'suffix',
     );
-    expect(plan).toEqual([
+    expect(plan.map((p) => p.path)).toEqual([
       join(out, 'a-unique-2'),
+      join(out, 'a-unique-unique'),
       join(out, 'a-unique-3'),
-      join(out, 'a-unique-4'),
       join(out, 'b-unique-2'),
       join(out, 'c-unique-2.zip'),
     ]);
     const replace = await planOutputs([{ path: join(dir, 'b'), kind: 'folder' }], out, 'overwrite');
-    expect(replace).toEqual([join(out, 'b-unique')]);
+    expect(replace).toEqual([{ path: join(out, 'b-unique') }]);
   });
 });

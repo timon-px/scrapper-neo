@@ -13,6 +13,7 @@ import { Dialog } from '../../components/ui/dialog';
 import { Field, Textarea } from '../../components/ui/input';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { TruncatedText } from '../../components/ui/truncated-text';
 
 const FORMAT_LABEL: Record<ProxyImportFormat, string> = {
   lines: 'Proxy strings, one per line',
@@ -192,13 +193,13 @@ export function ImportProxiesDialog({
                     <span className="w-14 shrink-0 text-small text-muted tabular">
                       Line {p.line}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-fg">
+                    <TruncatedText className="min-w-0 flex-1 text-fg">
                       {p.name ? `${proxyLabel(p)} · ` : ''}
                       <span className="font-mono text-code">
                         {p.protocol}://{p.host}:{p.port}
                       </span>
                       {p.username ? <span className="text-muted"> · {p.username}</span> : null}
-                    </span>
+                    </TruncatedText>
                     {p.password ? (
                       <KeyRound aria-label="With password" className="size-4 text-muted" />
                     ) : null}

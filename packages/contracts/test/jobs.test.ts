@@ -7,6 +7,7 @@ import {
   UniqueizeInput,
   UniqueizeOptions,
   canTransition,
+  outputNameError,
 } from '../src';
 
 const scrape = {
@@ -52,6 +53,36 @@ describe('job contracts', () => {
         keepFilenames: ['favicon.ico'],
       },
     });
+  });
+
+  it('accepts result names every system can write, for sites in the job only', () => {
+    expect(outputNameError('spring sale')).toBeNull();
+    expect(outputNameError('landing-unique-2')).toBeNull();
+    expect(outputNameError('')).toBe('Enter a name');
+    expect(outputNameError(' x')).toBe("A name can't start or end with a space");
+    expect(outputNameError('a/b')).toBe('A name can\'t contain < > : " / \\ | ? or *');
+    expect(outputNameError('a\\b')).not.toBeNull();
+    expect(outputNameError('a:b')).not.toBeNull();
+    expect(outputNameError('tab\there')).not.toBeNull();
+    expect(outputNameError('..')).toBe("A name can't end with a dot");
+    expect(outputNameError('name.')).toBe("A name can't end with a dot");
+    expect(outputNameError('CON')).toBe('Windows reserves this name');
+    expect(outputNameError('lpt1.txt')).toBe('Windows reserves this name');
+    expect(outputNameError('console')).toBeNull();
+    expect(outputNameError('x'.repeat(121))).toBe('Use at most 120 characters');
+
+    const options = UniqueizeOptions.parse({});
+    const parse = (outputNames: Record<string, string>) =>
+      UniqueizeInput.safeParse({ sources: ['/a', '/b'], outputDir: '/o', options, outputNames });
+    expect(parse({ '/a': 'one', '/b': 'two' }).success).toBe(true);
+    expect(parse({ '/c': 'one' }).error?.issues[0]).toMatchObject({
+      path: ['outputNames', '/c'],
+      message: 'Not a site in this job',
+    });
+    expect(parse({ '/a': 'Same', '/b': 'same' }).error?.issues[0]?.message).toBe(
+      'Another site already has this name',
+    );
+    expect(parse({ '/a': 'a/b' }).success).toBe(false);
   });
 
   it('migrates old uniqueize options and checks the advanced settings', () => {

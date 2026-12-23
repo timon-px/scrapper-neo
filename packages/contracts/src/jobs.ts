@@ -148,18 +148,74 @@ export interface SiteCheck {
   error?: string;
 }
 
-export const UniqueizeInput = z.object({
-  /** Site folders (each with an index.html somewhere inside) and .zip archives. */
-  sources: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(MAX_SITE_SOURCES)
-    .refine((a) => new Set(a).size === a.length, { message: 'Sites must be unique' }),
-  outputDir: z.string().min(1),
-  options: UniqueizeOptions,
-  presetId: z.string().optional(),
-  parentJobId: z.string().optional(),
-});
+export const MAX_OUTPUT_NAME = 120;
+const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+/**
+ * Why a chosen result name can't be used, or null. It is one folder or file name (an archive's
+ * `.zip` is added to it) that every supported system accepts.
+ */
+export function outputNameError(name: string): string | null {
+  if (name.trim() === '') return 'Enter a name';
+  if (name !== name.trim()) return "A name can't start or end with a space";
+  if (name.length > MAX_OUTPUT_NAME) return `Use at most ${MAX_OUTPUT_NAME} characters`;
+  // eslint-disable-next-line no-control-regex
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(name)) return 'A name can\'t contain < > : " / \\ | ? or *';
+  if (name === '.' || name === '..' || name.endsWith('.')) return "A name can't end with a dot";
+  if (RESERVED_NAMES.test(name)) return 'Windows reserves this name';
+  return null;
+}
+
+export const UniqueizeInput = z
+  .object({
+    /** Site folders (each with an index.html somewhere inside) and .zip archives. */
+    sources: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(MAX_SITE_SOURCES)
+      .refine((a) => new Set(a).size === a.length, { message: 'Sites must be unique' }),
+    outputDir: z.string().min(1),
+    /**
+     * Names chosen for the results, by source; others get `<name>-unique`. Without the `.zip` of
+     * an archive, which is added.
+     */
+    outputNames: z
+      .record(
+        z.string(),
+        z.string().superRefine((v, ctx) => {
+          const error = outputNameError(v);
+          if (error) ctx.addIssue({ code: 'custom', message: error });
+        }),
+      )
+      .optional(),
+    options: UniqueizeOptions,
+    presetId: z.string().optional(),
+    parentJobId: z.string().optional(),
+  })
+  .superRefine((input, ctx) => {
+    const names = Object.entries(input.outputNames ?? {});
+    for (const [source] of names) {
+      if (!input.sources.includes(source)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['outputNames', source],
+          message: 'Not a site in this job',
+        });
+      }
+    }
+    const seen = new Set<string>();
+    for (const [source, name] of names) {
+      const key = name.toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['outputNames', source],
+          message: 'Another site already has this name',
+        });
+      }
+      seen.add(key);
+    }
+  });
 export type UniqueizeInput = z.infer<typeof UniqueizeInput>;
 
 export const JobSummary = z.object({
