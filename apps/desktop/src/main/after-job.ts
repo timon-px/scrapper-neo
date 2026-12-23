@@ -1,4 +1,4 @@
-import type { JobDTO, Settings } from '@scrapper/contracts';
+import { jobFolderTarget, type JobDTO, type JobOutput, type Settings } from '@scrapper/contracts';
 
 const FINISHED = new Set(['succeeded', 'partial', 'failed']);
 
@@ -8,7 +8,10 @@ export interface AfterJobDeps {
   isFocused: () => boolean;
   /** Shows an OS notification; `onClick` focuses the app on the job. */
   notify: (n: { title: string; body: string; onClick: () => void }) => void;
-  openFolder: (path: string) => void;
+  /** Opens a folder, or shows a file (`reveal`) selected in its folder. */
+  openFolder: (path: string, reveal: boolean) => void;
+  /** The job's outputs (a one-site uniqueize job opens its copy). */
+  outputs: (jobId: string) => JobOutput[];
   /** Brings the main window forward and opens the job detail. */
   showJob: (id: string) => void;
 }
@@ -45,7 +48,8 @@ export class AfterJob {
     const mode = this.deps.afterJob();
     if (mode === 'nothing') return;
     if (mode === 'openFolder' && job.status !== 'failed' && job.outputDir) {
-      this.deps.openFolder(job.outputDir);
+      const target = jobFolderTarget(job, this.deps.outputs(job.id));
+      if (target) this.deps.openFolder(target.path, target.reveal);
       return;
     }
     if (!this.deps.isFocused()) {

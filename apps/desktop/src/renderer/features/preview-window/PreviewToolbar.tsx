@@ -1,12 +1,11 @@
 import type { PreviewState } from '@scrapper/contracts';
-import { Copy, ExternalLink, FolderSearch, ShieldOff, WifiOff } from 'lucide-react';
+import { ChevronDown, Copy, ExternalLink, FolderSearch, ShieldOff, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { IconButton } from '../../components/ui/icon-button';
 import { LayerContext } from '../../components/ui/layer';
-import { Popover } from '../../components/ui/menu';
-import { Select } from '../../components/ui/select';
+import { DropdownMenu, Popover } from '../../components/ui/menu';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { ApiError } from '../../lib/api';
 import { callPreview, subscribePreview } from '../../lib/preview-api';
@@ -55,6 +54,7 @@ export function PreviewToolbar() {
 
   const n = state?.blocked.length ?? 0;
   const pages = state?.pages ?? [];
+  const current = pages.find((p) => p.ordinal === state?.ordinal);
 
   return (
     <main className="flex h-10 items-center gap-2 border-b border-border bg-surface px-2 text-body">
@@ -107,12 +107,24 @@ export function PreviewToolbar() {
       </Popover>
 
       {pages.length > 1 ? (
-        <Select
-          aria-label="Page"
-          className="h-7 w-44"
-          value={String(state!.ordinal)}
-          onValueChange={(v) => run(callPreview('preview.showPage', { ordinal: Number(v) }))}
-          options={pages.map((p) => ({ value: String(p.ordinal), label: p.name }))}
+        // A menu, not a select: a select closes when the strip stretches to show its list.
+        <DropdownMenu
+          align="start"
+          trigger={
+            <Button
+              size="sm"
+              aria-label={`Page: ${current?.name ?? ''}`}
+              className="max-w-56 min-w-0 justify-between"
+            >
+              <span className="truncate font-mono text-code">{current?.name}</span>
+              <ChevronDown aria-hidden className="size-4 shrink-0 text-muted" />
+            </Button>
+          }
+          items={pages.map((p) => ({
+            label: p.name,
+            checked: p.ordinal === state!.ordinal,
+            onSelect: () => run(callPreview('preview.showPage', { ordinal: p.ordinal })),
+          }))}
         />
       ) : pages.length === 1 ? (
         <TruncatedText className="font-mono text-code text-muted" side="bottom">

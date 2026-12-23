@@ -1,4 +1,4 @@
-import type { JobAsset, JobDTO } from '@scrapper/contracts';
+import type { JobAsset, JobDTO, JobOutput } from '@scrapper/contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -544,5 +544,119 @@ describe('Job detail while awaiting capture (PART 9 §6.3.7)', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Focus capture window' }));
     expect(await screen.findByText('The capture window is no longer open.')).toBeInTheDocument();
+  });
+});
+
+describe('Uniqueize job detail', () => {
+  const unq = (sources: string[], over: Partial<JobDTO> = {}) =>
+    job({
+      type: 'uniqueize',
+      mode: undefined,
+      title: 'landing',
+      input: { sources, outputDir: 'C:\\sites', options: {} } as never,
+      outputDir: 'C:\\sites',
+      summary: {
+        files: sources.length,
+        filesFailed: 0,
+        bytes: 2048,
+        durationMs: 900,
+        warnings: [],
+      },
+      ...over,
+    });
+  const copy = (ordinal: number, source: string, path: string, over: Partial<JobOutput> = {}) =>
+    ({
+      id: `O${ordinal}`,
+      jobId: 'J1',
+      kind: 'uniqueized',
+      ordinal,
+      source,
+      path,
+      status: 'ok',
+      bytes: 1024,
+      ...over,
+    }) as JobOutput;
+
+  it('with one site: Preview next to Re-run, and Open folder opens the copy', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [unq(['C:\\sites\\landing'])];
+      fake.outputs.J1 = [copy(0, 'C:\\sites\\landing', 'C:\\sites\\landing-unique')];
+    });
+    await user.click(await screen.findByRole('button', { name: 'Preview' }));
+    await user.click(screen.getByRole('button', { name: 'Open folder' }));
+    await waitFor(() =>
+      expect(api.calls).toEqual(
+        expect.arrayContaining([
+          { channel: 'preview.open', input: { jobId: 'J1', ordinal: 0 } },
+          { channel: 'app.openPath', input: { path: 'C:\\sites\\landing-unique' } },
+        ]),
+      ),
+    );
+    // The result card points at the copy too.
+    expect(screen.getAllByText('C:\\sites\\landing-unique').length).toBeGreaterThan(0);
+  });
+
+  it('with one archive: Open folder shows the copy selected in its folder', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [unq(['C:\\sites\\offer.zip'])];
+      fake.outputs.J1 = [copy(0, 'C:\\sites\\offer.zip', 'C:\\sites\\offer-unique.zip')];
+    });
+    await user.click(await screen.findByRole('button', { name: 'Open folder' }));
+    await waitFor(() =>
+      expect(api.calls).toContainEqual({
+        channel: 'app.showItemInFolder',
+        input: { path: 'C:\\sites\\offer-unique.zip' },
+      }),
+    );
+  });
+
+  it('with several sites: the output folder, and each row has its result and actions', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [
+        unq(['C:\\sites\\landing', 'C:\\sites\\offer.zip', 'C:\\sites\\broken'], {
+          status: 'partial',
+        }),
+      ];
+      fake.outputs.J1 = [
+        copy(0, 'C:\\sites\\landing', 'C:\\sites\\landing-unique'),
+        copy(1, 'C:\\sites\\offer.zip', 'C:\\sites\\offer-unique.zip', { bytes: 2_048 }),
+        copy(2, 'C:\\sites\\broken', 'C:\\sites\\broken-unique', {
+          status: 'failed',
+          error: 'No index.html inside',
+          bytes: undefined,
+        }),
+      ];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'landing' });
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+    const table = screen.getByRole('table', { name: 'Sites' });
+    const row = (name: string) => within(table).getByText(name).closest('tr')!;
+    expect(within(row('landing')).getByText('landing-unique')).toBeInTheDocument();
+    expect(within(row('offer.zip')).getByText('2.0 KB')).toBeInTheDocument();
+    // A failed site shows why in place of its copy, with no actions.
+    expect(within(row('broken')).getByText('No index.html inside')).toBeInTheDocument();
+    expect(within(row('broken')).queryByRole('button')).toBeNull();
+
+    await user.click(
+      within(row('offer.zip')).getByRole('button', { name: 'Preview offer-unique.zip' }),
+    );
+    await user.click(
+      within(row('offer.zip')).getByRole('button', { name: 'Show offer-unique.zip in its folder' }),
+    );
+    await user.click(within(row('landing')).getByRole('button', { name: 'Open landing-unique' }));
+    await user.click(screen.getByRole('button', { name: 'Open folder' }));
+    await waitFor(() =>
+      expect(api.calls).toEqual(
+        expect.arrayContaining([
+          { channel: 'preview.open', input: { jobId: 'J1', ordinal: 1 } },
+          { channel: 'app.showItemInFolder', input: { path: 'C:\\sites\\offer-unique.zip' } },
+          { channel: 'app.openPath', input: { path: 'C:\\sites\\landing-unique' } },
+          { channel: 'app.openPath', input: { path: 'C:\\sites' } },
+        ]),
+      ),
+    );
   });
 });

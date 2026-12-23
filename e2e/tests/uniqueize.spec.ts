@@ -172,6 +172,40 @@ test('journey 6: add a folder and drop an archive (plus an invalid file), homogl
   expect(html).toContain(`href="${css}"`);
   expect(html).toContain(`src="${img}"`);
   expect(out[css]).toContain(`url("../${img}")`);
+
+  // Each copy can be previewed from its row: an archive is unpacked into a temporary folder.
+  const sitesTable = page.getByRole('table', { name: 'Sites' });
+  const toolbarEvent = app.waitForEvent('window', (p) => p.url().includes('/renderer/preview/'));
+  await sitesTable.getByRole('button', { name: 'Preview offer-unique.zip' }).click();
+  const toolbar = await toolbarEvent;
+  const shown = () =>
+    app.evaluate(({ webContents }) =>
+      webContents
+        .getAllWebContents()
+        .map((w) => decodeURIComponent(w.getURL()))
+        .find((u) => u.startsWith('file:') && u.endsWith('/index.html')),
+    );
+  await expect.poll(shown).toMatch(/scrapper-preview-[^/]+\/site\/index\.html$/);
+  const unpacked = (await shown())!
+    .replace(/^file:\/\/\/?/, '')
+    .replace(/\/site\/index\.html$/, '');
+  // The other copy is one pick away in the toolbar.
+  await toolbar.getByRole('button', { name: 'Page: offer-unique.zip' }).click();
+  await toolbar.getByRole('menuitemcheckbox', { name: 'landing-unique' }).click();
+  await expect.poll(shown).toContain('/landing-unique/index.html');
+  // Closing the preview deletes the unpacked archive.
+  await app.evaluate(({ BaseWindow, BrowserWindow }) => {
+    const main = new Set(BrowserWindow.getAllWindows().map((w) => w.id));
+    for (const w of BaseWindow.getAllWindows()) if (!main.has(w.id)) w.close();
+  });
+  await expect
+    .poll(() =>
+      readdir(unpacked).then(
+        () => 'there',
+        () => 'gone',
+      ),
+    )
+    .toBe('gone');
 });
 
 test('journey 6: "Uniqueize output" from a capture pre-fills its folder', async () => {

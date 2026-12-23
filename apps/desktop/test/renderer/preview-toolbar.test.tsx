@@ -75,8 +75,9 @@ describe('preview toolbar (PRV)', () => {
     const api = installPreviewApi(STATE);
     const user = userEvent.setup();
     render(<PreviewToolbar />);
-    await user.click(await screen.findByRole('combobox', { name: 'Page' }));
-    await user.click(await screen.findByRole('option', { name: 'checkout.html' }));
+    await user.click(await screen.findByRole('button', { name: 'Page: index.html' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'index.html' })).toBeChecked();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'checkout.html' }));
     await user.click(screen.getByRole('button', { name: 'Open in default browser' }));
     await user.click(screen.getByRole('button', { name: 'Reveal file' }));
     await waitFor(() =>
@@ -98,7 +99,7 @@ describe('preview toolbar (PRV)', () => {
     const user = userEvent.setup();
     render(<PreviewToolbar />);
     expect(await screen.findByText('index.html')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Page' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Page:/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Reveal file' }));
     expect(await screen.findByRole('status')).toHaveTextContent('This file no longer exists.');
   });

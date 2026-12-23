@@ -157,7 +157,11 @@ flagged before the run;
 Replace it or Add a number decides what happens to an earlier result. The originals are never
 changed, and each result is written under a temporary name and then moved into place. 2.0.6
 replaced the per-file transforms with these site steps and removed the experimental AI text
-rewrite; older presets keep their colour and look-alike choices.
+rewrite; older presets keep their colour and look-alike choices. On the job page each site's row shows its
+copy, size and status (or why it failed), with Preview and Open; an archive copy is previewed from a
+temporary unpacked folder that is deleted when the preview closes. A job made from one site has
+Preview next to Re-run, and its Open folder opens the copy itself (an archive is shown selected in
+its folder); with several sites Open folder opens the folder they were saved to.
 
 **Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard
 options. It can't be changed or deleted, so going back to it is one click in the screen's Preset

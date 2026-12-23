@@ -21,7 +21,17 @@ const DEFAULT_HEIGHT = 860;
 
 export interface PreviewPage {
   ordinal: number;
+  /** The file shown; for a uniqueized copy, the copy until `resolve` finds its start page. */
   path: string;
+  /** The name in the page list (the file name by default). */
+  name?: string;
+  /** What "Reveal" shows (the shown file by default). */
+  reveal?: string;
+  /**
+   * Finds the file to show and the only folder it may load from (a uniqueized copy, unpacked
+   * first when it is an archive). Without it the page loads from the job folder.
+   */
+  resolve?: () => Promise<{ path: string; dir: string }>;
 }
 
 export interface PreviewWindowOptions {
@@ -37,7 +47,9 @@ export interface PreviewWindowOptions {
 export interface PreviewWindowHandle {
   readonly toolbarId: number;
   state(): PreviewState;
-  show(ordinal: number): void;
+  /** Rejects when the page can't be shown (the toolbar reports it). */
+  show(ordinal: number): Promise<void>;
+  revealPath(): string;
   focus(): void;
   setOverlay(open: boolean): void;
   destroy(): void;
@@ -116,22 +128,29 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
     ? opts.ordinal
     : opts.pages[0]!.ordinal;
   let blocked: string[] = [];
+  /** The file each resolved page shows. */
+  const resolved = new Map<number, string>();
 
   const current = () => opts.pages.find((p) => p.ordinal === ordinal)!;
+  const shownPath = () => resolved.get(ordinal) ?? current().path;
   const state = (): PreviewState => ({
     jobId: opts.jobId,
     title: opts.title,
-    pages: opts.pages.map((p) => ({ ordinal: p.ordinal, name: basename(p.path) })),
+    pages: opts.pages.map((p) => ({ ordinal: p.ordinal, name: p.name ?? basename(p.path) })),
     ordinal,
-    path: current().path,
+    path: shownPath(),
     blocked: [...blocked],
   });
   const publish = () => {
     if (!tb.isDestroyed()) tb.send('event', { type: 'preview.state', payload: state() });
-    if (!win.isDestroyed()) win.setTitle(`Preview — ${opts.title} — ${basename(current().path)}`);
+    if (!win.isDestroyed()) {
+      win.setTitle(`Preview — ${opts.title} — ${current().name ?? basename(current().path)}`);
+    }
   };
 
   allowedDirs.set(pageId, opts.jobDir);
+  /** The folder the shown page may load from. */
+  let pageDir = opts.jobDir;
   blockedListeners.set(pageId, (url) => {
     if (blocked.includes(url)) return;
     blocked.push(url);
@@ -154,23 +173,30 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
   // PRV-2: the page may not leave the output folder; new windows are denied.
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', (event, url) => {
-    if (previewRequest(url, opts.jobDir) !== 'allow' || !url.startsWith('file:')) {
+    if (previewRequest(url, pageDir) !== 'allow' || !url.startsWith('file:')) {
       event.preventDefault();
     }
   });
   wc.on('will-redirect', (event, url) => {
-    if (previewRequest(url, opts.jobDir) !== 'allow') event.preventDefault();
+    if (previewRequest(url, pageDir) !== 'allow') event.preventDefault();
   });
 
   hardenAppWebContents(tb, isPreviewToolbarUrl);
   tb.on('did-finish-load', publish);
 
-  const show = (next: number) => {
-    if (!opts.pages.some((p) => p.ordinal === next)) return;
+  const show = async (next: number) => {
+    const page = opts.pages.find((p) => p.ordinal === next);
+    if (!page) return;
+    // A uniqueized copy may load only from itself (not from the copies next to it).
+    const target = page.resolve ? await page.resolve() : { path: page.path, dir: opts.jobDir };
+    if (wc.isDestroyed()) return;
+    resolved.set(next, target.path);
+    pageDir = target.dir;
+    allowedDirs.set(pageId, target.dir);
     ordinal = next;
     blocked = [];
     publish();
-    void wc.loadURL(pathToFileURL(current().path).href).catch(() => undefined);
+    void wc.loadURL(pathToFileURL(target.path).href).catch(() => undefined);
   };
 
   win.on('closed', () => {
@@ -183,13 +209,14 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
 
   const entry = toolbarEntry();
   void (entry.url ? tb.loadURL(entry.url) : tb.loadFile(entry.file!));
-  show(ordinal);
+  void show(ordinal).catch(() => undefined);
   win.show();
 
   return {
     toolbarId: tb.id,
     state,
     show,
+    revealPath: () => current().reveal ?? shownPath(),
     focus: () => {
       if (win.isDestroyed()) return;
       if (win.isMinimized()) win.restore();

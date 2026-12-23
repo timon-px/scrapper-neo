@@ -159,6 +159,7 @@ export async function runUniqueize(
 
   let ok = 0;
   let failed = 0;
+  let written = 0;
   let firstError: string | undefined;
   let cancelled = false;
   try {
@@ -213,6 +214,7 @@ export async function runUniqueize(
             : await writeZip(output, result.entries);
         log('info', `${name}: ${describeStats(result.stats)}`);
         log('info', `Wrote ${output}`);
+        written += bytes;
         ok++;
       } catch (e) {
         if (isCancelled(e)) {
@@ -256,6 +258,7 @@ export async function runUniqueize(
 
   summary.files = ok;
   summary.filesFailed = failed;
+  summary.bytes = written;
   summary.durationMs = Date.now() - started;
   emit({
     type: 'progress',

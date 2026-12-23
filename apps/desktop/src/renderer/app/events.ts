@@ -1,4 +1,12 @@
-import type { JobDTO, JobLog, Settings, UpdateState } from '@scrapper/contracts';
+import {
+  isSingleSite,
+  jobFolderTarget,
+  type JobDTO,
+  type JobLog,
+  type JobOutput,
+  type Settings,
+  type UpdateState,
+} from '@scrapper/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { notify } from '../components/ui/toast';
@@ -23,7 +31,36 @@ export async function openFolder(path: string | undefined): Promise<void> {
   }
 }
 
-/** PRV: opens the offline preview of a capture page. */
+/** Shows a file selected in its folder (an archive the job made). */
+export async function revealItem(path: string): Promise<void> {
+  try {
+    await call('app.showItemInFolder', { path });
+  } catch (e) {
+    notify.error(e instanceof ApiError ? e.message : "The file couldn't be shown.");
+  }
+}
+
+/**
+ * "Open folder" for a job: a one-site uniqueize job opens its copy (an archive is shown in its
+ * folder), any other job its output folder. The outputs are read when the caller has none.
+ */
+export async function openJobFolder(
+  job: Pick<JobDTO, 'id' | 'type' | 'input' | 'outputDir'>,
+  outputs?: JobOutput[],
+): Promise<void> {
+  let list = outputs ?? [];
+  if (!outputs && isSingleSite(job)) {
+    list = await call('jobs.get', { id: job.id }).then(
+      (r) => r.outputs,
+      () => [],
+    );
+  }
+  const target = jobFolderTarget(job, list);
+  if (!target) return;
+  await (target.reveal ? revealItem(target.path) : openFolder(target.path));
+}
+
+/** PRV: opens the offline preview of a capture page or of a uniqueized site. */
 export async function openPreview(jobId: string, ordinal = 0): Promise<void> {
   try {
     await call('preview.open', { jobId, ordinal });
@@ -49,13 +86,14 @@ export function showUpdateReady(u: UpdateState): void {
   });
 }
 
-/** Finished captures with saved pages can be previewed. */
-export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir'>): boolean {
-  return (
-    job.type === 'scrape' &&
-    (job.status === 'succeeded' || job.status === 'partial') &&
-    Boolean(job.outputDir)
-  );
+/**
+ * The job-level Preview: finished captures with saved pages, and a one-site uniqueize job whose
+ * copy was made (several sites are previewed from their rows).
+ */
+export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir' | 'input'>): boolean {
+  if (!job.outputDir) return false;
+  if (job.type === 'scrape') return job.status === 'succeeded' || job.status === 'partial';
+  return job.status === 'succeeded' && isSingleSite(job);
 }
 
 /** JOB-6 renderer side: one toast per finished job, unless `afterJob` is `nothing`. */
@@ -63,7 +101,7 @@ export function finishToast(job: JobDTO, deps: EventDeps): void {
   const what = job.type === 'scrape' ? 'Capture' : 'Uniqueize';
   const details = { label: 'Details', onClick: () => deps.openJob(job.id) };
   const folder = job.outputDir
-    ? { label: 'Open folder', onClick: () => void openFolder(job.outputDir) }
+    ? { label: 'Open folder', onClick: () => void openJobFolder(job) }
     : undefined;
   const id = `job-${job.id}`;
   switch (job.status) {

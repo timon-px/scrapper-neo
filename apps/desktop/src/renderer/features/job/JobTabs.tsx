@@ -1,15 +1,15 @@
 import type { AssetStatus, AssetType, JobAsset, JobDTO, JobOutput } from '@scrapper/contracts';
-import { Eye, FolderSearch, Search } from 'lucide-react';
+import { Eye, FileArchive, Folder, FolderOpen, FolderSearch, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge, type Tone } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
 import { Input } from '../../components/ui/input';
 import { EmptyState, Skeleton } from '../../components/ui/misc';
 import { Select } from '../../components/ui/select';
-import { Table, TBody, Td, Th, THead, Tr, PathText } from '../../components/ui/table';
+import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/table';
 import { Tabs } from '../../components/ui/tabs';
 import { notify } from '../../components/ui/toast';
-import { canPreview, openPreview } from '../../app/events';
+import { canPreview, openFolder, openPreview } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useJobAssets, useJobLogs } from '../../lib/queries';
@@ -57,6 +57,8 @@ const OUTPUT_LABEL: Record<JobOutput['status'], string> = {
   failed: 'Failed',
   skipped: 'Skipped',
 };
+
+const isZip = (p: string) => /\.zip$/i.test(p);
 
 function baseName(p: string): string {
   return p.split(/[\\/]/).pop() ?? p;
@@ -132,42 +134,94 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
 function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
   const inputs = 'sources' in job.input ? job.input.sources : [];
   const bySource = new Map(outputs.map((o) => [o.source, o]));
+  const running = ACTIVE.has(job.status);
   if (!inputs.length) return <NoRows text="No sites." />;
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-      <Table className="table-fixed">
+      <Table className="table-fixed" aria-label="Sites">
         <THead>
           <tr>
-            <Th>Site</Th>
+            <Th className="w-[34%]">Site</Th>
             <Th>Unique copy</Th>
+            <Th className="w-24 text-right">Size</Th>
             <Th className="w-28">Status</Th>
-            <Th className="w-[24%]">Error</Th>
+            <Th className="w-24">
+              <span className="sr-only">Actions</span>
+            </Th>
           </tr>
         </THead>
         <TBody>
           {inputs.map((input) => {
             const o = bySource.get(input);
+            const zip = isZip(input);
+            const Icon = zip ? FileArchive : Folder;
+            const copy = o?.path ? baseName(o.path) : '';
             return (
               <Tr key={input}>
                 <Td>
-                  <PathText path={input} max={40} />
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Icon aria-hidden className="size-4 shrink-0 text-muted" />
+                    <TruncatedText tooltip={input} data-selectable>
+                      {baseName(input)}
+                    </TruncatedText>
+                  </div>
                 </Td>
                 <Td>
-                  {o?.path ? (
-                    <PathText path={o.path} max={40} />
+                  {o?.status === 'ok' ? (
+                    <TruncatedText
+                      className="block font-mono text-code text-fg"
+                      tooltip={o.path}
+                      data-selectable
+                    >
+                      {copy}
+                    </TruncatedText>
+                  ) : o?.error ? (
+                    // A failed site has no copy: its reason takes the place.
+                    <TruncatedText className="block text-danger" data-selectable>
+                      {o.error}
+                    </TruncatedText>
                   ) : (
-                    <span className="text-muted">—</span>
+                    <span className="text-muted">
+                      {o ? '—' : running ? 'Waiting…' : 'Not processed'}
+                    </span>
                   )}
+                </Td>
+                <Td className="tabular text-right text-muted">
+                  {o?.bytes !== undefined ? formatBytes(o.bytes) : '—'}
                 </Td>
                 <Td>
                   {o ? (
                     <Badge tone={OUTPUT_TONE[o.status]}>{OUTPUT_LABEL[o.status]}</Badge>
                   ) : (
-                    <Badge tone="neutral">Pending</Badge>
+                    <Badge tone="neutral">{running ? 'Pending' : 'Skipped'}</Badge>
                   )}
                 </Td>
-                <Td className="text-danger">
-                  {o?.error ? <TruncatedText className="block">{o.error}</TruncatedText> : null}
+                <Td className="px-2">
+                  {o?.status === 'ok' ? (
+                    <span className="flex items-center justify-end">
+                      <IconButton
+                        label={`Preview ${copy}`}
+                        icon={<Eye />}
+                        size="sm"
+                        onClick={() => void openPreview(job.id, o.ordinal)}
+                      />
+                      {zip ? (
+                        <IconButton
+                          label={`Show ${copy} in its folder`}
+                          icon={<FolderSearch />}
+                          size="sm"
+                          onClick={() => reveal(o.path)}
+                        />
+                      ) : (
+                        <IconButton
+                          label={`Open ${copy}`}
+                          icon={<FolderOpen />}
+                          size="sm"
+                          onClick={() => void openFolder(o.path)}
+                        />
+                      )}
+                    </span>
+                  ) : null}
                 </Td>
               </Tr>
             );

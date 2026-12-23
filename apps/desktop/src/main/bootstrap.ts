@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   defaultSettings,
   type AppEvents,
@@ -29,6 +29,7 @@ import { UtilityEngineHost } from './jobs/utility-host';
 import { engineLog, log, redactor, setDebugLogging, setupLogging } from './logger';
 import { electronPlatform, safeStorageCipher } from './platform';
 import { PreviewController } from './preview/controller';
+import { extractForPreview, findSiteIndex, removePreviewDir } from './preview/sites';
 import { createPreviewWindow } from './preview/window';
 import { isAppUrl } from './security';
 import { FilterService } from './services/filters';
@@ -201,9 +202,13 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
       n.on('click', onClick);
       n.show();
     },
-    openFolder: (dir) => {
-      void shell.openPath(dir).then((e) => e && log.warn(`Opening the output folder failed: ${e}`));
+    openFolder: (path, reveal) => {
+      if (reveal) return shell.showItemInFolder(path);
+      void shell
+        .openPath(path)
+        .then((e) => e && log.warn(`Opening the output folder failed: ${e}`));
     },
+    outputs: (id) => jobs.get(id).outputs,
     showJob,
   });
   const emit = <E extends keyof AppEvents>(event: E, payload: AppEvents[E]) => {
@@ -281,6 +286,9 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
     },
     showItemInFolder: (p) => shell.showItemInFolder(p),
     copyText: (t) => clipboard.writeText(t),
+    findIndex: findSiteIndex,
+    extractZip: (zip) => extractForPreview(zip, app.getPath('temp')),
+    removeExtracted: (dir) => removePreviewDir(dirname(dir)),
   });
 
   const updates = new UpdateService({

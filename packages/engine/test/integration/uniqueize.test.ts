@@ -423,6 +423,10 @@ describe('runUniqueize', () => {
       emit: (e) => events.push(e),
     });
     expect(r).toMatchObject({ status: 'succeeded', summary: { files: 2, filesFailed: 0 } });
+    // The total size is what the copies' rows add up to.
+    const written = events.flatMap((e) => (e.type === 'output' ? [e.output.bytes ?? 0] : []));
+    expect(r.summary.bytes).toBe(written.reduce((a, b) => a + b, 0));
+    expect(r.summary.bytes).toBeGreaterThan(0);
     expect(await readSite(site)).toEqual(before);
     expect((await readFile(zip)).equals(zipBefore)).toBe(true);
 

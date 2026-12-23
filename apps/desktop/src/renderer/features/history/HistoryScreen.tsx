@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { canPreview, openFolder, openPreview } from '../../app/events';
+import { canPreview, openJobFolder, openPreview } from '../../app/events';
 import { UsedProxyTag, useJobProxy } from '../proxies/UsedProxy';
 import { StatusPill } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -521,7 +521,7 @@ function HistoryRow({
               label={`Open folder of ${job.title}`}
               icon={<FolderOpen />}
               size="sm"
-              onClick={() => void openFolder(job.outputDir)}
+              onClick={() => void openJobFolder(job)}
             />
           ) : null}
           {!active ? (

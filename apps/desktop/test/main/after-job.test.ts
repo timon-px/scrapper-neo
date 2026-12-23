@@ -1,4 +1,4 @@
-import type { JobDTO, Settings } from '@scrapper/contracts';
+import type { JobDTO, JobOutput, Settings } from '@scrapper/contracts';
 import { describe, expect, it } from 'vitest';
 import { AfterJob, notificationFor } from '../../src/main/after-job';
 
@@ -17,7 +17,11 @@ function job(over: Partial<JobDTO> = {}): JobDTO {
   };
 }
 
-function harness(mode: Settings['general']['afterJob'], focused = false) {
+function harness(
+  mode: Settings['general']['afterJob'],
+  focused = false,
+  outputs: JobOutput[] = [],
+) {
   const events: string[] = [];
   let click: (() => void) | undefined;
   const after = new AfterJob({
@@ -27,7 +31,8 @@ function harness(mode: Settings['general']['afterJob'], focused = false) {
       events.push(`notify:${n.title}|${n.body}`);
       click = n.onClick;
     },
-    openFolder: (p) => events.push(`open:${p}`),
+    openFolder: (p, reveal) => events.push(`${reveal ? 'reveal' : 'open'}:${p}`),
+    outputs: () => outputs,
     showJob: (id) => events.push(`show:${id}`),
   });
   return { after, events, click: () => click?.() };
@@ -58,6 +63,21 @@ describe('after-job behaviour (JOB-6)', () => {
       job({ id: 'J2', status: 'failed', error: { code: 'NETWORK_ERROR', message: 'No route' } }),
     );
     expect(h.events).toEqual(['open:/out/example.com_2026', 'notify:Capture failed|No route']);
+  });
+
+  it('opens the copy of a one-site uniqueize job, and shows an archive copy in its folder', () => {
+    const copy = (path: string) => ({ kind: 'uniqueized', status: 'ok', path }) as JobOutput;
+    const unq = (sources: string[]) =>
+      job({ type: 'uniqueize', input: { sources } as JobDTO['input'], outputDir: '/out' });
+    const one = harness('openFolder', false, [copy('/out/landing-unique')]);
+    one.after.onJobUpdated(unq(['/s/landing']));
+    expect(one.events).toEqual(['open:/out/landing-unique']);
+    const zip = harness('openFolder', false, [copy('/out/offer-unique.ZIP')]);
+    zip.after.onJobUpdated(unq(['/s/offer.zip']));
+    expect(zip.events).toEqual(['reveal:/out/offer-unique.ZIP']);
+    const two = harness('openFolder', false, [copy('/out/a-unique'), copy('/out/b-unique')]);
+    two.after.onJobUpdated(unq(['/s/a', '/s/b']));
+    expect(two.events).toEqual(['open:/out']);
   });
 
   it('does nothing in nothing mode and ignores cancelled jobs', () => {

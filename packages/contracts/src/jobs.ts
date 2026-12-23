@@ -322,3 +322,24 @@ export const JOB_TRANSITIONS: Readonly<Record<JobStatus, readonly JobStatus[]>> 
 export function canTransition(from: JobStatus, to: JobStatus): boolean {
   return JOB_TRANSITIONS[from].includes(to);
 }
+
+/** True for a uniqueize job made from one site: its copy stands for the whole job. */
+export function isSingleSite(job: Pick<JobDTO, 'type' | 'input'>): boolean {
+  return job.type === 'uniqueize' && 'sources' in job.input && job.input.sources.length === 1;
+}
+
+/**
+ * Where "Open folder" leads. A one-site uniqueize job opens its copy (an archive is shown,
+ * selected, in its folder); any other job opens its output folder.
+ */
+export function jobFolderTarget(
+  job: Pick<JobDTO, 'type' | 'input' | 'outputDir'>,
+  outputs: ReadonlyArray<Pick<JobOutput, 'kind' | 'status' | 'path'>>,
+): { path: string; reveal: boolean } | null {
+  if (!job.outputDir) return null;
+  if (isSingleSite(job)) {
+    const copy = outputs.find((o) => o.kind === 'uniqueized' && o.status === 'ok');
+    if (copy) return { path: copy.path, reveal: /\.zip$/i.test(copy.path) };
+  }
+  return { path: job.outputDir, reveal: false };
+}

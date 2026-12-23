@@ -1,4 +1,10 @@
-import type { JobDTO, JobOutput, JobProgress, ScrapeInput } from '@scrapper/contracts';
+import {
+  jobFolderTarget,
+  type JobDTO,
+  type JobOutput,
+  type JobProgress,
+  type ScrapeInput,
+} from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import {
@@ -29,7 +35,7 @@ import { Progress, SCRAPE_STAGES, StageStepper } from '../../components/ui/progr
 import { Switch } from '../../components/ui/switch';
 import { PathText } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
-import { canPreview, openFolder, openPreview } from '../../app/events';
+import { canPreview, openJobFolder, openPreview } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { whatYouCanTry } from '../../lib/error-help';
 import { formatBytes, formatDuration, formatNumber, formatRelative } from '../../lib/format';
@@ -308,7 +314,7 @@ function Header({
                 <Button
                   variant="primary"
                   icon={<FolderOpen />}
-                  onClick={() => void openFolder(job.outputDir)}
+                  onClick={() => void openJobFolder(job, outputs)}
                 >
                   Open folder
                 </Button>
@@ -580,8 +586,14 @@ function StatTile({ label, value, tone }: { label: string; value: string; tone?:
   );
 }
 
+function sumBytes(outputs: JobOutput[]): number {
+  return outputs.reduce((n, o) => n + (o.status === 'ok' ? (o.bytes ?? 0) : 0), 0);
+}
+
 function ResultCard({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
   const s = job.summary!;
+  // A one-site uniqueize job points at its copy; other jobs at their output folder.
+  const where = jobFolderTarget(job, outputs)?.path;
   const tiles =
     job.type === 'scrape'
       ? [
@@ -595,13 +607,14 @@ function ResultCard({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
           { label: 'Size', value: s.bytes !== undefined ? formatBytes(s.bytes) : '—' },
         ]
       : [
-          { label: 'Sites', value: formatNumber(s.files ?? outputs.length) },
+          { label: 'Copies made', value: formatNumber(s.files ?? outputs.length) },
           {
             label: 'Failed',
             value: formatNumber(s.filesFailed ?? 0),
             danger: (s.filesFailed ?? 0) > 0,
           },
-          { label: 'Size', value: s.bytes !== undefined ? formatBytes(s.bytes) : '—' },
+          // Jobs from before 2.0.6 stored no total: the copies' sizes add up to it.
+          { label: 'Size', value: formatBytes(s.bytes ?? sumBytes(outputs)) },
         ];
   return (
     <Card padding="lg" className="flex flex-col gap-4">
@@ -631,21 +644,21 @@ function ResultCard({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
           ))}
         </ul>
       ) : null}
-      {job.outputDir ? (
+      {where ? (
         <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 py-1 pr-1 pl-3">
-          <PathText path={job.outputDir} max={72} className="min-w-0 flex-1 truncate" />
+          <PathText path={where} max={72} className="min-w-0 flex-1 truncate" />
           <IconButton
             label="Copy path"
             icon={<Copy />}
             size="sm"
-            onClick={() => void copyText(job.outputDir!, 'Path')}
+            onClick={() => void copyText(where, 'Path')}
           />
           <Button
             size="sm"
             variant="ghost"
             icon={<FolderOpen />}
             onClick={() =>
-              void call('app.showItemInFolder', { path: job.outputDir! }).catch((e: unknown) =>
+              void call('app.showItemInFolder', { path: where }).catch((e: unknown) =>
                 notify.error(e instanceof ApiError ? e.message : "The folder couldn't be shown."),
               )
             }

@@ -49,3 +49,5 @@ export * from './uniqueize/archive';
 export * from './uniqueize/validate';
 export * from './uniqueize/pipeline';
 export * from './integrations/diagnostics';
+// The main process previews uniqueized archives: read safely, written to a temporary folder.
+export { readZip, writeFolder } from './uniqueize/archive';
