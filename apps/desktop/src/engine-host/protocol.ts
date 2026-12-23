@@ -9,7 +9,7 @@ import type {
   ScrapeInput,
   UniqueizeInput,
 } from '@scrapper/contracts';
-import type { EngineNetSettings, TextRewriteConfig } from '@scrapper/engine';
+import type { EngineNetSettings } from '@scrapper/engine';
 
 /** PART 8 §3: main ↔ engine host protocol. */
 export type HostJob =
@@ -24,7 +24,6 @@ export type HostJob =
       type: 'uniqueize';
       input: UniqueizeInput;
       settings: EngineNetSettings;
-      textRewrite?: TextRewriteConfig;
     }
   | {
       /** HIS-4: re-download a finished capture's failed assets. */

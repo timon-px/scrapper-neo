@@ -54,7 +54,7 @@ export function CommandPalette() {
       {
         id: 'uniqueize',
         group: 'Actions',
-        label: 'Uniqueize files',
+        label: 'Uniqueize sites',
         icon: <Shuffle />,
         shortcut: SHORTCUTS.newUniqueize,
         onSelect: a.goUniqueize,

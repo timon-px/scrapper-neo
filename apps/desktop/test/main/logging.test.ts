@@ -1,4 +1,4 @@
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JobAssetUpsert } from '@scrapper/contracts';
 import { EngineError } from '@scrapper/engine';
@@ -76,7 +76,8 @@ describe('engine host runner', () => {
   it('batches asset events (≤ 200 per message) and flushes before the result', async () => {
     vi.useRealTimers();
     const out = await tempDir();
-    await writeFile(join(out, 'a.html'), '<p>x</p>');
+    await mkdir(join(out, 'site'));
+    await writeFile(join(out, 'site', 'index.html'), '<p>x</p>');
     const posted: HostToMain[] = [];
     const runner = createEngineRunner({ post: (m) => posted.push(m) });
     runner.handle({
@@ -85,24 +86,17 @@ describe('engine host runner', () => {
       job: {
         type: 'uniqueize',
         input: {
-          files: [join(out, 'a.html')],
+          sources: [join(out, 'site')],
           outputDir: out,
           options: {
-            transforms: {
-              ogMeta: false,
-              dataAttr: false,
-              imgAlt: false,
-              cacheBust: false,
-              colorJitter: false,
-              classSalt: false,
-              hiddenDivs: false,
-              consoleMarker: false,
-              replaceLinks: false,
-              homoglyphs: false,
-              textRewrite: false,
-            },
-            linkPlaceholder: '{offer}',
+            transforms: { colorJitter: false, homoglyphs: false },
             onCollision: 'overwrite',
+            advanced: {
+              excludedFolders: [],
+              randomAttrProbability: 0,
+              renameFileExtensions: [],
+              keepFilenames: [],
+            },
           },
         },
         settings: {

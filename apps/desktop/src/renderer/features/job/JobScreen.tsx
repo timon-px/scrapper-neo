@@ -97,7 +97,7 @@ export function summaryText(job: JobDTO, outputs: JobOutput[]): string {
         `Failed: ${s.assetsFailed ?? 0}`,
       );
     } else {
-      lines.push(`Files: ${s.files ?? outputs.length}`, `Failed: ${s.filesFailed ?? 0}`);
+      lines.push(`Sites: ${s.files ?? outputs.length}`, `Failed: ${s.filesFailed ?? 0}`);
     }
     if (s.bytes !== undefined) lines.push(`Size: ${formatBytes(s.bytes)}`);
     for (const w of s.warnings) lines.push(`Warning: ${w}`);
@@ -592,7 +592,7 @@ function ResultCard({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
           { label: 'Size', value: s.bytes !== undefined ? formatBytes(s.bytes) : '—' },
         ]
       : [
-          { label: 'Files', value: formatNumber(s.files ?? outputs.length) },
+          { label: 'Sites', value: formatNumber(s.files ?? outputs.length) },
           {
             label: 'Failed',
             value: formatNumber(s.filesFailed ?? 0),

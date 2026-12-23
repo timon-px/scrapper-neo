@@ -80,14 +80,7 @@ export function createEngineRunner(deps: RunnerDeps) {
                 },
                 ctx,
               )
-            : await engine.runUniqueize(
-                {
-                  input: job.input,
-                  net: job.settings,
-                  ...(job.textRewrite ? { textRewrite: job.textRewrite } : {}),
-                },
-                ctx,
-              );
+            : await engine.runUniqueize({ input: job.input, net: job.settings }, ctx);
     } catch (e) {
       const error = toAppError(e);
       result = {

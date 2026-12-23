@@ -313,12 +313,7 @@ test('CAP-1: the capture window uses the chosen proxy and the user agent from se
   try {
     // Proxy passwords live in the OS secret store. Linux CI may have none usable; then the
     // proxy and user agent are still checked, without authentication (Windows and macOS cover it).
-    const stored = await invoke(page, 'settings.setSecret', {
-      key: 'textRewriteToken',
-      value: 'x',
-    });
-    await invoke(page, 'settings.setSecret', { key: 'textRewriteToken', value: null });
-    const withAuth = stored.ok;
+    const withAuth = await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable());
     if (!withAuth) {
       expect(process.platform, 'only Linux may lack a secret store').toBe('linux');
       const backend = await app.evaluate(({ safeStorage }) =>

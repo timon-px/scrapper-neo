@@ -175,19 +175,12 @@ export const SCRAPE_OPTIONS = {
 };
 
 export const UNIQUEIZE_OPTIONS = {
-  transforms: {
-    ogMeta: true,
-    dataAttr: true,
-    imgAlt: true,
-    cacheBust: true,
-    colorJitter: true,
-    classSalt: true,
-    hiddenDivs: true,
-    consoleMarker: true,
-    replaceLinks: false,
-    homoglyphs: false,
-    textRewrite: false,
-  },
-  linkPlaceholder: '{offer}',
+  transforms: { colorJitter: true, homoglyphs: false },
   onCollision: 'overwrite' as const,
+  advanced: {
+    excludedFolders: ['send'],
+    randomAttrProbability: 0.3,
+    renameFileExtensions: ['png', 'jpg'],
+    keepFilenames: ['favicon.ico'],
+  },
 };

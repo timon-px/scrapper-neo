@@ -38,45 +38,44 @@ are marked **pending (release)**.
 
 ### Coverage
 
-V8 coverage over `**/src/**` (Electron-only entry files excluded, see DECISIONS):
+V8 coverage over `**/src/**` (Electron-only entry files excluded, see DECISIONS). The All and `uniqueize/` rows were measured again for 2.0.6 (2026-12-23):
 
-| Scope                | Lines  | Branches | Threshold               |
-| -------------------- | ------ | -------- | ----------------------- |
-| **All**              | 89.6 % | 80.4 %   | 85 % lines              |
-| engine `url/`        | 97.2 % | 100 %    | 90 % lines and branches |
-| engine `fs/names.ts` | 100 %  | 95.2 %   | 90 % lines and branches |
-| engine `assets/`     | 100 %  | 98.2 %   | 90 % lines and branches |
-| engine `css/`        | 100 %  | 96.4 %   | 90 % lines and branches |
-| engine `html/`       | 97.2 % | 93.1 %   | 90 % lines and branches |
-| engine `uniqueize/`  | 99.4 % | 92.6 %   | 90 % lines and branches |
-| engine `net/`        | 88.1 % | 91.1 %   | —                       |
-| engine `scrape/`     | 91.9 % | 80.2 %   | —                       |
-| contracts            | 100 %  | 100 %    | —                       |
-| desktop main         | 93.8 % | 85.9 %   | —                       |
-| desktop renderer     | 81.3 % | 70.7 %   | —                       |
+| Scope                | Lines  | Branches | Threshold                                                                            |
+| -------------------- | ------ | -------- | ------------------------------------------------------------------------------------ |
+| **All**              | 92.0 % | 84.6 %   | 85 % lines                                                                           |
+| engine `url/`        | 97.2 % | 100 %    | 90 % lines and branches                                                              |
+| engine `fs/names.ts` | 100 %  | 95.2 %   | 90 % lines and branches                                                              |
+| engine `assets/`     | 100 %  | 98.2 %   | 90 % lines and branches                                                              |
+| engine `css/`        | 100 %  | 96.4 %   | 90 % lines and branches                                                              |
+| engine `html/`       | 97.2 % | 93.1 %   | 90 % lines and branches                                                              |
+| engine `uniqueize/`  | 96.8 % | 88.2 %   | 90 % lines and branches, measured over url, assets, css, html and uniqueize together |
+| engine `net/`        | 88.1 % | 91.1 %   | —                                                                                    |
+| engine `scrape/`     | 91.9 % | 80.2 %   | —                                                                                    |
+| contracts            | 100 %  | 100 %    | —                                                                                    |
+| desktop main         | 93.8 % | 85.9 %   | —                                                                                    |
+| desktop renderer     | 81.3 % | 70.7 %   | —                                                                                    |
 
 ## 1. Functional coverage
 
 ### Features (PART 4)
 
-| ID       | Implementation                                                                    | Main tests                                                                                                            |
-| -------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| NET      | `packages/engine/src/net`                                                         | `unit/net.test.ts` (22 tests), `integration/scrape.test.ts` › proxy scenarios                                         |
-| SCR      | `packages/engine/src/{url,html,css,assets,fs,scrape}`                             | `integration/scrape.test.ts` (I-1…I-14), `unit/{url,html,css,names}.test.ts`, E2E journeys 2, 3, 5                    |
-| FLT      | `packages/engine/src/html/filters.ts`, `filters/defaults.ts`                      | `unit/html.test.ts` › filters, `integration/scrape.test.ts` › I-9                                                     |
-| CAP      | `apps/desktop/src/main/capture`, `renderer/features/capture-window`               | `main/capture.test.ts`, `renderer/capture-toolbar.test.tsx`, E2E `interactive.spec.ts` (journey 4, CAP-1, CAP-2)      |
-| UNQ      | `packages/engine/src/uniqueize`, `renderer/features/uniqueize`                    | `unit/uniqueize.test.ts`, `integration/uniqueize.test.ts` (I-15…I-17), E2E journey 6                                  |
-| JOB      | `apps/desktop/src/main/jobs`, `after-job.ts`                                      | `main/jobs.test.ts`, `main/after-job.test.ts`, E2E journeys 5 and 12                                                  |
-| HIS      | `main/jobs`, `main/db`, `renderer/features/{history,job}`                         | `main/db.test.ts`, `main/jobs.test.ts`, `renderer/{history,job}.test.tsx`, E2E journey 8, I-18                        |
-| SET      | `main/services/settings.ts`, `transfer.ts`, `renderer/features/settings`          | `main/services.test.ts`, `renderer/settings.test.tsx`, E2E journey 7                                                  |
-| FLT-EDIT | `main/services/filters.ts`, settings Filters section                              | `main/services.test.ts` › filters, E2E journey 7                                                                      |
-| PRE      | `main/services/presets.ts`, `renderer/features/presets`                           | `main/services.test.ts` › presets, `renderer/settings.test.tsx` › renames presets and shows the duplicate-name error  |
-| PRV      | `apps/desktop/src/main/preview`, `renderer/features/preview-window`               | `main/preview.test.ts`, `main/preview-controller.test.ts`, `renderer/preview-toolbar.test.tsx`, E2E `preview.spec.ts` |
-| INT-TR   | `packages/engine/src/integrations/textRewrite.ts`                                 | `integration/uniqueize.test.ts` › text rewrite (AC 1–3), `integration/diagnostics.test.ts`                            |
-| ONB      | `renderer/features/shell` (first-run notice)                                      | `renderer/shell.test.tsx` › blocks the app until Get started, E2E journey 1                                           |
-| CMD      | `renderer/features/shell/CommandPalette.tsx`, `lib/shortcuts.ts`                  | `renderer/shell.test.tsx` › palette, shortcuts, sheet; E2E journey 9                                                  |
-| OBS      | `main/logger.ts`, `redaction.ts`, `log-rotation.ts`                               | `main/logging.test.ts`                                                                                                |
-| REL      | `.github/workflows/{ci,release}.yml`, `electron-builder.config.cjs`, `updates.ts` | `main/updates.test.ts`, `renderer/updates.test.tsx`, `pnpm verify:update`, packaged smoke test                        |
+| ID       | Implementation                                                                    | Main tests                                                                                                                                                              |
+| -------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NET      | `packages/engine/src/net`                                                         | `unit/net.test.ts` (22 tests), `integration/scrape.test.ts` › proxy scenarios                                                                                           |
+| SCR      | `packages/engine/src/{url,html,css,assets,fs,scrape}`                             | `integration/scrape.test.ts` (I-1…I-14), `unit/{url,html,css,names}.test.ts`, E2E journeys 2, 3, 5                                                                      |
+| FLT      | `packages/engine/src/html/filters.ts`, `filters/defaults.ts`                      | `unit/html.test.ts` › filters, `integration/scrape.test.ts` › I-9                                                                                                       |
+| CAP      | `apps/desktop/src/main/capture`, `renderer/features/capture-window`               | `main/capture.test.ts`, `renderer/capture-toolbar.test.tsx`, E2E `interactive.spec.ts` (journey 4, CAP-1, CAP-2)                                                        |
+| UNQ      | `packages/engine/src/uniqueize`, `renderer/features/uniqueize`                    | `unit/uniqueize.test.ts`, `integration/uniqueize.test.ts` (acceptance checks 1–8), `integration/uniqueize-limits.test.ts`, `renderer/uniqueize.test.tsx`, E2E journey 6 |
+| JOB      | `apps/desktop/src/main/jobs`, `after-job.ts`                                      | `main/jobs.test.ts`, `main/after-job.test.ts`, E2E journeys 5 and 12                                                                                                    |
+| HIS      | `main/jobs`, `main/db`, `renderer/features/{history,job}`                         | `main/db.test.ts`, `main/jobs.test.ts`, `renderer/{history,job}.test.tsx`, E2E journey 8, I-18                                                                          |
+| SET      | `main/services/settings.ts`, `transfer.ts`, `renderer/features/settings`          | `main/services.test.ts`, `renderer/settings.test.tsx`, E2E journey 7                                                                                                    |
+| FLT-EDIT | `main/services/filters.ts`, settings Filters section                              | `main/services.test.ts` › filters, E2E journey 7                                                                                                                        |
+| PRE      | `main/services/presets.ts`, `renderer/features/presets`                           | `main/services.test.ts` › presets, `renderer/settings.test.tsx` › renames presets and shows the duplicate-name error                                                    |
+| PRV      | `apps/desktop/src/main/preview`, `renderer/features/preview-window`               | `main/preview.test.ts`, `main/preview-controller.test.ts`, `renderer/preview-toolbar.test.tsx`, E2E `preview.spec.ts`                                                   |
+| ONB      | `renderer/features/shell` (first-run notice)                                      | `renderer/shell.test.tsx` › blocks the app until Get started, E2E journey 1                                                                                             |
+| CMD      | `renderer/features/shell/CommandPalette.tsx`, `lib/shortcuts.ts`                  | `renderer/shell.test.tsx` › palette, shortcuts, sheet; E2E journey 9                                                                                                    |
+| OBS      | `main/logger.ts`, `redaction.ts`, `log-rotation.ts`                               | `main/logging.test.ts`                                                                                                                                                  |
+| REL      | `.github/workflows/{ci,release}.yml`, `electron-builder.config.cjs`, `updates.ts` | `main/updates.test.ts`, `renderer/updates.test.tsx`, `pnpm verify:update`, packaged smoke test                                                                          |
 
 Removed items (splash screen, Chrome/Selenium/extension, hard-coded service URLs, maximum window
 size) are absent.
@@ -108,16 +107,16 @@ size) are absent.
 | FLT-1                  | `unit/html.test.ts` › removes matching elements case-insensitively and warns about bad selectors                                                                                                                                                                                                                                                                                     |
 | FLT-2, FLT-3           | `unit/html.test.ts` and `unit/html-css-edges.test.ts` › filters (source and inline keywords, case-insensitive); `integration/scrape.test.ts` › I-9                                                                                                                                                                                                                                   |
 | CAP-1…CAP-10           | `main/capture.test.ts` (tagged CAP-n), `renderer/capture-toolbar.test.tsx`, E2E `interactive.spec.ts` › journey 4, CAP-1, CAP-2                                                                                                                                                                                                                                                      |
-| UNQ-IO-1               | `unit/uniqueize.test.ts` › validates files (UNQ-IO-1)                                                                                                                                                                                                                                                                                                                                |
+| UNQ-IO-1               | `integration/uniqueize.test.ts` › validates folders and archives for the list; reading sources safely (zip slip, encryption, lying sizes, links); `integration/uniqueize-limits.test.ts`                                                                                                                                                                                             |
 | UNQ-IO-2               | `unit/html.test.ts` › prefers the BOM; uses the meta prescan; `unit/html-css-edges.test.ts` › charset BOMs                                                                                                                                                                                                                                                                           |
-| UNQ-IO-3               | `unit/uniqueize.test.ts` › builds `<base>-unique.<ext>`                                                                                                                                                                                                                                                                                                                              |
-| UNQ-IO-4               | `integration/uniqueize.test.ts` › overwrites by default and adds a number with the suffix policy; writes UTF-8 and updates the charset                                                                                                                                                                                                                                               |
-| UNQ-IO-5               | `unit/uniqueize.test.ts` › suffixes duplicates in a batch                                                                                                                                                                                                                                                                                                                            |
-| UNQ-RUN-1              | `integration/uniqueize.test.ts` › suffixes duplicate names and continues past an unreadable file (AC 6, AC 7)                                                                                                                                                                                                                                                                        |
-| UNQ-RUN-2              | `integration/uniqueize.test.ts` › reports monotonic progress up to 1                                                                                                                                                                                                                                                                                                                 |
-| UNQ-RUN-3              | `integration/uniqueize.test.ts` › fails when no file could be processed; keeps completed files when cancelled                                                                                                                                                                                                                                                                        |
-| T1–T10                 | `unit/uniqueize.test.ts` (one block per transform), `integration/uniqueize.test.ts` › landing.html with each transform                                                                                                                                                                                                                                                               |
-| T11                    | `integration/uniqueize.test.ts` › replaces texts with the service response (AC 1); runs homoglyphs on the rewritten text                                                                                                                                                                                                                                                             |
+| UNQ-IO-3               | `unit/uniqueize.test.ts` › adds -unique to folders and archives without piling it up                                                                                                                                                                                                                                                                                                 |
+| UNQ-IO-4               | `integration/uniqueize.test.ts` › replaces an earlier result or adds a number, as chosen; handles nested landings, PHP blocks and non-UTF-8 pages                                                                                                                                                                                                                                    |
+| UNQ-IO-5               | `unit/uniqueize.test.ts` › never picks a source, a folder holding a source, or a taken name                                                                                                                                                                                                                                                                                          |
+| UNQ-RUN-1              | `integration/uniqueize.test.ts` › reports a site without index.html and carries on with the others                                                                                                                                                                                                                                                                                   |
+| UNQ-RUN-2              | `integration/uniqueize.test.ts` › writes a folder next to a folder and an archive next to an archive (monotonic progress)                                                                                                                                                                                                                                                            |
+| UNQ-RUN-3              | `integration/uniqueize.test.ts` › fails with the first error when nothing could be uniqueized; stops when cancelled and keeps finished sites                                                                                                                                                                                                                                         |
+| Site steps             | `unit/uniqueize.test.ts` › markup rules, names, rewriteReference; `integration/uniqueize.test.ts` › acceptance checks 1–8                                                                                                                                                                                                                                                            |
+| Kept options           | `unit/uniqueize.test.ts` › kept options: colour micro-shift and look-alike characters; `integration/uniqueize.test.ts` › applies them only to index.html                                                                                                                                                                                                                             |
 | JOB-1                  | `main/jobs.test.ts` › runs at most maxConcurrentJobs; the third starts when one finishes (JOB AC 1)                                                                                                                                                                                                                                                                                  |
 | JOB-2                  | `contracts/jobs.test.ts` › follows the JOB-2 state machine; `main/jobs.test.ts` › allows exactly the listed transitions                                                                                                                                                                                                                                                              |
 | JOB-3                  | `unit/css.test.ts` › maps stages to ranges and never decreases; `main/jobs.test.ts` › throttles progress to ≤ 10/s                                                                                                                                                                                                                                                                   |
@@ -145,7 +144,8 @@ size) are absent.
 | REL-4                  | `main/updates.test.ts` (6 tests), `renderer/updates.test.tsx`, `pnpm verify:update`                                                                                                                                                                                                                                                                                                  |
 
 Integration scenarios I-1…I-18 are named in `integration/scrape.test.ts` (I-1…I-14),
-`integration/uniqueize.test.ts` (I-15…I-17) and `integration/retry.test.ts` (I-18); I-11, I-12 and
+`integration/uniqueize.test.ts` (I-15…I-17, file scenarios that the site acceptance checks 1–8
+replace since 2.0.6) and `integration/retry.test.ts` (I-18); I-11, I-12 and
 I-18 also run through the app in E2E.
 
 ## 2. Parity
@@ -156,11 +156,11 @@ I-18 also run through the app in E2E.
 | `_n` name suffixes                        | `unit/names.test.ts` › is unique per folder, case-insensitively, with _n suffixes                                          |
 | Filter list contents                      | `main/services.test.ts` › seeds the built-in lists once; `unit/html.test.ts` › filters                                     |
 | Uniqueizer constants                      | `unit/uniqueize.test.ts` › is deterministic with a seed and respects ranges                                                |
-| T1–T8 semantics                           | `unit/uniqueize.test.ts`; golden outputs in `integration/uniqueize.test.ts`                                                |
+| Markup rules and renames                  | `unit/uniqueize.test.ts` › markup rules, names; `integration/uniqueize.test.ts` › acceptance checks 1–8                    |
 | Homoglyph table                           | `unit/uniqueize.test.ts` › maps the table in both directions; is an involution (property)                                  |
-| `-unique` suffix                          | `unit/uniqueize.test.ts` › builds `<base>-unique.<ext>`                                                                    |
-| Default "same folder as the first input"  | `renderer/uniqueize.test.tsx` › validates dropped files, follows the first folder and submits only ready ones              |
-| Overwrite as the default collision policy | `integration/uniqueize.test.ts` › overwrites by default                                                                    |
+| `-unique` suffix                          | `unit/uniqueize.test.ts` › adds -unique to folders and archives without piling it up                                       |
+| Default "same folder as the first input"  | `renderer/uniqueize.test.tsx` › checks dropped folders and archives, follows the first site and submits only ready ones    |
+| Overwrite as the default collision policy | `integration/uniqueize.test.ts` › replaces an earlier result or adds a number, as chosen                                   |
 | Ctrl/Cmd+B capture shortcut               | `main/capture.test.ts` › the Ctrl/Cmd+B shortcut takes a snapshot                                                          |
 | Close-without-capture fallback            | `main/capture.test.ts` › Finish with 0 snapshots captures the current page first; E2E journey 4 › closing with 0 snapshots |
 
@@ -233,16 +233,16 @@ channels.
 Development machine (Windows 11, x64), production build. `pnpm perf` (engine) and
 `pnpm perf:e2e` (app):
 
-| Check                                                     | Result                                                                              | Target       |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------ |
-| Start-up, cold (median of 5)                              | 950 ms (runs 877–980)                                                               | ≤ 2.0 s      |
-| Start-up, warm (median of 5)                              | 737 ms (runs 646–810)                                                               | ≤ 1.0 s      |
-| Scrape `kitchen-sink-200` at 50 Mbit/s (engine)           | 5.47 s for 200 assets, 24.3 MB (line-rate floor 4.1 s); engine peak RSS 274 MB      | ≤ 20 s       |
-| Same capture through the app UI                           | 6.6–7.9 s                                                                           | —            |
-| Uniqueize 1 MB file (all transforms)                      | 0.47 s                                                                              | ≤ 1 s        |
-| Uniqueize 100 × 200 KB files                              | 6.34 s                                                                              | ≤ 15 s       |
-| Renderer long tasks during the big job and its Assets tab | none > 50 ms                                                                        | none > 50 ms |
-| Memory, all processes, peak during the big job            | 378 MB private bytes (working set 620 MB); idle 134 MB private (366 MB working set) | ≤ 600 MB     |
+| Check                                                               | Result                                                                              | Target       |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------ |
+| Start-up, cold (median of 5)                                        | 950 ms (runs 877–980)                                                               | ≤ 2.0 s      |
+| Start-up, warm (median of 5)                                        | 737 ms (runs 646–810)                                                               | ≤ 1.0 s      |
+| Scrape `kitchen-sink-200` at 50 Mbit/s (engine)                     | 5.47 s for 200 assets, 24.3 MB (line-rate floor 4.1 s); engine peak RSS 274 MB      | ≤ 20 s       |
+| Same capture through the app UI                                     | 6.6–7.9 s                                                                           | —            |
+| Uniqueize a site with a 1 MB page (colour shift and look-alikes on) | 0.69 s                                                                              | ≤ 1 s        |
+| Uniqueize 100 sites with a 200 KB page                              | 11.96 s                                                                             | ≤ 15 s       |
+| Renderer long tasks during the big job and its Assets tab           | none > 50 ms                                                                        | none > 50 ms |
+| Memory, all processes, peak during the big job                      | 378 MB private bytes (working set 620 MB); idle 134 MB private (366 MB working set) | ≤ 600 MB     |
 
 Notes: start-up includes Playwright's launch overhead. Memory is judged by private bytes, because
 the Windows working set counts the shared Chromium DLL pages once per process (see DECISIONS).

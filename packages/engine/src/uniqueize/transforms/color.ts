@@ -1,8 +1,17 @@
-import { parse as parseColor, rgb as toRgb } from 'culori';
+import { colorsNamed, parse as parseColor, rgb as toRgb } from 'culori';
 import valueParser, { type Node } from 'postcss-value-parser';
 import { parseStyleAttr, stringifyStyleAttr } from '../../css/parse';
 import { COLOR_FUNCTIONS, NON_COLOR_KEYWORDS } from '../constants';
 import type { Rng } from '../rng';
+
+/** Hex colours, colour functions and the CSS colour names, as whole words. */
+const COLORISH_RE = new RegExp(
+  `#|\\b(?:${[...COLOR_FUNCTIONS, ...Object.keys(colorsNamed)].join('|')})\\b`,
+  'i',
+);
+
+/** A cheap test before parsing: a style without any colour-like word can't change. */
+export const mayHoldColor = (style: string): boolean => COLORISH_RE.test(style);
 
 const hex2 = (n: number) => n.toString(16).padStart(2, '0');
 
@@ -61,6 +70,7 @@ export function jitterValue(value: string, rng: Rng): string | null {
  * Returns null when no colour changed (the attribute stays byte-identical).
  */
 export function jitterStyle(style: string, rng: Rng): string | null {
+  if (!mayHoldColor(style)) return null;
   const root = parseStyleAttr(style);
   let changed = false;
   root.walkDecls((decl) => {

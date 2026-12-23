@@ -1,11 +1,5 @@
-import type { SecretKey } from '@scrapper/contracts';
-import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Button } from '../../components/ui/button';
 import { Field, Input } from '../../components/ui/input';
-import { notify } from '../../components/ui/toast';
-import { ApiError, call } from '../../lib/api';
-import { keys } from '../../lib/queries';
 import { cn } from '../../lib/utils';
 
 /** A titled group inside a settings section. */
@@ -86,101 +80,5 @@ export function NumberField({
         }}
       />
     </Field>
-  );
-}
-
-/**
- * A secret stored encrypted in main: never shown, only "••••• Saved · Change / Remove"
- * (PART 9 §6.6 Experimental → token; saved proxies keep their passwords the same way).
- */
-export function SecretField({
-  label,
-  secret,
-  saved,
-}: {
-  label: string;
-  secret: SecretKey;
-  saved: boolean;
-}) {
-  const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const store = async (next: string | null) => {
-    setBusy(true);
-    try {
-      await call('settings.setSecret', { key: secret, value: next });
-      await qc.invalidateQueries({ queryKey: keys.settings });
-      setEditing(false);
-      setValue('');
-      notify.success(next === null ? `${label} removed` : `${label} saved`);
-    } catch (e) {
-      notify.error(
-        e instanceof ApiError ? e.message : `The ${label.toLowerCase()} couldn't be saved.`,
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (saved && !editing) {
-    return (
-      <div className="flex flex-col gap-1.5">
-        <span className="text-body font-medium text-fg">{label}</span>
-        <div className="flex items-center gap-2 text-body">
-          <span aria-hidden className="font-mono text-muted">
-            •••••
-          </span>
-          <span className="text-muted">Saved</span>
-          <span aria-hidden className="text-subtle">
-            ·
-          </span>
-          <Button
-            variant="link"
-            onClick={() => setEditing(true)}
-            aria-label={`Change ${label.toLowerCase()}`}
-          >
-            Change
-          </Button>
-          <Button
-            variant="link"
-            className="text-danger"
-            disabled={busy}
-            onClick={() => void store(null)}
-            aria-label={`Remove ${label.toLowerCase()}`}
-          >
-            Remove
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <form
-      className="flex items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (value) void store(value);
-      }}
-    >
-      <Field label={label} className="w-64">
-        <Input
-          type="password"
-          autoComplete="off"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </Field>
-      <Button
-        type="submit"
-        disabled={!value}
-        loading={busy}
-        aria-label={`Save ${label.toLowerCase()}`}
-      >
-        Save
-      </Button>
-      {saved ? <Button onClick={() => setEditing(false)}>Cancel</Button> : null}
-    </form>
   );
 }

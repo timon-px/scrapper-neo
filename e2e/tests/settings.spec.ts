@@ -156,7 +156,7 @@ Same,http://${address},
   await stubDialogs(fresh.app, file);
   await fresh.page.getByRole('button', { name: 'Import settings…' }).click();
   const dialog = fresh.page.getByRole('dialog', { name: 'Import these settings?' });
-  await expect(dialog).toContainText('6 settings sections');
+  await expect(dialog).toContainText('5 settings sections');
   await dialog.getByRole('button', { name: 'Import' }).click();
   await expect(dialog).toBeHidden();
   const rules = await invoke<Array<{ value: string }>>(fresh.page, 'filters.list', {

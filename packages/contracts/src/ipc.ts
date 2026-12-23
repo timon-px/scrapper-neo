@@ -9,6 +9,7 @@ import {
   type JobDTO,
   type JobLog,
   type JobOutput,
+  type SiteCheck,
 } from './jobs';
 import { PresetName, PresetOptions, type Preset } from './presets';
 import {
@@ -18,7 +19,7 @@ import {
   type ProxyLocation,
   type PublicProxy,
 } from './proxy';
-import { SecretKey, SettingsSection, type Settings } from './settings';
+import { SettingsSection, type Settings } from './settings';
 
 const Id = z.string().min(1).max(64);
 const Empty = z.undefined().or(z.object({}).strict()).optional();
@@ -38,20 +39,21 @@ export const IpcInputs = {
   'dialog.pickDirectory': z
     .object({ title: z.string().optional(), defaultPath: z.string().optional() })
     .optional(),
-  'dialog.pickHtmlFiles': z.object({ defaultPath: z.string().optional() }).optional(),
+  /** Site folders (several at once) or .zip archives for the uniqueizer. */
+  'dialog.pickSites': z.object({
+    kind: z.enum(['folders', 'archives']),
+    defaultPath: z.string().optional(),
+  }),
   'validate.url': z.object({ url: z.string() }),
   'validate.directory': z.object({ path: z.string() }),
-  'validate.htmlFiles': z.object({ paths: z.array(z.string()).max(1000) }),
+  'validate.sites': z.object({ paths: z.array(z.string()).max(200) }),
   'settings.get': Empty,
   'settings.update': z.object({
     section: SettingsSection,
     patch: z.record(z.string(), z.unknown()),
   }),
-  'settings.setSecret': z.object({ key: SecretKey, value: z.string().max(4096).nullable() }),
   'settings.reset': z.object({ section: SettingsSection }),
   'settings.export': Empty,
-  /** SET Experimental: posts two sample strings to the saved text-rewrite endpoint. */
-  'settings.testTextRewrite': Empty,
   /**
    * SET import: without `path`, picks and validates a file and returns its counts (nothing
    * is applied); with the `path` just previewed, merges it.
@@ -231,26 +233,15 @@ export interface IpcOutputs {
   'app.showItemInFolder': void;
   'app.openExternal': void;
   'dialog.pickDirectory': { path: string } | null;
-  'dialog.pickHtmlFiles': { paths: string[] };
+  'dialog.pickSites': { paths: string[] };
   'validate.url': { normalized: string; host: string };
   /** `creatable`: missing, but the app creates it when a job starts. */
   'validate.directory': { exists: boolean; writable: boolean; creatable: boolean };
-  'validate.htmlFiles': {
-    results: Array<{
-      path: string;
-      ok: boolean;
-      size?: number;
-      /** missing | not-file | unreadable | extension | too-large | binary | duplicate */
-      reason?: string;
-      error?: string;
-    }>;
-  };
+  'validate.sites': { results: SiteCheck[] };
   'settings.get': Settings;
   'settings.update': Settings;
-  'settings.setSecret': void;
   'settings.reset': Settings;
   'settings.export': { path: string } | null;
-  'settings.testTextRewrite': { samples: string[]; texts: string[] };
   'settings.import': {
     path: string;
     presets: number;
@@ -289,7 +280,7 @@ export interface IpcOutputs {
   'jobs.logs': { items: JobLog[] };
   'jobs.retryFailedAssets': { job: JobDTO };
   'jobs.rerun': { job: JobDTO };
-  'jobs.uniqueizeOutput': { files: string[]; outputDir: string; title: string };
+  'jobs.uniqueizeOutput': { sources: string[]; outputDir: string; title: string };
   'jobs.delete': { deleted: number; skipped: string[] };
   'jobs.focusCapture': void;
   'jobs.captureState': CaptureState | null;

@@ -70,7 +70,7 @@ test.describe('app shell', () => {
       await page.keyboard.press('ControlOrMeta+k');
       const palette = page.getByRole('dialog', { name: 'Command palette' });
       await expect(palette).toBeVisible();
-      await page.keyboard.type('uniqueize files');
+      await page.keyboard.type('uniqueize sites');
       await page.keyboard.press('Enter');
       await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
     } finally {
@@ -186,7 +186,7 @@ test.describe('app shell', () => {
 
       await page.keyboard.press('ControlOrMeta+2');
       await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
-      const start = page.getByRole('button', { name: 'Uniqueize files' });
+      const start = page.getByRole('button', { name: /^Uniqueize sites/ });
       await expect(start).toBeDisabled();
       expect(await cursor(start)).toBe('not-allowed');
     } finally {

@@ -8,7 +8,7 @@ import { keys, useSettings } from '../../lib/queries';
 /** PART 9 §6.6: edits auto-save this long after the last change. */
 export const AUTOSAVE_MS = 400;
 
-export type EditableSection = 'general' | 'network' | 'scrape' | 'uniqueize' | 'experimental';
+export type EditableSection = 'general' | 'network' | 'scrape' | 'uniqueize';
 
 /** Shows the "Saved" check next to the section title. */
 export const SavedContext = createContext<() => void>(() => undefined);
@@ -30,7 +30,7 @@ export function getIn(obj: unknown, path: string): unknown {
 }
 
 /** Keys saved outside the draft: secret flags, and the saved proxies and their default. */
-const NOT_IN_PATCH = new Set(['hasPassword', 'hasToken', 'proxies', 'defaultProxyId']);
+const NOT_IN_PATCH = new Set(['hasPassword', 'proxies', 'defaultProxyId']);
 
 /** The section as a patch, without the keys the draft does not own. */
 export function toPatch(section: unknown): Plain {

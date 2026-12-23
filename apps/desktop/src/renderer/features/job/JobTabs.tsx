@@ -30,12 +30,12 @@ export function JobTabs({ job, outputs }: { job: JobDTO; outputs: JobOutput[] })
   const tabs = [
     {
       value: 'outputs' as const,
-      label: isScrape ? 'Pages' : 'Files',
+      label: isScrape ? 'Pages' : 'Sites',
       count: outputs.length,
       content: isScrape ? (
         <PagesTable job={job} outputs={outputs} />
       ) : (
-        <FilesTable job={job} outputs={outputs} />
+        <SitesTable job={job} outputs={outputs} />
       ),
     },
     ...(isScrape
@@ -127,17 +127,18 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
   );
 }
 
-function FilesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
-  const inputs = 'files' in job.input ? job.input.files : [];
+/** Each site of a uniqueize job and the copy made from it. */
+function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const inputs = 'sources' in job.input ? job.input.sources : [];
   const bySource = new Map(outputs.map((o) => [o.source, o]));
-  if (!inputs.length) return <NoRows text="No files." />;
+  if (!inputs.length) return <NoRows text="No sites." />;
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface">
       <Table className="table-fixed">
         <THead>
           <tr>
-            <Th>Input</Th>
-            <Th>Output</Th>
+            <Th>Site</Th>
+            <Th>Unique copy</Th>
             <Th className="w-28">Status</Th>
             <Th className="w-[24%]">Error</Th>
           </tr>

@@ -1,10 +1,9 @@
-import { copyFile, readdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { writeSite } from '../../packages/engine/test/helpers/site';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
 import { launch, stubDialogs, type Launched } from './support/app';
-
-const fixtures = resolve(import.meta.dirname, '../../packages/engine/test/fixtures/uniqueizer');
 
 let sites: SiteServers;
 let l: Launched;
@@ -45,30 +44,28 @@ test('journey 9: journeys 2 and 6 without a mouse; the palette opens a job', asy
   const captureId = page.url().split('/').pop()!;
   await expect(page.locator('header').getByText(/^Partial$/)).toBeVisible({ timeout: 30_000 });
 
-  // Journey 6: browse with the keyboard (the OS dialog is stubbed), toggle homoglyphs, start.
-  const a = join(l.work, 'a.html');
-  const b = join(l.work, 'landing.html');
-  const bad = join(l.work, 'notes.txt');
-  await copyFile(join(fixtures, 'landing.html'), a);
-  await copyFile(join(fixtures, 'landing.html'), b);
-  await writeFile(bad, 'not html');
+  // Journey 6: add folders with the keyboard (the OS dialog is stubbed), toggle homoglyphs, start.
+  const page1 = '<html><body><p>Hello there</p></body></html>';
+  const a = await writeSite(join(l.work, 'a'), { 'index.html': page1 });
+  const b = await writeSite(join(l.work, 'landing'), { 'index.html': page1 });
+  const bad = await writeSite(join(l.work, 'empty'), { 'notes.txt': 'no page here' });
   await stubDialogs(app, [a, b, bad]);
   await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
-  await tabTo(page, page.getByRole('button', { name: 'browse', exact: true }));
+  await tabTo(page, page.getByRole('button', { name: 'Add folders' }));
   await page.keyboard.press('Enter');
-  await expect(page.getByText('2 of 3 files ready')).toBeVisible();
+  await expect(page.getByText('2 of 3 sites ready')).toBeVisible();
   const homoglyphs = page.getByRole('switch', { name: 'Look-alike characters (Latin ↔ Cyrillic)' });
   await tabTo(page, homoglyphs);
   await page.keyboard.press('Space');
   await expect(homoglyphs).toBeChecked();
-  await tabTo(page, page.getByRole('button', { name: 'Uniqueize 2 files' }));
+  await tabTo(page, page.getByRole('button', { name: /^Uniqueize 2 sites/ }));
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: '2 files' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '2 sites' })).toBeVisible();
   await expect(page.locator('header').getByText(/^Succeeded$/)).toBeVisible({ timeout: 30_000 });
-  expect((await readdir(l.work)).filter((f) => f.endsWith('-unique.html')).sort()).toEqual([
-    'a-unique.html',
-    'landing-unique.html',
+  expect((await readdir(l.work)).filter((f) => f.endsWith('-unique')).sort()).toEqual([
+    'a-unique',
+    'landing-unique',
   ]);
 
   // The command palette opens the capture job.

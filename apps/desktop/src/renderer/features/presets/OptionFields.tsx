@@ -1,8 +1,7 @@
-import type { ScrapeOptions, TransformFlags, UniqueizeOptions } from '@scrapper/contracts';
+import type { ScrapeOptions, UniqueizeOptions } from '@scrapper/contracts';
 import { Field, Input } from '../../components/ui/input';
-import { Segmented } from '../../components/ui/segmented';
 import { Switch } from '../../components/ui/switch';
-import { TransformGroups } from '../uniqueize/TransformGroups';
+import { ChangeFields, CollisionField } from '../uniqueize/ChangeFields';
 
 const PLACEHOLDER_ERROR = 'Enter a placeholder of 1 to 200 characters';
 export const DEFAULT_PLACEHOLDER = '{offer}';
@@ -69,46 +68,24 @@ export function ScrapeOptionFields({
   );
 }
 
-/** Uniqueize options of a preset: the transforms and what to do with existing files. */
+/** Uniqueize options of a preset: what changes and what happens to an existing result. */
 export function UniqueizeOptionFields({
   options,
   onChange,
-  textRewriteAvailable,
   disabled = false,
 }: {
   options: UniqueizeOptions;
   onChange: (next: UniqueizeOptions) => void;
-  textRewriteAvailable: boolean;
   disabled?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <TransformGroups
-        columns={1}
+      <ChangeFields columns={1} disabled={disabled} options={options} onChange={onChange} />
+      <CollisionField
         disabled={disabled}
-        transforms={options.transforms}
-        linkPlaceholder={options.linkPlaceholder}
-        placeholderError={disabled ? undefined : placeholderError(options.linkPlaceholder)}
-        textRewriteAvailable={textRewriteAvailable}
-        onTransform={(key: keyof TransformFlags, v) =>
-          onChange({ ...options, transforms: { ...options.transforms, [key]: v } })
-        }
-        onPlaceholder={(v) => onChange({ ...options, linkPlaceholder: v })}
+        value={options.onCollision}
+        onChange={(v) => onChange({ ...options, onCollision: v })}
       />
-      <div className="flex flex-col gap-1.5">
-        <span className="text-body font-medium text-fg">If a file already exists</span>
-        <Segmented<UniqueizeOptions['onCollision']>
-          aria-label="If a file already exists"
-          className="self-start"
-          disabled={disabled}
-          value={options.onCollision}
-          onValueChange={(v) => onChange({ ...options, onCollision: v })}
-          options={[
-            { value: 'overwrite', label: 'Overwrite' },
-            { value: 'suffix', label: 'Add number' },
-          ]}
-        />
-      </div>
     </div>
   );
 }

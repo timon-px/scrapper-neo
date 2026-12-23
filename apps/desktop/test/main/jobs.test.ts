@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { JobDTO, JobLog, JobProgress, JobStatus } from '@scrapper/contracts';
 import { JOB_TRANSITIONS, canTransition } from '@scrapper/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,13 +48,19 @@ let dir: string;
 beforeAll(async () => {
   dir = await tempDir();
   await writeFile(join(dir, 'a.html'), '<html><body><p class="x">Hello</p></body></html>');
+  await mkdir(join(dir, 'site', 'img'), { recursive: true });
+  await writeFile(
+    join(dir, 'site', 'index.html'),
+    '<html><body><div><img src="img/logo.png"></div></body></html>',
+  );
+  await writeFile(join(dir, 'site', 'img', 'logo.png'), 'png');
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const uniqueizeInput = (files = [join(dir, 'a.html')]) => ({
-  files,
+const uniqueizeInput = (sources = [join(dir, 'site')]) => ({
+  sources,
   outputDir: dir,
   options: UNIQUEIZE_OPTIONS,
 });
@@ -191,13 +197,24 @@ describe('JobService with a scripted host', () => {
     expect((await stat(created)).isDirectory()).toBe(true);
   });
 
-  it('titles uniqueize jobs by file name or count', async () => {
-    expect((await h.jobs.createUniqueize(uniqueizeInput())).title).toBe('a.html');
-    await writeFile(join(dir, 'b.html'), '<p>b</p>');
+  it('titles uniqueize jobs by site name or count', async () => {
+    expect((await h.jobs.createUniqueize(uniqueizeInput())).title).toBe('site');
     expect(
-      (await h.jobs.createUniqueize(uniqueizeInput([join(dir, 'a.html'), join(dir, 'b.html')])))
+      (await h.jobs.createUniqueize(uniqueizeInput([join(dir, 'site'), join(dir, 'offer.zip')])))
         .title,
-    ).toBe('2 files');
+    ).toBe('2 sites');
+  });
+
+  it('refuses an output folder inside a site folder', async () => {
+    await expect(
+      h.jobs.createUniqueize({ ...uniqueizeInput(), outputDir: join(dir, 'site', 'out') }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'Choose a folder outside the site folders',
+    });
+    await expect(
+      h.jobs.createUniqueize({ ...uniqueizeInput(), outputDir: join(dir, 'site') }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
   it('runs a capture through its own proxy and other jobs through the default', async () => {
@@ -695,8 +712,8 @@ describe('JobService with a scripted host', () => {
     }
     host.finish(job.id, 'succeeded', { outputDir: '/out' });
     expect(h.jobs.uniqueizeOutput(job.id)).toEqual({
-      files: ['/out/p0.html', '/out/p2.html'],
-      outputDir: '/out',
+      sources: ['/out'],
+      outputDir: dirname('/out'),
       title: 'example.com',
     });
   });
@@ -724,8 +741,8 @@ describe('JobService with a scripted host', () => {
         output: {
           kind: 'uniqueized',
           ordinal: 0,
-          path: '/u/a-unique.html',
-          source: '/a.html',
+          path: '/u/site-unique',
+          source: '/site',
           status: 'ok',
         },
       },
@@ -734,7 +751,7 @@ describe('JobService with a scripted host', () => {
     const running = await t.jobs.createUniqueize(uniqueizeInput());
     const r = await t.jobs.delete([s.id, u.id, running.id, 'missing'], true);
     expect(r).toEqual({ deleted: 2, skipped: [running.id] });
-    expect(trashed).toEqual(['/out/example.com_1', '/u/a-unique.html']);
+    expect(trashed).toEqual(['/out/example.com_1', '/u/site-unique']);
     expect(t.jobs.list().items.map((j) => j.id)).toEqual([running.id]);
     t.close();
   });
@@ -961,7 +978,7 @@ describe('end to end through the host runner and the real engine', () => {
     await rm(out, { recursive: true, force: true });
   });
 
-  it('uniqueizes a file end to end', async () => {
+  it('uniqueizes a site end to end', async () => {
     const out = await tempDir();
     const h = createHarness({ host: new InProcessHost() });
     const job = await h.jobs.createUniqueize({ ...uniqueizeInput(), outputDir: out });
@@ -970,7 +987,10 @@ describe('end to end through the host runner and the real engine', () => {
       job: { status: 'succeeded', summary: { files: 1 } },
       outputs: [{ kind: 'uniqueized', status: 'ok' }],
     });
-    expect(await readdir(out)).toEqual(['a-unique.html']);
+    expect(await readdir(out)).toEqual(['site-unique']);
+    const made = await readdir(join(out, 'site-unique'));
+    expect(made).toEqual(expect.arrayContaining(['index.html', 'index-original.html']));
+    expect(made.find((n) => n.startsWith('img'))).toMatch(/^img-[a-z]{3}-\d{3}$/);
     h.close();
     await rm(out, { recursive: true, force: true });
   });

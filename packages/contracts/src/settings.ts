@@ -3,21 +3,6 @@ import { MAX_SAVED_PROXIES, SavedProxy, type PublicProxy } from './proxy';
 
 const MiB = 1024 * 1024;
 
-export const TransformFlags = z.object({
-  ogMeta: z.boolean().default(true),
-  dataAttr: z.boolean().default(true),
-  imgAlt: z.boolean().default(true),
-  cacheBust: z.boolean().default(true),
-  colorJitter: z.boolean().default(true),
-  classSalt: z.boolean().default(true),
-  hiddenDivs: z.boolean().default(true),
-  consoleMarker: z.boolean().default(true),
-  replaceLinks: z.boolean().default(false),
-  homoglyphs: z.boolean().default(false),
-  textRewrite: z.boolean().default(false),
-});
-export type TransformFlags = z.infer<typeof TransformFlags>;
-
 export const LinkPlaceholder = z.string().min(1).max(200);
 
 export const GeneralSettings = z.object({
@@ -68,19 +53,6 @@ export const UniqueizeSettings = z.object({
   fixedOutputDir: z.string().optional(),
 });
 
-export const TextRewriteSettings = z.object({
-  enabled: z.boolean().default(false),
-  endpoint: z.string().default(''),
-  lang: z.string().min(1).max(20).default('en'),
-  timeoutMs: z.number().int().min(1000).max(600000).default(120000),
-  authHeaderName: z.string().max(100).optional(),
-  authTokenEnc: z.string().optional(),
-});
-
-export const ExperimentalSettings = z.object({
-  textRewrite: TextRewriteSettings.default(TextRewriteSettings.parse({})),
-});
-
 export const WindowBounds = z.object({
   x: z.number(),
   y: z.number(),
@@ -103,34 +75,20 @@ export const StoredSettings = z.object({
   network: NetworkSettings.default(NetworkSettings.parse({})),
   scrape: ScrapeSettings.default(ScrapeSettings.parse({})),
   uniqueize: UniqueizeSettings.default(UniqueizeSettings.parse({})),
-  experimental: ExperimentalSettings.default(ExperimentalSettings.parse({})),
   ui: UiSettings.default(UiSettings.parse({})),
 });
 export type StoredSettings = z.infer<typeof StoredSettings>;
 
-export const SETTINGS_SECTIONS = [
-  'general',
-  'network',
-  'scrape',
-  'uniqueize',
-  'experimental',
-  'ui',
-] as const;
+export const SETTINGS_SECTIONS = ['general', 'network', 'scrape', 'uniqueize', 'ui'] as const;
 export const SettingsSection = z.enum(SETTINGS_SECTIONS);
 export type SettingsSection = z.infer<typeof SettingsSection>;
 
 /** Settings as seen by the renderer: secrets replaced by `has*` flags. */
-export type Settings = Omit<StoredSettings, 'network' | 'experimental'> & {
+export type Settings = Omit<StoredSettings, 'network'> & {
   network: Omit<StoredSettings['network'], 'proxies'> & { proxies: PublicProxy[] };
-  experimental: {
-    textRewrite: Omit<StoredSettings['experimental']['textRewrite'], 'authTokenEnc'> & {
-      hasToken: boolean;
-    };
-  };
 };
 
 export function toPublicSettings(s: StoredSettings): Settings {
-  const { authTokenEnc, ...textRewrite } = s.experimental.textRewrite;
   return {
     ...s,
     network: {
@@ -140,13 +98,8 @@ export function toPublicSettings(s: StoredSettings): Settings {
         hasPassword: Boolean(passwordEnc),
       })),
     },
-    experimental: { textRewrite: { ...textRewrite, hasToken: Boolean(authTokenEnc) } },
   };
 }
-
-/** Secrets set through `settings.setSecret` (proxy passwords go through `proxies.*`). */
-export const SecretKey = z.enum(['textRewriteToken']);
-export type SecretKey = z.infer<typeof SecretKey>;
 
 /** Builds the full default settings with platform-dependent values filled in. */
 export function defaultSettings(platform: {

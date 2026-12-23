@@ -18,16 +18,7 @@ test.beforeEach(async () => {
 test.afterEach(() => l.close());
 
 const THEMES = ['light', 'dark'] as const;
-const SECTIONS = [
-  'general',
-  'network',
-  'proxies',
-  'filters',
-  'capture',
-  'uniqueize',
-  'experimental',
-  'about',
-];
+const SECTIONS = ['general', 'network', 'proxies', 'filters', 'capture', 'uniqueize', 'about'];
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await invoke(page, 'settings.update', { section: 'general', patch: { theme } });

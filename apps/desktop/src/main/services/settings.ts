@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  ExperimentalSettings,
   MAX_SAVED_PROXIES,
   GeneralSettings,
   NetworkSettings,
@@ -15,13 +14,12 @@ import {
   type ProxyInput,
   type ProxyLocation,
   type PublicProxy,
-  type SecretKey,
   type Settings,
   type SettingsSection,
   type UsedProxy,
 } from '@scrapper/contracts';
-import type { EngineNetSettings, TextRewriteConfig } from '@scrapper/engine';
-import { isAllowedEndpoint } from '@scrapper/engine';
+import type { EngineNetSettings } from '@scrapper/engine';
+import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../db';
 import { settings as settingsTable } from '../db/schema';
@@ -49,7 +47,6 @@ const SECTION_SCHEMAS: Record<SettingsSection, z.ZodType> = {
   network: NetworkSettings,
   scrape: ScrapeSettings,
   uniqueize: UniqueizeSettings,
-  experimental: ExperimentalSettings,
   ui: UiSettings,
 };
 
@@ -68,19 +65,12 @@ export function deepMerge(base: Plain, patch: Plain): Plain {
   return out;
 }
 
-/**
- * Removes encrypted fields from a patch: secrets only change through `setSecret`, and saved
- * proxies (which carry passwords) only through the proxy methods.
- */
+/** Removes saved proxies from a patch: they (and their passwords) change only through the proxy methods. */
 function stripSecrets(section: SettingsSection, patch: Plain): Plain {
   const copy = JSON.parse(JSON.stringify(patch)) as Plain;
   if (section === 'network') {
     delete copy.proxies;
     delete copy.proxy;
-  }
-  if (section === 'experimental' && isPlain(copy.textRewrite)) {
-    delete copy.textRewrite.authTokenEnc;
-    delete copy.textRewrite.hasToken;
   }
   return copy;
 }
@@ -171,6 +161,10 @@ export class SettingsService {
     }
     const loaded = StoredSettings.parse(out);
     if (migrated) this.write('network', loaded.network);
+    // Before 2.0.6, Experimental held the AI text rewrite and its encrypted token.
+    if (byKey.has('experimental')) {
+      this.db.delete(settingsTable).where(eq(settingsTable.key, 'experimental')).run();
+    }
     return loaded;
   }
 
@@ -215,14 +209,6 @@ export class SettingsService {
       if (net.defaultProxyId && !net.proxies.some((p) => p.id === net.defaultProxyId)) {
         fail('VALIDATION_ERROR', MISSING_PROXY, {
           issues: [{ path: ['defaultProxyId'], message: 'Unknown proxy' }],
-        });
-      }
-    }
-    if (section === 'experimental') {
-      const tr = (parsed.data as StoredSettings['experimental']).textRewrite;
-      if (tr.enabled && !isAllowedEndpoint(tr.endpoint)) {
-        fail('VALIDATION_ERROR', 'Enter an https:// address for the text rewrite service.', {
-          issues: [{ path: ['textRewrite', 'endpoint'], message: 'An https URL is required' }],
         });
       }
     }
@@ -397,21 +383,6 @@ export class SettingsService {
     return this.current.network.defaultProxyId;
   }
 
-  setSecret(key: SecretKey, value: string | null): void {
-    const encoded = value !== null && value !== '' ? this.encrypt(value) : undefined;
-    if (key === 'textRewriteToken') {
-      const experimental = structuredClone(this.current.experimental);
-      if (encoded) experimental.textRewrite.authTokenEnc = encoded;
-      else delete experimental.textRewrite.authTokenEnc;
-      this.save('experimental', experimental);
-    }
-  }
-
-  /** Decrypted secret, or undefined when absent or undecryptable. */
-  getSecret(key: SecretKey): string | undefined {
-    return this.decrypt(this.current.experimental.textRewrite.authTokenEnc, key);
-  }
-
   private withProxy(
     proxy: (ProxyFields & { password?: string | undefined }) | null,
   ): EngineNetSettings {
@@ -441,7 +412,7 @@ export class SettingsService {
     return this.withProxy({ ...p, password: this.decrypt(p.passwordEnc, 'proxy password') });
   }
 
-  /** Network settings with the default proxy (text rewrite and other non-capture requests). */
+  /** Network settings with the default proxy (requests that aren't part of a capture). */
   defaultNetSettings(): EngineNetSettings {
     const id = this.current.network.defaultProxyId;
     return this.engineNetSettings(
@@ -473,25 +444,10 @@ export class SettingsService {
     return this.withProxy({ ...draft.data, password });
   }
 
-  /** The text-rewrite config when Experimental → text rewrite is enabled. */
-  textRewriteConfig(opts: { ignoreEnabled?: boolean } = {}): TextRewriteConfig | undefined {
-    const tr = this.current.experimental.textRewrite;
-    if ((!tr.enabled && !opts.ignoreEnabled) || !tr.endpoint) return undefined;
-    const token = this.getSecret('textRewriteToken');
-    return {
-      endpoint: tr.endpoint,
-      lang: tr.lang,
-      timeoutMs: tr.timeoutMs,
-      ...(tr.authHeaderName ? { authHeaderName: tr.authHeaderName } : {}),
-      ...(token ? { authToken: token } : {}),
-    };
-  }
-
   /** Every decrypted secret (for log redaction). */
   secretValues(): string[] {
     return [
       ...this.current.network.proxies.map((p) => this.decrypt(p.passwordEnc, 'proxy password')),
-      this.getSecret('textRewriteToken'),
     ].filter((v): v is string => Boolean(v));
   }
 
@@ -499,7 +455,6 @@ export class SettingsService {
   exportable(): Record<SettingsSection, unknown> {
     const s = this.getStored();
     for (const p of s.network.proxies) delete p.passwordEnc;
-    delete s.experimental.textRewrite.authTokenEnc;
     return s;
   }
 
@@ -538,10 +493,6 @@ export class SettingsService {
         if (net.defaultProxyId && !net.proxies.some((p) => p.id === net.defaultProxyId)) {
           delete net.defaultProxyId;
         }
-      }
-      if (section === 'experimental' && this.current.experimental.textRewrite.authTokenEnc) {
-        (value.textRewrite as Plain).authTokenEnc =
-          this.current.experimental.textRewrite.authTokenEnc;
       }
       this.save(section, value);
     }

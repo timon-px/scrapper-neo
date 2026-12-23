@@ -1,7 +1,19 @@
-import type { TransformFlags, UniqueizeInput, UniqueizeOptions } from '@scrapper/contracts';
+import type { UniqueizeInput, UniqueizeOptions } from '@scrapper/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowRight, FileCode2, FolderOpen, Info, Shuffle, Upload, X } from 'lucide-react';
+import {
+  ArrowRight,
+  File,
+  FileArchive,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Info,
+  ShieldCheck,
+  Shuffle,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -9,7 +21,6 @@ import { Card, CardHeader } from '../../components/ui/card';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
-import { Segmented } from '../../components/ui/segmented';
 import { Spinner } from '../../components/ui/spinner';
 import { PathText, TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
@@ -21,22 +32,26 @@ import { useShortcuts } from '../../lib/shortcuts';
 import { cn } from '../../lib/utils';
 import { currentPreset, PresetPicker } from '../presets/PresetPicker';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
-import { TransformGroups } from './TransformGroups';
+import { ChangeFields, CollisionField, uniqueizeOptionsError } from './ChangeFields';
 import {
+  applyCheck,
+  contentsText,
   DUPLICATE_MS,
-  MAX_FILES,
+  guessKind,
+  MAX_SITES,
   partitionNew,
+  pathKey,
   rowStatus,
   splitPath,
   uniqueName,
-  type FileRow,
-} from './files';
-
-type Collision = UniqueizeOptions['onCollision'];
+  type SiteRow,
+} from './sites';
 
 function isFileDrag(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** PART 9 §6.4 Uniqueize screen. `fromJobId` pre-fills it from a capture (HIS-5). */
 export function UniqueizeScreen({
@@ -44,7 +59,7 @@ export function UniqueizeScreen({
   rerunJobId,
 }: {
   fromJobId?: string;
-  /** HIS-3: a job whose output folder is gone; its files and options pre-fill the form. */
+  /** HIS-3: a job whose output folder is gone; its sites and options pre-fill the form. */
   rerunJobId?: string;
 }) {
   const settings = useSettings();
@@ -53,7 +68,7 @@ export function UniqueizeScreen({
   const qc = useQueryClient();
   const platform = window.api.platform;
 
-  const [rows, setRows] = useState<FileRow[]>([]);
+  const [rows, setRows] = useState<SiteRow[]>([]);
   const [outputDir, setOutputDir] = useState('');
   const [dirTouched, setDirTouched] = useState(false);
   const [dirError, setDirError] = useState<string | null>(null);
@@ -83,80 +98,88 @@ export function UniqueizeScreen({
       setDirTouched(true);
     }
   }
-  const textRewriteAvailable = settings.data?.experimental.textRewrite.enabled ?? false;
   const current = currentPreset(presets.data, presetId, options);
 
   const dropTransient = (ids: string[]) =>
     setTimeout(() => setRows((r) => r.filter((row) => !ids.includes(row.id))), DUPLICATE_MS);
 
-  /** Adds paths: duplicates are tagged and dropped after 3 s; new ones are validated. */
-  const addPaths = async (paths: readonly string[]) => {
-    const current = rowsRef.current;
-    const { fresh: all, duplicates } = partitionNew(current, paths, platform);
-    const listed = current.filter((r) => r.state !== 'duplicate').length;
-    const room = Math.max(0, MAX_FILES - listed);
-    const fresh = all.slice(0, room);
-    if (all.length > room) {
-      notify.error(`A job can have at most ${MAX_FILES} files`, {
-        description: `${all.length - room} file${all.length - room === 1 ? ' was' : 's were'} not added.`,
-      });
-    }
-    const dupRows: FileRow[] = duplicates.map((p) => ({
-      id: `dup-${++nextId.current}`,
-      path: p,
-      ...splitPath(p),
-      state: 'duplicate',
-      error: 'This file is already in the list',
-    }));
-    const newRows: FileRow[] = fresh.map((p) => ({
-      id: p,
-      path: p,
-      ...splitPath(p),
-      state: 'checking',
-    }));
-    setRows((r) => [...r, ...newRows, ...dupRows]);
-    if (dupRows.length) dropTransient(dupRows.map((d) => d.id));
-    if (!fresh.length) return;
-
-    // Already-valid files go first so the engine can spot the same file under another path.
-    const known = current.filter((r) => r.state === 'ok').map((r) => r.path);
+  /**
+   * Checks the listed sites as one list, so duplicates and sites inside other listed folders
+   * are found across all of them, and applies the results to their rows.
+   */
+  const check = async (paths: readonly string[]) => {
+    if (!paths.length) return;
     try {
-      const { results } = await call('validate.htmlFiles', { paths: [...known, ...fresh] });
-      const checked = new Map(results.slice(known.length).map((r) => [r.path, r]));
-      const serverDups: string[] = [];
+      const { results } = await call('validate.sites', { paths: [...paths] });
+      const byKey = new Map(results.map((r) => [pathKey(r.path, platform), r]));
+      const dups: string[] = [];
       setRows((rs) =>
         rs.map((row) => {
-          const r = row.state === 'checking' ? checked.get(row.path) : undefined;
+          if (row.state === 'duplicate') return row;
+          const r = byKey.get(pathKey(row.path, platform));
           if (!r) return row;
-          if (r.ok)
-            return { ...row, state: 'ok', ...(r.size !== undefined ? { size: r.size } : {}) };
-          if (r.reason === 'duplicate') {
-            const id = `dup-${++nextId.current}`;
-            serverDups.push(id);
-            return { ...row, id, state: 'duplicate', error: r.error ?? '' };
-          }
-          return {
-            ...row,
-            state: 'invalid',
-            ...(r.reason ? { reason: r.reason } : {}),
-            ...(r.error ? { error: r.error } : {}),
-            ...(r.size !== undefined ? { size: r.size } : {}),
-          };
+          const next = applyCheck(row, r);
+          if (next.state !== 'duplicate') return next;
+          const id = `dup-${++nextId.current}`;
+          dups.push(id);
+          return { ...next, id };
         }),
       );
-      if (serverDups.length) dropTransient(serverDups);
+      if (dups.length) dropTransient(dups);
     } catch {
       setRows((rs) =>
         rs.map((row) =>
-          row.state === 'checking' && fresh.includes(row.path)
-            ? { ...row, state: 'invalid', error: "This file couldn't be checked" }
+          row.state === 'checking'
+            ? { ...row, state: 'invalid', error: "This site couldn't be checked" }
             : row,
         ),
       );
     }
   };
 
-  // HIS-5 "Uniqueize output": the capture's pages and folder.
+  /** Adds paths: duplicates are tagged and dropped after 3 s; new ones are checked. */
+  const addPaths = async (paths: readonly string[]) => {
+    const existing = rowsRef.current;
+    const { fresh: all, duplicates } = partitionNew(existing, paths, platform);
+    const listed = existing.filter((r) => r.state !== 'duplicate');
+    const room = Math.max(0, MAX_SITES - listed.length);
+    const fresh = all.slice(0, room);
+    if (all.length > room) {
+      notify.error(`A job can have at most ${MAX_SITES} sites`, {
+        description: `${plural(all.length - room, 'site was', 'sites were')} not added.`,
+      });
+    }
+    const dupRows: SiteRow[] = duplicates.map((p) => ({
+      id: `dup-${++nextId.current}`,
+      path: p,
+      ...splitPath(p),
+      kind: guessKind(p),
+      state: 'duplicate',
+      error: 'Already in the list',
+    }));
+    const newRows: SiteRow[] = fresh.map((p) => ({
+      id: p,
+      path: p,
+      ...splitPath(p),
+      kind: guessKind(p),
+      state: 'checking',
+    }));
+    setRows((r) => [...r, ...newRows, ...dupRows]);
+    if (dupRows.length) dropTransient(dupRows.map((d) => d.id));
+    if (!fresh.length) return;
+    await check([...listed.map((r) => r.path), ...fresh]);
+  };
+
+  const removeRows = (keep: (row: SiteRow) => boolean) => {
+    const next = rowsRef.current.filter(keep);
+    setRows(next);
+    // A site refused as nested may be fine once the folder around it is gone.
+    if (next.some((r) => r.reason === 'nested')) {
+      void check(next.filter((r) => r.state !== 'duplicate').map((r) => r.path));
+    }
+  };
+
+  // HIS-5 "Uniqueize output": the capture's folder, saved next to it.
   useEffect(() => {
     if (!fromJobId) return;
     let alive = true;
@@ -166,10 +189,10 @@ export function UniqueizeScreen({
         setSource(r.title);
         setOutputDir(r.outputDir);
         setDirTouched(true);
-        void addPaths(r.files);
+        void addPaths(r.sources);
       })
       .catch((e: unknown) =>
-        notify.error(e instanceof ApiError ? e.message : "The capture's files couldn't be loaded."),
+        notify.error(e instanceof ApiError ? e.message : "The capture couldn't be loaded."),
       );
     return () => {
       alive = false;
@@ -178,7 +201,7 @@ export function UniqueizeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromJobId]);
 
-  // HIS-3: the files and options of a job whose output folder is gone.
+  // HIS-3: the sites and options of a job whose output folder is gone.
   useEffect(() => {
     if (!initialised || !rerunJobId) return;
     let alive = true;
@@ -191,7 +214,7 @@ export function UniqueizeScreen({
         setOutputDir(input.outputDir);
         setDirTouched(true);
         setDirError('The original output folder no longer exists — choose a new one');
-        void addPaths(input.files);
+        void addPaths(input.sources);
       })
       .catch(() => notify.error("The job couldn't be loaded."));
     return () => {
@@ -200,11 +223,11 @@ export function UniqueizeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialised, rerunJobId]);
 
-  // UNQ-IO-5 (parity): the output folder follows the first file unless the user chose one.
+  // The results go next to the first site unless the user chose a folder.
   const firstFolder = rows.find((r) => r.state === 'ok')?.folder ?? rows[0]?.folder ?? '';
   const targetDir = dirTouched ? outputDir : firstFolder;
 
-  // Dropping files anywhere on this screen adds them.
+  // Dropping folders or archives anywhere on this screen adds them.
   useEffect(() => {
     let depth = 0;
     const onEnter = (e: DragEvent) => {
@@ -242,17 +265,17 @@ export function UniqueizeScreen({
     };
   });
 
-  const browseFiles = async () => {
-    const { paths } = await call(
-      'dialog.pickHtmlFiles',
-      firstFolder ? { defaultPath: firstFolder } : {},
-    );
+  const browse = async (kind: 'folders' | 'archives') => {
+    const { paths } = await call('dialog.pickSites', {
+      kind,
+      ...(firstFolder ? { defaultPath: firstFolder } : {}),
+    });
     if (paths.length) await addPaths(paths);
   };
 
   const browseDir = async () => {
     const picked = await call('dialog.pickDirectory', {
-      title: 'Choose where to save the unique files',
+      title: 'Choose where to save the unique copies',
       ...(targetDir ? { defaultPath: targetDir } : {}),
     });
     if (picked) {
@@ -272,23 +295,18 @@ export function UniqueizeScreen({
   const invalid = rows.filter((r) => r.state === 'invalid');
   const listed = rows.filter((r) => r.state !== 'duplicate');
   const checking = rows.some((r) => r.state === 'checking');
+  const optionsError = options ? uniqueizeOptionsError(options) : undefined;
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (!options || submitting || ready.length === 0) return;
+    if (!options || submitting || ready.length === 0 || checking || optionsError) return;
     if (!(await checkDir(targetDir))) return dirRef.current?.focus();
     setSubmitting(true);
     try {
       const { job } = await call('jobs.createUniqueize', {
-        files: ready.map((r) => r.path),
+        sources: ready.map((r) => r.path),
         outputDir: targetDir,
-        options: {
-          ...options,
-          transforms: {
-            ...options.transforms,
-            textRewrite: textRewriteAvailable && options.transforms.textRewrite,
-          },
-        },
+        options,
         ...(current.preset && !current.edited ? { presetId: current.preset.id } : {}),
         ...(fromJobId || rerunJobId ? { parentJobId: fromJobId ?? rerunJobId } : {}),
       });
@@ -306,19 +324,12 @@ export function UniqueizeScreen({
 
   useShortcuts([{ keys: 'Mod+Enter', label: 'Uniqueize', run: () => void submit() }]);
 
-  const setTransform = (key: keyof TransformFlags, value: boolean) => {
-    setOptions((o) => (o ? { ...o, transforms: { ...o.transforms, [key]: value } } : o));
-  };
-  const setOption = <K extends keyof UniqueizeOptions>(key: K, value: UniqueizeOptions[K]) => {
-    setOptions((o) => (o ? { ...o, [key]: value } : o));
-  };
-
-  const example = ready[0]?.name ?? 'landing.html';
+  const examples = ready[0] ? [ready[0]] : EXAMPLES;
   const n = ready.length;
 
   return (
     <Page>
-      <PageHeader title="Uniqueize" subtitle="Create distinct copies of HTML pages" />
+      <PageHeader title="Uniqueize" subtitle="Make distinct copies of whole sites" />
       <div className="flex flex-col gap-4">
         {source ? (
           <div
@@ -327,37 +338,34 @@ export function UniqueizeScreen({
           >
             <Info aria-hidden className="size-4 shrink-0 text-info" />
             <span>
-              Files from capture <span className="font-medium">{source}</span>
+              Site from capture <span className="font-medium">{source}</span>
             </span>
           </div>
         ) : null}
 
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Card padding="lg" className="flex flex-col gap-4">
-            <CardHeader title="Files" className="mb-0" />
+            <CardHeader title="Sites" className="mb-0" />
             <DropZone
               compact={rows.length > 0}
               active={dragging}
-              onBrowse={() => void browseFiles()}
+              onBrowse={(kind) => void browse(kind)}
             />
             {rows.length > 0 ? (
               <>
-                <FileTable
-                  rows={rows}
-                  onRemove={(id) => setRows((r) => r.filter((row) => row.id !== id))}
-                />
+                <SiteTable rows={rows} onRemove={(id) => removeRows((r) => r.id !== id)} />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-small text-muted">
                   <span className="tabular" aria-live="polite">
                     {checking
-                      ? 'Checking files…'
-                      : `${n} of ${listed.length} file${listed.length === 1 ? '' : 's'} ready`}
+                      ? 'Checking sites…'
+                      : `${n} of ${plural(listed.length, 'site')} ready`}
                   </span>
                   <div className="flex items-center gap-1">
                     {invalid.length ? (
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => setRows((r) => r.filter((row) => row.state !== 'invalid'))}
+                        onClick={() => removeRows((r) => r.state !== 'invalid')}
                       >
                         Remove invalid ({invalid.length})
                       </Button>
@@ -379,7 +387,7 @@ export function UniqueizeScreen({
                   ref={dirRef}
                   mono
                   spellCheck={false}
-                  placeholder="The folder of the first file"
+                  placeholder="Next to the first site"
                   value={targetDir}
                   onChange={(e) => {
                     setOutputDir(e.target.value);
@@ -402,33 +410,35 @@ export function UniqueizeScreen({
               <Skeleton className="h-[58px]" />
             )}
             {options ? (
-              <div className="flex flex-col gap-1.5">
-                <span id="collision-label" className="text-body font-medium text-fg">
-                  If a file already exists
-                </span>
-                <Segmented<Collision>
-                  aria-label="If a file already exists"
-                  value={options.onCollision}
-                  onValueChange={(v) => setOption('onCollision', v)}
-                  className="self-start"
-                  options={[
-                    { value: 'overwrite', label: 'Overwrite' },
-                    { value: 'suffix', label: 'Add number' },
-                  ]}
-                />
-              </div>
+              <CollisionField
+                value={options.onCollision}
+                onChange={(v) => setOptions((o) => (o ? { ...o, onCollision: v } : o))}
+              />
             ) : null}
-            <p className="flex flex-wrap items-center gap-2 text-small text-muted">
-              Files are saved as
-              <code className="font-mono text-code text-fg">{example}</code>
-              <ArrowRight aria-label="becomes" className="size-3.5" />
-              <code className="font-mono text-code text-fg">{uniqueName(example)}</code>
-            </p>
+            <div className="flex flex-col gap-1.5 text-small text-muted">
+              <p className="flex flex-wrap items-center gap-2">
+                {ready[0] ? 'Saved as' : 'Folders stay folders and archives stay archives:'}
+                {examples.map((s, i) => (
+                  <span key={s.name} className="inline-flex items-center gap-2">
+                    {i > 0 ? <span aria-hidden>·</span> : null}
+                    <code className="font-mono text-code text-fg">{s.name}</code>
+                    <ArrowRight aria-label="becomes" className="size-3.5" />
+                    <code className="font-mono text-code text-fg">
+                      {uniqueName(s.name, s.kind)}
+                    </code>
+                  </span>
+                ))}
+              </p>
+              <p className="flex items-center gap-1.5">
+                <ShieldCheck aria-hidden className="size-3.5 shrink-0 text-success" />
+                The original folders and archives are never changed.
+              </p>
+            </div>
           </Card>
 
           <Card padding="lg">
             <CardHeader
-              title="Transforms"
+              title="Changes"
               actions={
                 <PresetPicker
                   type="uniqueize"
@@ -444,13 +454,7 @@ export function UniqueizeScreen({
               }
             />
             {options ? (
-              <TransformGroups
-                transforms={options.transforms}
-                linkPlaceholder={options.linkPlaceholder}
-                textRewriteAvailable={textRewriteAvailable}
-                onTransform={setTransform}
-                onPlaceholder={(v) => setOption('linkPlaceholder', v)}
-              />
+              <ChangeFields options={options} onChange={setOptions} />
             ) : (
               <div className="grid gap-4">
                 <Skeleton className="h-10" />
@@ -467,9 +471,9 @@ export function UniqueizeScreen({
               icon={<Shuffle />}
               shortcut="Mod+Enter"
               loading={submitting}
-              disabled={n === 0 || !options}
+              disabled={n === 0 || !options || checking || Boolean(optionsError)}
             >
-              {n === 0 ? 'Uniqueize files' : `Uniqueize ${n} file${n === 1 ? '' : 's'}`}
+              {n === 0 ? 'Uniqueize sites' : `Uniqueize ${plural(n, 'site')}`}
             </Button>
           </div>
         </form>
@@ -491,6 +495,11 @@ export function UniqueizeScreen({
   );
 }
 
+const EXAMPLES: ReadonlyArray<Pick<SiteRow, 'name' | 'kind'>> = [
+  { name: 'landing', kind: 'folder' },
+  { name: 'offer.zip', kind: 'zip' },
+];
+
 function DropZone({
   compact,
   active,
@@ -498,39 +507,66 @@ function DropZone({
 }: {
   compact: boolean;
   active: boolean;
-  onBrowse: () => void;
+  onBrowse: (kind: 'folders' | 'archives') => void;
 }) {
+  const buttons = (
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      <Button size="sm" icon={<FolderPlus />} onClick={() => onBrowse('folders')}>
+        Add folders
+      </Button>
+      <Button size="sm" icon={<FileArchive />} onClick={() => onBrowse('archives')}>
+        Add archives
+      </Button>
+    </div>
+  );
   return (
     <div
       data-testid="drop-zone"
       className={cn(
-        'flex items-center justify-center gap-3 rounded-md border-2 border-dashed text-center transition-colors duration-[120ms]',
-        compact ? 'px-4 py-3' : 'flex-col px-6 py-10',
+        'flex items-center gap-3 rounded-md border-2 border-dashed transition-colors duration-[120ms]',
+        compact
+          ? 'flex-wrap justify-between px-4 py-3'
+          : 'flex-col justify-center px-6 py-10 text-center',
         active ? 'border-accent bg-accent-soft' : 'border-border-strong bg-surface-2/50',
       )}
     >
-      <Upload aria-hidden className={cn('text-muted', compact ? 'size-4' : 'size-8')} />
-      <p className="text-body text-muted">
-        Drop .html, .htm or .php files here or{' '}
-        <Button variant="link" onClick={onBrowse}>
-          browse
-        </Button>
-      </p>
+      {compact ? (
+        <>
+          <p className="flex items-center gap-2 text-body text-muted">
+            <Upload aria-hidden className="size-4" />
+            Drop more folders or .zip archives here
+          </p>
+          {buttons}
+        </>
+      ) : (
+        <>
+          <Upload aria-hidden className="size-8 text-muted" />
+          <div className="flex flex-col gap-1">
+            <p className="text-body font-medium text-fg">Drop site folders or .zip archives here</p>
+            <p className="text-small text-muted">
+              Each one needs an <code className="font-mono text-code">index.html</code> inside. You
+              can add several at once.
+            </p>
+          </div>
+          {buttons}
+        </>
+      )}
     </div>
   );
 }
 
-function FileTable({ rows, onRemove }: { rows: FileRow[]; onRemove: (id: string) => void }) {
+function SiteTable({ rows, onRemove }: { rows: SiteRow[]; onRemove: (id: string) => void }) {
   return (
     <div className="max-h-[360px] overflow-y-auto rounded-md border border-border">
-      <Table aria-label="Files">
+      <Table aria-label="Sites">
         <THead>
           <Tr>
             <Th>Name</Th>
-            <Th>Folder</Th>
-            <Th className="w-24 max-[1000px]:hidden">Size</Th>
-            <Th className="w-32">Status</Th>
-            <Th className="w-12">
+            <Th className="max-[900px]:hidden">Location</Th>
+            <Th className="w-36 max-[1000px]:hidden">Contents</Th>
+            <Th className="w-24 max-[1100px]:hidden">Size</Th>
+            <Th className="w-36">Status</Th>
+            <Th className="w-12 px-2">
               <span className="sr-only">Remove</span>
             </Th>
           </Tr>
@@ -538,21 +574,30 @@ function FileTable({ rows, onRemove }: { rows: FileRow[]; onRemove: (id: string)
         <TBody>
           {rows.map((row) => {
             const status = rowStatus(row);
+            // A file that is neither a folder nor a .zip (a .rar, a page) shows as a plain file.
+            const notSite = row.reason === 'unsupported' || row.reason === 'not-zip';
+            const Icon = notSite ? File : row.kind === 'zip' ? FileArchive : Folder;
             return (
               <Tr key={row.id} title={row.error}>
                 <Td>
                   <span className="inline-flex min-w-0 items-center gap-2">
-                    <FileCode2 aria-hidden className="size-4 shrink-0 text-muted" />
+                    <Icon aria-hidden className="size-4 shrink-0 text-muted" />
                     <span className="truncate">{row.name}</span>
+                    <span className="sr-only">
+                      {notSite ? ', file' : row.kind === 'zip' ? ', archive' : ', folder'}
+                    </span>
                   </span>
                   {row.error ? (
                     <span className="block truncate text-small text-muted">{row.error}</span>
                   ) : null}
                 </Td>
-                <Td className="text-muted">
-                  <PathText path={row.folder} max={40} />
+                <Td className="text-muted max-[900px]:hidden">
+                  <PathText path={row.folder} max={36} />
                 </Td>
                 <Td className="tabular text-muted max-[1000px]:hidden">
+                  {contentsText(row) || '—'}
+                </Td>
+                <Td className="tabular text-muted max-[1100px]:hidden">
                   {row.size !== undefined ? formatBytes(row.size) : '—'}
                 </Td>
                 <Td>
@@ -562,7 +607,8 @@ function FileTable({ rows, onRemove }: { rows: FileRow[]; onRemove: (id: string)
                     <Spinner className="size-3" label="Checking" />
                   )}
                 </Td>
-                <Td>
+                {/* px-2 leaves room for the 28 px button (cells truncate). */}
+                <Td className="px-2">
                   <IconButton
                     label={`Remove ${row.name}`}
                     icon={<X />}

@@ -41,26 +41,9 @@ describe('settings schema', () => {
       linkPlaceholder: '{offer}',
       computedStyles: false,
     });
-    expect(DEFAULT_UNIQUEIZE_OPTIONS.transforms).toEqual({
-      ogMeta: true,
-      dataAttr: true,
-      imgAlt: true,
-      cacheBust: true,
-      colorJitter: true,
-      classSalt: true,
-      hiddenDivs: true,
-      consoleMarker: true,
-      replaceLinks: false,
-      homoglyphs: false,
-      textRewrite: false,
-    });
+    expect(DEFAULT_UNIQUEIZE_OPTIONS.transforms).toEqual({ colorJitter: true, homoglyphs: false });
     expect(s.uniqueize.outputDirMode).toBe('sameAsFirstInput');
     expect(DEFAULT_UNIQUEIZE_OPTIONS.onCollision).toBe('overwrite');
-    expect(s.experimental.textRewrite).toMatchObject({
-      enabled: false,
-      lang: 'en',
-      timeoutMs: 120000,
-    });
   });
 
   it('rejects a saved proxy port outside 1–65535 and a host with a scheme', () => {
@@ -89,13 +72,10 @@ describe('settings schema', () => {
     s.network.proxies = [
       { id: 'p1', name: '', protocol: 'http', host: 'h', port: 1, passwordEnc: 'c2VjcmV0' },
     ];
-    s.experimental.textRewrite.authTokenEnc = 'dG9rZW4=';
     const pub = toPublicSettings(s);
     const json = JSON.stringify(pub);
     expect(json).not.toContain('c2VjcmV0');
-    expect(json).not.toContain('dG9rZW4=');
     expect(pub.network.proxies[0]!.hasPassword).toBe(true);
-    expect(pub.experimental.textRewrite.hasToken).toBe(true);
   });
 });
 

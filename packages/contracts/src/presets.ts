@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { JobType } from './enums';
 import { ScrapeOptions, UniqueizeOptions } from './jobs';
-import { TransformFlags } from './settings';
 
 export const PresetName = z.string().trim().min(1).max(60);
 
@@ -33,11 +32,7 @@ export const DEFAULT_SCRAPE_OPTIONS: ScrapeOptions = {
   linkPlaceholder: '{offer}',
   computedStyles: false,
 };
-export const DEFAULT_UNIQUEIZE_OPTIONS: UniqueizeOptions = {
-  transforms: TransformFlags.parse({}),
-  linkPlaceholder: '{offer}',
-  onCollision: 'overwrite',
-};
+export const DEFAULT_UNIQUEIZE_OPTIONS: UniqueizeOptions = UniqueizeOptions.parse({});
 export const defaultPresetOptions = (type: JobType): ScrapeOptions | UniqueizeOptions =>
   JSON.parse(
     JSON.stringify(type === 'scrape' ? DEFAULT_SCRAPE_OPTIONS : DEFAULT_UNIQUEIZE_OPTIONS),

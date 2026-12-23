@@ -7,7 +7,6 @@ import { SETTINGS_GROUPS, SETTINGS_SECTIONS, settingsLabel } from '../../lib/nav
 import { cn } from '../../lib/utils';
 import { SavedContext } from './draft';
 import { AboutSection } from './sections/About';
-import { ExperimentalSection } from './sections/Experimental';
 import { FiltersSection } from './sections/Filters';
 import { GeneralSection } from './sections/General';
 import { NetworkSection } from './sections/Network';
@@ -23,7 +22,6 @@ const SECTIONS: Record<string, () => ReactNode> = {
   filters: () => <FiltersSection />,
   capture: () => <CaptureSection />,
   uniqueize: () => <UniqueizeSection />,
-  experimental: () => <ExperimentalSection />,
   about: () => <AboutSection />,
 };
 

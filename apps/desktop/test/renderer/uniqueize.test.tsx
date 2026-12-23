@@ -1,45 +1,73 @@
-import { DEFAULT_UNIQUEIZE_OPTIONS, type JobDTO } from '@scrapper/contracts';
+import { DEFAULT_UNIQUEIZE_OPTIONS, type JobDTO, type SiteCheck } from '@scrapper/contracts';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
+  advancedErrors,
+  uniqueizeOptionsError,
+} from '../../src/renderer/features/uniqueize/ChangeFields';
+import {
+  applyCheck,
+  contentsText,
   partitionNew,
   rowStatus,
   splitPath,
   uniqueName,
-  type FileRow,
-} from '../../src/renderer/features/uniqueize/files';
+  type SiteRow,
+} from '../../src/renderer/features/uniqueize/sites';
 import type { FakeApi } from './fake-api';
 import { expectAxeClean, renderApp } from './render-app';
 
-const MESSAGES: Record<string, string> = {
-  extension: 'Only .html, .htm and .php files are supported',
-  missing: 'File not found',
-  'too-large': 'File is larger than 50 MB',
-};
-
-/** A `validate.htmlFiles` fake: `.txt` → extension, `gone` → missing, `huge` → too-large. */
+/**
+ * A `validate.sites` fake: `.zip` → archive, `.txt` → unsupported, `.rar` → not-zip,
+ * `empty` → no index.html, `gone` → missing; a path inside another listed one is nested.
+ */
 function validator(api: FakeApi) {
-  api.handlers['validate.htmlFiles'] = (input) => ({
-    results: (input as { paths: string[] }).paths.map((path) => {
-      const reason = path.endsWith('.txt')
-        ? 'extension'
-        : path.includes('gone')
-          ? 'missing'
-          : path.includes('huge')
-            ? 'too-large'
-            : null;
-      return reason
-        ? { path, ok: false, reason, error: MESSAGES[reason] }
-        : { path, ok: true, size: 2048 };
-    }),
-  });
+  api.handlers['validate.sites'] = (input) => {
+    const paths = (input as { paths: string[] }).paths;
+    return {
+      results: paths.map((path): SiteCheck => {
+        const kind = path.endsWith('.zip') ? 'zip' : 'folder';
+        if (path.endsWith('.txt'))
+          return {
+            path,
+            ok: false,
+            reason: 'unsupported',
+            error: 'Choose a folder or a .zip archive',
+          };
+        if (path.endsWith('.rar'))
+          return { path, ok: false, reason: 'not-zip', error: 'Only .zip archives are supported' };
+        if (path.includes('gone'))
+          return { path, ok: false, reason: 'missing', error: "This folder or file doesn't exist" };
+        if (path.includes('empty'))
+          return {
+            path,
+            ok: false,
+            kind,
+            reason: 'no-index',
+            error: 'No index.html inside',
+            files: 3,
+            pages: 0,
+            size: 10,
+          };
+        if (paths.some((o) => o !== path && path.toLowerCase().startsWith(`${o.toLowerCase()}\\`)))
+          return {
+            path,
+            ok: false,
+            kind,
+            reason: 'nested',
+            error: 'Inside another site in the list',
+          };
+        return { path, ok: true, kind, files: 12, pages: 2, size: 4096 };
+      }),
+    };
+  };
   api.handlers['jobs.createUniqueize'] = (input) => {
     const job = {
       id: 'U1',
       type: 'uniqueize',
       status: 'queued',
-      title: 'files',
+      title: 'sites',
       input,
       options: {},
       createdAt: Date.now(),
@@ -56,64 +84,109 @@ function drop(paths: string[]) {
 
 async function ready() {
   await screen.findByRole('heading', { level: 1, name: 'Uniqueize' });
-  await screen.findByRole('switch', { name: 'Salted class names' });
+  await screen.findByRole('switch', { name: 'Colour micro-shift' });
 }
 
 function createCall(api: FakeApi) {
   return api.calls.find((c) => c.channel === 'jobs.createUniqueize')?.input as
-    | { files: string[]; outputDir: string; options: { transforms: Record<string, boolean> } }
+    | {
+        sources: string[];
+        outputDir: string;
+        options: typeof DEFAULT_UNIQUEIZE_OPTIONS;
+        parentJobId?: string;
+      }
     | undefined;
 }
 
 describe('Uniqueize screen', () => {
-  it('shows the empty state with transforms from settings', async () => {
+  it('explains what it takes and what every run does', async () => {
     renderApp('/uniqueize', {}, validator);
     await ready();
-    expect(screen.getByText('Create distinct copies of HTML pages')).toBeInTheDocument();
-    expect(screen.getByText(/Drop .html, .htm or .php files here or/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Uniqueize files/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: 'Overwrite' })).toHaveAttribute(
+    expect(screen.getByText('Make distinct copies of whole sites')).toBeInTheDocument();
+    expect(screen.getByText('Drop site folders or .zip archives here')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add folders' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add archives' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Uniqueize sites/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Replace it' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    expect(screen.getByText('landing-unique.html')).toBeInTheDocument();
-    for (const g of ['Structure', 'Assets', 'Style', 'Content', 'Links']) {
-      expect(screen.getByRole('region', { name: g })).toBeInTheDocument();
+    expect(screen.getByText('landing-unique')).toBeInTheDocument();
+    expect(screen.getByText('offer-unique.zip')).toBeInTheDocument();
+    expect(
+      screen.getByText('The original folders and archives are never changed.'),
+    ).toBeInTheDocument();
+    const always = screen.getByRole('region', { name: 'Every run' });
+    for (const t of ['Marks each page', 'Renames folders and media', 'Keeps the original']) {
+      expect(within(always).getByText(t)).toBeInTheDocument();
     }
-    expect(screen.queryByRole('region', { name: 'Experimental' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Colour micro-shift' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: /Look-alike characters/ })).not.toBeChecked();
+    // Advanced starts collapsed, with the defaults.
+    const toggle = screen.getByRole('button', { name: /Advanced/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('Defaults');
+    expect(screen.queryByLabelText('Excluded folders')).not.toBeInTheDocument();
     await expectAxeClean();
   });
 
-  it('validates dropped files, follows the first folder and submits only ready ones', async () => {
+  it('checks dropped folders and archives, follows the first site and submits only ready ones', async () => {
     const user = userEvent.setup();
     const { api, router } = renderApp('/uniqueize', {}, validator);
     await ready();
-    drop(['C:\\site\\a.html', 'C:\\site\\b.php', 'C:\\site\\notes.txt']);
-    const table = await screen.findByRole('table', { name: 'Files' });
-    await screen.findByText('2 of 3 files ready');
-    const bad = within(table).getByText('notes.txt').closest('tr')!;
-    expect(within(bad).getByText('Not HTML')).toBeInTheDocument();
-    expect(within(bad).getByText(MESSAGES.extension!)).toBeInTheDocument();
-    expect(within(table).getAllByText('Ready')).toHaveLength(2);
-    expect(screen.getByLabelText('Save to')).toHaveValue('C:\\site');
-    expect(screen.getByText('a-unique.html')).toBeInTheDocument();
+    drop([
+      'C:\\sites\\landing',
+      'C:\\sites\\offer.zip',
+      'C:\\sites\\notes.txt',
+      'C:\\sites\\empty',
+    ]);
+    const table = await screen.findByRole('table', { name: 'Sites' });
+    await screen.findByText('2 of 4 sites ready');
+    const row = (name: string) => within(table).getByText(name).closest('tr')!;
+    expect(within(row('landing')).getByText('Ready')).toBeInTheDocument();
+    expect(within(row('landing')).getByText('2 pages · 12 files')).toBeInTheDocument();
+    expect(within(row('offer.zip')).getByText(', archive')).toBeInTheDocument();
+    expect(within(row('notes.txt')).getByText('Not a site')).toBeInTheDocument();
+    expect(within(row('empty')).getByText('No index.html')).toBeInTheDocument();
+    expect(within(row('empty')).getByText('No index.html inside')).toBeInTheDocument();
+    expect(screen.getByLabelText('Save to')).toHaveValue('C:\\sites');
+    expect(screen.getByText('Saved as')).toBeInTheDocument();
+    expect(screen.getByText('landing-unique')).toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: /Look-alike characters/ }));
-    await user.click(screen.getByRole('button', { name: /Uniqueize 2 files/ }));
+    await user.click(screen.getByRole('radio', { name: 'Add a number' }));
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 2 sites/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
     const sent = createCall(api)!;
-    expect(sent.files).toEqual(['C:\\site\\a.html', 'C:\\site\\b.php']);
-    expect(sent.outputDir).toBe('C:\\site');
-    expect(sent.options.transforms.homoglyphs).toBe(true);
-    expect(sent.options.transforms.textRewrite).toBe(false);
+    expect(sent.sources).toEqual(['C:\\sites\\landing', 'C:\\sites\\offer.zip']);
+    expect(sent.outputDir).toBe('C:\\sites');
+    expect(sent.options).toEqual({
+      ...DEFAULT_UNIQUEIZE_OPTIONS,
+      transforms: { colorJitter: true, homoglyphs: true },
+      onCollision: 'suffix',
+    });
   });
 
-  it('tags a repeated file as Duplicate and drops it after 3 s', async () => {
+  it('flags a site inside another listed folder, and clears it when that folder goes', async () => {
+    const user = userEvent.setup();
     renderApp('/uniqueize', {}, validator);
     await ready();
-    drop(['C:\\site\\a.html']);
-    await screen.findByText('1 of 1 file ready');
-    drop(['c:\\SITE\\A.html']);
+    drop(['C:\\sites\\all\\one']);
+    await screen.findByText('1 of 1 site ready');
+    drop(['C:\\sites\\all']);
+    expect(await screen.findByText('Nested')).toBeInTheDocument();
+    await screen.findByText('1 of 2 sites ready');
+    await user.click(screen.getByRole('button', { name: 'Remove all' }));
+    await screen.findByText('1 of 1 site ready');
+    expect(screen.queryByText('Nested')).not.toBeInTheDocument();
+  });
+
+  it('tags a repeated site as Duplicate and drops it after 3 s', async () => {
+    renderApp('/uniqueize', {}, validator);
+    await ready();
+    drop(['C:\\sites\\landing']);
+    await screen.findByText('1 of 1 site ready');
+    drop(['c:\\SITES\\Landing']);
     expect(await screen.findByText('Duplicate')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Duplicate')).not.toBeInTheDocument(), {
       timeout: 4500,
@@ -125,54 +198,90 @@ describe('Uniqueize screen', () => {
     const user = userEvent.setup();
     renderApp('/uniqueize', {}, validator);
     await ready();
-    drop(['C:\\a.html', 'C:\\gone.html', 'C:\\huge.html', 'C:\\b.html']);
-    await screen.findByText('2 of 4 files ready');
+    drop(['C:\\a', 'C:\\gone', 'C:\\x.rar', 'C:\\b.zip']);
+    await screen.findByText('2 of 4 sites ready');
     expect(screen.getByText('Missing')).toBeInTheDocument();
-    expect(screen.getByText('Too large')).toBeInTheDocument();
+    expect(screen.getByText('Not a .zip')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove invalid (2)' }));
-    expect(await screen.findByText('2 of 2 files ready')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove a.html' }));
-    expect(await screen.findByText('1 of 1 file ready')).toBeInTheDocument();
+    expect(await screen.findByText('2 of 2 sites ready')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove a' }));
+    expect(await screen.findByText('1 of 1 site ready')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear all' }));
-    expect(screen.queryByRole('table', { name: 'Files' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Sites' })).not.toBeInTheDocument();
   });
 
-  it('browse picks files; a chosen folder sticks; a bad folder is flagged', async () => {
+  it('adds folders and archives from the pickers; a chosen folder sticks; a bad one is flagged', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/uniqueize', {}, (a) => {
       validator(a);
-      a.handlers['dialog.pickHtmlFiles'] = () => ({ paths: ['E:\\x\\one.htm'] });
+      a.handlers['dialog.pickSites'] = (input) => ({
+        paths:
+          (input as { kind: string }).kind === 'folders'
+            ? ['E:\\x\\one', 'E:\\x\\two']
+            : ['E:\\x\\three.zip'],
+      });
     });
     await ready();
-    await user.click(screen.getByRole('button', { name: 'browse' }));
-    await screen.findByText('1 of 1 file ready');
+    await user.click(screen.getByRole('button', { name: 'Add folders' }));
+    await screen.findByText('2 of 2 sites ready');
+    await user.click(screen.getByRole('button', { name: 'Add archives' }));
+    await screen.findByText('3 of 3 sites ready');
+    expect(api.calls.filter((c) => c.channel === 'dialog.pickSites').map((c) => c.input)).toEqual([
+      { kind: 'folders' },
+      { kind: 'archives', defaultPath: 'E:\\x' },
+    ]);
     const dir = screen.getByLabelText('Save to');
     expect(dir).toHaveValue('E:\\x');
     await user.clear(dir);
     await user.type(dir, 'D:\\readonly');
-    drop(['F:\\y\\two.html']);
-    await screen.findByText('2 of 2 files ready');
-    expect(dir).toHaveValue('D:\\readonly');
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(await screen.findByText("Scrapper can't write to this folder")).toBeInTheDocument();
     expect(dir).toHaveFocus();
     expect(createCall(api)).toBeUndefined();
   });
 
-  it('shows the Experimental group only when text rewrite is enabled', async () => {
-    renderApp('/uniqueize', {}, (api) => {
-      validator(api);
-      api.settings = {
-        ...api.settings,
-        experimental: {
-          textRewrite: { ...api.settings.experimental.textRewrite, enabled: true },
-        },
-      };
-    });
+  it('edits the advanced settings and blocks the run while they are invalid', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/uniqueize', {}, validator);
     await ready();
+    drop(['C:\\sites\\landing']);
+    await screen.findByText('1 of 1 site ready');
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
+    const excluded = screen.getByLabelText('Excluded folders');
+    expect(excluded).toHaveValue('send');
+    await user.type(excluded, ', api/v1, ');
+    const types = screen.getByLabelText('File types to rename');
+    await user.type(types, ', css');
     expect(
-      screen.getByRole('switch', { name: 'Rewrite text with external service' }),
+      screen.getByText('Pages, styles and scripts are never renamed. Remove css.'),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Uniqueize 1 site/ })).toBeDisabled();
+    await user.type(types, '{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}');
+    const chance = screen.getByLabelText('Extra attribute chance');
+    await user.clear(chance);
+    await user.type(chance, '150');
+    expect(screen.getByText('Enter a whole number from 0 to 100')).toBeInTheDocument();
+    await user.clear(chance);
+    await user.type(chance, '45');
+    expect(screen.getByRole('button', { name: /Advanced/ })).toHaveTextContent('Changed');
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 1 site/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
+    expect(createCall(api)!.options.advanced).toEqual({
+      ...DEFAULT_UNIQUEIZE_OPTIONS.advanced,
+      excludedFolders: ['send', 'api/v1'],
+      randomAttrProbability: 0.45,
+    });
+  });
+
+  it('resets the advanced settings to their defaults', async () => {
+    const user = userEvent.setup();
+    renderApp('/uniqueize', {}, validator);
+    await ready();
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
+    await user.clear(screen.getByLabelText('Never rename'));
+    await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+    expect(screen.getByLabelText('Never rename')).toHaveValue('favicon.ico');
+    expect(screen.queryByRole('button', { name: 'Reset to defaults' })).not.toBeInTheDocument();
   });
 
   it('applies a preset and offers to save one', async () => {
@@ -183,54 +292,53 @@ describe('Uniqueize screen', () => {
         {
           id: 'P1',
           type: 'uniqueize',
-          name: 'Light',
+          name: 'Plain',
           isStart: false,
           builtIn: false,
           createdAt: 0,
           updatedAt: 0,
           options: {
-            transforms: {
-              ...DEFAULT_UNIQUEIZE_OPTIONS.transforms,
-              classSalt: false,
-              replaceLinks: true,
-            },
-            linkPlaceholder: '#go',
+            ...DEFAULT_UNIQUEIZE_OPTIONS,
+            transforms: { colorJitter: false, homoglyphs: true },
             onCollision: 'suffix',
+            advanced: { ...DEFAULT_UNIQUEIZE_OPTIONS.advanced, excludedFolders: ['form'] },
           },
         },
       ];
     });
     await ready();
     await user.click(screen.getByRole('button', { name: /Preset: Default/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Light' }));
-    expect(screen.getByRole('switch', { name: 'Salted class names' })).not.toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Add number' })).toHaveAttribute(
+    await user.click(await screen.findByRole('menuitem', { name: 'Plain' }));
+    expect(screen.getByRole('switch', { name: 'Colour micro-shift' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: /Look-alike characters/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Add a number' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    expect(screen.getByDisplayValue('#go')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Preset: Light/ }));
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
+    expect(screen.getByLabelText('Excluded folders')).toHaveValue('form');
+    await user.click(screen.getByRole('button', { name: /Preset: Plain/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Save as preset…' }));
     expect(await screen.findByRole('dialog', { name: 'Save as preset' })).toBeInTheDocument();
   });
 
-  it('pre-fills from a capture with a banner (HIS-5)', async () => {
+  it('pre-fills a capture folder with a banner and saves next to it (HIS-5)', async () => {
     const user = userEvent.setup();
     const { api, router } = renderApp('/uniqueize?from=J1', {}, (a) => {
       validator(a);
       a.handlers['jobs.uniqueizeOutput'] = () => ({
-        files: ['C:\\out\\shop\\index.html'],
-        outputDir: 'C:\\out\\shop',
+        sources: ['C:\\out\\shop'],
+        outputDir: 'C:\\out',
         title: 'shop.example',
       });
     });
     await ready();
-    expect(await screen.findByRole('status')).toHaveTextContent('Files from capture shop.example');
-    await screen.findByText('1 of 1 file ready');
-    expect(screen.getByLabelText('Save to')).toHaveValue('C:\\out\\shop');
-    await user.click(screen.getByRole('button', { name: /Uniqueize 1 file/ }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Site from capture shop.example');
+    await screen.findByText('1 of 1 site ready');
+    expect(screen.getByLabelText('Save to')).toHaveValue('C:\\out');
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 1 site/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
-    expect(createCall(api)).toMatchObject({ parentJobId: 'J1' });
+    expect(createCall(api)).toMatchObject({ sources: ['C:\\out\\shop'], parentJobId: 'J1' });
   });
 
   it('job detail offers "Uniqueize output" for finished captures', async () => {
@@ -257,45 +365,123 @@ describe('Uniqueize screen', () => {
     expect(router.state.location.search).toEqual({ from: 'J1' });
     await act(async () => {});
   });
+
+  it('lists each site of a uniqueize job with its copy', async () => {
+    renderApp('/jobs/U9', {}, (api) => {
+      api.jobs = [
+        {
+          id: 'U9',
+          type: 'uniqueize',
+          status: 'partial',
+          title: '2 sites',
+          input: {
+            sources: ['C:\\s\\landing', 'C:\\s\\php-only'],
+            outputDir: 'C:\\s',
+            options: DEFAULT_UNIQUEIZE_OPTIONS,
+          },
+          options: DEFAULT_UNIQUEIZE_OPTIONS,
+          outputDir: 'C:\\s',
+          createdAt: 0,
+          finishedAt: 1,
+          summary: { durationMs: 1, warnings: [], files: 1, filesFailed: 1 },
+        } as unknown as JobDTO,
+      ];
+      api.outputs = {
+        U9: [
+          {
+            id: 'o1',
+            jobId: 'U9',
+            kind: 'uniqueized',
+            ordinal: 0,
+            path: 'C:\\s\\landing-unique',
+            source: 'C:\\s\\landing',
+            status: 'ok',
+          },
+          {
+            id: 'o2',
+            jobId: 'U9',
+            kind: 'uniqueized',
+            ordinal: 1,
+            path: 'C:\\s\\php-only-unique',
+            source: 'C:\\s\\php-only',
+            status: 'failed',
+            error: 'No index.html found, so nothing was changed',
+          },
+        ],
+      };
+    });
+    const tab = await screen.findByRole('tab', { name: /Sites/ });
+    expect(tab).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Unique copy' })).toBeInTheDocument();
+    expect(screen.getByText('No index.html found, so nothing was changed')).toBeInTheDocument();
+  });
 });
 
-describe('uniqueize file helpers', () => {
+describe('uniqueize site helpers', () => {
   it('splits paths and keeps roots', () => {
-    expect(splitPath('C:\\a\\b.html')).toEqual({ name: 'b.html', folder: 'C:\\a' });
-    expect(splitPath('C:\\b.html')).toEqual({ name: 'b.html', folder: 'C:\\' });
-    expect(splitPath('/b.html')).toEqual({ name: 'b.html', folder: '/' });
-    expect(splitPath('b.html')).toEqual({ name: 'b.html', folder: '' });
+    expect(splitPath('C:\\a\\landing')).toEqual({ name: 'landing', folder: 'C:\\a' });
+    expect(splitPath('C:\\a\\landing\\')).toEqual({ name: 'landing', folder: 'C:\\a' });
+    expect(splitPath('C:\\b.zip')).toEqual({ name: 'b.zip', folder: 'C:\\' });
+    expect(splitPath('/site')).toEqual({ name: 'site', folder: '/' });
+    expect(splitPath('site')).toEqual({ name: 'site', folder: '' });
   });
 
-  it('names outputs like the engine', () => {
-    expect(uniqueName('landing.HTML')).toBe('landing-unique.HTML');
-    expect(uniqueName('a.b.php')).toBe('a.b-unique.php');
-    expect(uniqueName('README')).toBe('README-unique');
+  it('names copies like the engine', () => {
+    expect(uniqueName('landing', 'folder')).toBe('landing-unique');
+    expect(uniqueName('offer.ZIP', 'zip')).toBe('offer-unique.ZIP');
+    expect(uniqueName('landing-unique-3', 'folder')).toBe('landing-unique');
+    expect(uniqueName('site.v2', 'folder')).toBe('site.v2-unique');
   });
 
   it('partitions new and repeated paths per platform', () => {
-    const rows: FileRow[] = [
-      { id: 'C:\\A.html', path: 'C:\\A.html', name: 'A.html', folder: 'C:\\', state: 'ok' },
+    const rows: SiteRow[] = [
+      { id: 'C:\\A', path: 'C:\\A', name: 'A', folder: 'C:\\', kind: 'folder', state: 'ok' },
     ];
-    expect(partitionNew(rows, ['c:\\a.html', 'C:\\b.html', 'C:\\B.html'], 'win32')).toEqual({
-      fresh: ['C:\\b.html'],
-      duplicates: ['c:\\a.html', 'C:\\B.html'],
+    expect(partitionNew(rows, ['c:\\a', 'C:\\b', 'C:\\B'], 'win32')).toEqual({
+      fresh: ['C:\\b'],
+      duplicates: ['c:\\a', 'C:\\B'],
     });
-    expect(partitionNew(rows, ['c:\\a.html'], 'linux').fresh).toEqual(['c:\\a.html']);
+    expect(partitionNew(rows, ['c:\\a'], 'linux').fresh).toEqual(['c:\\a']);
   });
 
-  it('maps reasons to status pills', () => {
-    const row = (over: Partial<FileRow>): FileRow => ({
+  it('maps checks to rows and status pills', () => {
+    const row: SiteRow = {
       id: 'x',
       path: 'x',
       name: 'x',
       folder: '',
-      state: 'invalid',
-      ...over,
+      kind: 'folder',
+      state: 'checking',
+    };
+    expect(rowStatus(row)).toBeNull();
+    const ok = applyCheck(row, { path: 'x', ok: true, kind: 'zip', files: 1, pages: 1, size: 5 });
+    expect(ok).toMatchObject({ state: 'ok', kind: 'zip', size: 5 });
+    expect(contentsText(ok)).toBe('1 page · 1 file');
+    expect(rowStatus(ok)).toEqual({ label: 'Ready', tone: 'success' });
+    const bad = applyCheck(row, { path: 'x', ok: false, reason: 'damaged', error: 'Damaged!' });
+    expect(rowStatus(bad)).toEqual({ label: 'Damaged', tone: 'danger' });
+    expect(bad.error).toBe('Damaged!');
+    expect(rowStatus(applyCheck(row, { path: 'x', ok: false, reason: 'link' }))).toEqual({
+      label: 'Has links',
+      tone: 'warning',
     });
-    expect(rowStatus(row({ state: 'checking' }))).toBeNull();
-    expect(rowStatus(row({ state: 'ok' }))?.label).toBe('Ready');
-    expect(rowStatus(row({ reason: 'binary' }))?.label).toBe('Not HTML');
-    expect(rowStatus(row({ reason: 'missing' }))).toEqual({ label: 'Missing', tone: 'danger' });
+    expect(applyCheck(row, { path: 'x', ok: false, reason: 'duplicate' }).state).toBe('duplicate');
+  });
+
+  it('validates the advanced lists like the server', () => {
+    const a = DEFAULT_UNIQUEIZE_OPTIONS.advanced;
+    expect(advancedErrors(a)).toEqual({});
+    expect(advancedErrors({ ...a, renameFileExtensions: ['png', '.JS', 'html'] })).toEqual({
+      renameFileExtensions: 'Pages, styles and scripts are never renamed. Remove js, html.',
+    });
+    expect(advancedErrors({ ...a, excludedFolders: Array(51).fill('x') }).excludedFolders).toBe(
+      'Enter at most 50 items',
+    );
+    expect(
+      uniqueizeOptionsError({
+        ...DEFAULT_UNIQUEIZE_OPTIONS,
+        advanced: { ...a, keepFilenames: ['x'.repeat(201)] },
+      }),
+    ).toBe('Each item can be 200 characters at most');
   });
 });

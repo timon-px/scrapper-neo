@@ -46,7 +46,7 @@ describe('SettingsService', () => {
     expect(s.general.defaultOutputDir).toBe('/docs/Scrapper');
     expect(s.network.userAgent).toContain('Chrome/140.0.0.0');
     expect(s.network.proxies).toEqual([]);
-    expect(s.experimental.textRewrite.hasToken).toBe(false);
+    expect('experimental' in s).toBe(false);
   });
 
   it('deep-merges a patch, persists it and emits settings.changed', () => {
@@ -67,23 +67,24 @@ describe('SettingsService', () => {
     );
   });
 
-  it('requires an https endpoint when text rewrite is enabled', () => {
+  it('deletes the stored Experimental section (text rewrite and its token) of 2.0.5 and earlier', () => {
+    h.handle.db
+      .insert(settingsTable)
+      .values({
+        key: 'experimental',
+        valueJson: JSON.stringify({ textRewrite: { enabled: true, authTokenEnc: 'enc:tok' } }),
+        updatedAt: 1,
+      })
+      .run();
+    const reopened = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: h.cipher });
+    expect(JSON.stringify(reopened.get())).not.toContain('enc:tok');
     expect(
-      failure(() =>
-        h.settings.update('experimental', {
-          textRewrite: { enabled: true, endpoint: 'http://api.test' },
-        }),
-      ).code,
-    ).toBe('VALIDATION_ERROR');
-    h.settings.update('experimental', {
-      textRewrite: { enabled: true, endpoint: 'https://api.test/rw', authHeaderName: 'X-Key' },
-    });
-    expect(h.settings.textRewriteConfig()).toEqual({
-      endpoint: 'https://api.test/rw',
-      lang: 'en',
-      timeoutMs: 120000,
-      authHeaderName: 'X-Key',
-    });
+      h.handle.db
+        .select()
+        .from(settingsTable)
+        .all()
+        .map((r) => r.key),
+    ).not.toContain('experimental');
   });
 
   it('stores secrets encrypted and never returns them (SET AC 2)', () => {
@@ -94,12 +95,10 @@ describe('SettingsService', () => {
       username: 'u',
       password: 'hunter22',
     });
-    h.settings.setSecret('textRewriteToken', 'tok-123');
     const pub = h.settings.get();
     expect(JSON.stringify(pub)).not.toContain('hunter22');
     expect(JSON.stringify(pub)).not.toContain('passwordEnc');
     expect(pub.network.proxies[0]!.hasPassword).toBe(true);
-    expect(pub.experimental.textRewrite.hasToken).toBe(true);
     const raw = h.handle.db
       .select()
       .from(settingsTable)
@@ -108,7 +107,7 @@ describe('SettingsService', () => {
       .join();
     expect(raw).not.toContain('hunter22');
     expect(h.settings.engineNetSettings(proxy.id).proxy.password).toBe('hunter22');
-    expect(h.settings.secretValues().sort()).toEqual(['hunter22', 'tok-123']);
+    expect(h.settings.secretValues()).toEqual(['hunter22']);
     // A patch can neither set nor replace the saved proxies or the encrypted fields.
     h.settings.update('network', {
       proxies: [{ id: proxy.id, protocol: 'http', host: 'evil', port: 1, passwordEnc: 'forged' }],
@@ -125,8 +124,6 @@ describe('SettingsService', () => {
 
   it('returns UNSUPPORTED when safe storage is unavailable', () => {
     const s = new SettingsService(h.handle.db, { defaults: DEFAULTS, cipher: fakeCipher(false) });
-    expect(failure(() => s.setSecret('textRewriteToken', 'x')).code).toBe('UNSUPPORTED');
-    s.setSecret('textRewriteToken', null);
     expect(
       failure(() =>
         s.createProxy({ protocol: 'http', host: 'h', port: 1, username: 'u', password: 'x' }),
@@ -362,7 +359,13 @@ describe('PresetService', () => {
         },
         {
           key: 'uniqueize',
-          valueJson: JSON.stringify({ ...DEFAULT_UNIQUEIZE_OPTIONS, outputDirMode: 'fixed' }),
+          // The 2.0.4 uniqueize defaults: its retired switches don't make the options custom.
+          valueJson: JSON.stringify({
+            transforms: { ogMeta: true, colorJitter: true, homoglyphs: false, textRewrite: false },
+            linkPlaceholder: '{offer}',
+            onCollision: 'overwrite',
+            outputDirMode: 'fixed',
+          }),
           updatedAt: 1,
         },
       ])

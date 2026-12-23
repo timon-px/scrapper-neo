@@ -80,14 +80,14 @@ export function typeLabel(job: Pick<JobDTO, 'type' | 'mode'>): string {
   return job.mode === 'interactive' ? 'Capture/Interactive' : 'Capture/Static';
 }
 
-/** "3 pages · 142 assets · 2 failed" or "12 files" (PART 9 §6.5). */
+/** "3 pages · 142 assets · 2 failed" or "12 sites" (PART 9 §6.5). */
 export function resultText(job: JobDTO): string {
   const s = job.summary;
   if (!s) return '—';
   if (job.type === 'uniqueize') {
     const n = s.files ?? 0;
     const failed = s.filesFailed ?? 0;
-    return `${formatNumber(n)} file${n === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}`;
+    return `${formatNumber(n)} site${n === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}`;
   }
   const pages = s.pages ?? 0;
   const assets = s.assetsDownloaded ?? 0;
@@ -329,7 +329,7 @@ export function HistoryScreen() {
                 <Button variant="primary" onClick={() => void navigate({ to: '/capture' })}>
                   New capture
                 </Button>
-                <Button onClick={() => void navigate({ to: '/uniqueize' })}>Uniqueize files</Button>
+                <Button onClick={() => void navigate({ to: '/uniqueize' })}>Uniqueize sites</Button>
               </div>
             }
           />

@@ -1,5 +1,5 @@
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { CaptureIpcInputs, IpcInputs, type Channel, type Result } from '@scrapper/contracts';
 import { isValidSelector, parseHtml } from '@scrapper/engine';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -63,6 +63,7 @@ class FakeIpcMain implements IpcMainLike {
 
 let dir: string;
 let file: string;
+let site: string;
 let h: Harness;
 let ipc: FakeIpcMain;
 let platform: Platform & { opened: string[]; picked: string | null; jsonPath: string | null };
@@ -88,7 +89,7 @@ function build(extras: Partial<Parameters<typeof registerHandlers>[1]> = {}) {
     showItemInFolder: (p) => void platform.opened.push(`show:${p}`),
     openExternal: async (u) => void platform.opened.push(`ext:${u}`),
     pickDirectory: async () => platform.picked,
-    pickHtmlFiles: async () => [file],
+    pickSites: async ({ kind }) => (kind === 'folders' ? [site] : []),
     pickSaveJson: async () => platform.jsonPath,
     pickOpenJson: async () => platform.jsonPath,
     pathExists: async (p) => !p.includes('gone'),
@@ -135,6 +136,9 @@ beforeAll(async () => {
   dir = await tempDir();
   file = join(dir, 'page.html');
   await writeFile(file, '<p>x</p>');
+  site = join(dir, 'site');
+  await mkdir(site);
+  await writeFile(join(site, 'index.html'), '<p>x</p>');
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -180,7 +184,7 @@ describe('router guarantees for every channel', () => {
         list: 'x',
         ids: [],
         jobId: 1,
-        files: [],
+        sources: [],
         title: 7,
         defaultPath: 7,
       });
@@ -398,11 +402,11 @@ describe('channel behaviour with valid input', () => {
 
   it('allows opening recorded job outputs', async () => {
     const job = await data<{ job: { id: string } }>('jobs.createUniqueize', {
-      files: [file],
+      sources: [site],
       outputDir: dir,
       options: UNIQUEIZE_OPTIONS,
     });
-    expect(await data('app.openPath', { path: join(dir, 'page-unique.html') })).toBeNull();
+    expect(await data('app.openPath', { path: join(dir, 'site-unique') })).toBeNull();
     expect(job.job.id).toBeTruthy();
   });
 
@@ -410,7 +414,9 @@ describe('channel behaviour with valid input', () => {
     expect(await data('dialog.pickDirectory', { title: 'Pick' })).toEqual({ path: dir });
     platform.picked = null;
     expect(await data('dialog.pickDirectory')).toBeNull();
-    expect(await data('dialog.pickHtmlFiles', {})).toEqual({ paths: [file] });
+    expect(await data('dialog.pickSites', { kind: 'folders' })).toEqual({ paths: [site] });
+    expect(await data('dialog.pickSites', { kind: 'archives' })).toEqual({ paths: [] });
+    expect((await error('dialog.pickSites', { kind: 'files' })).code).toBe('VALIDATION_ERROR');
   });
 
   it('validate.*', async () => {
@@ -439,11 +445,18 @@ describe('channel behaviour with valid input', () => {
       writable: false,
       creatable: false,
     });
-    const r = await data<{ results: Array<Record<string, unknown>> }>('validate.htmlFiles', {
-      paths: [file, join(dir, 'x.txt')],
+    const r = await data<{ results: Array<Record<string, unknown>> }>('validate.sites', {
+      paths: [site, join(dir, 'x.zip'), file, dir],
     });
-    expect(r.results[0]).toEqual({ path: file, ok: true, size: 8 });
+    expect(r.results[0]).toMatchObject({ path: site, ok: false, reason: 'nested' });
     expect(r.results[1]).toMatchObject({ ok: false, reason: 'missing' });
+    expect(r.results[2]).toMatchObject({ ok: false, reason: 'unsupported' });
+    const one = await data<{ results: Array<Record<string, unknown>> }>('validate.sites', {
+      paths: [site],
+    });
+    expect(one.results).toEqual([
+      { path: site, ok: true, kind: 'folder', size: 8, files: 1, pages: 1 },
+    ]);
   });
 
   it('settings.*', async () => {
@@ -456,13 +469,15 @@ describe('channel behaviour with valid input', () => {
       patch: { retries: 99 },
     });
     expect(bad.code).toBe('VALIDATION_ERROR');
-    expect(
-      await data('settings.setSecret', { key: 'textRewriteToken', value: 'hunter22' }),
-    ).toBeNull();
-    const s = await data<object>('settings.get');
-    expect(JSON.stringify(s)).not.toContain('hunter22');
     expect(await data('settings.reset', { section: 'general' })).toMatchObject({
       general: { theme: 'system' },
+    });
+    await data('proxies.create', {
+      protocol: 'http',
+      host: 'proxy.local',
+      port: 3128,
+      username: 'u',
+      password: 'hunter22',
     });
     expect(await data('settings.export')).toEqual({ path: platform.jsonPath });
     const exported = await readFile(platform.jsonPath!, 'utf8');
@@ -472,7 +487,7 @@ describe('channel behaviour with valid input', () => {
       path: platform.jsonPath,
       presets: 0,
       filters: 0,
-      sections: 6,
+      sections: 5,
       applied: false,
     });
     expect((await error('settings.import', { path: join(dir, 'other.json') })).message).toBe(
@@ -482,7 +497,7 @@ describe('channel behaviour with valid input', () => {
       path: platform.jsonPath,
       presets: 0,
       filters: 0,
-      sections: 6,
+      sections: 5,
       applied: true,
     });
     expect((await error('settings.import', { path: platform.jsonPath })).code).toBe(
@@ -598,14 +613,14 @@ describe('channel behaviour with valid input', () => {
       ).code,
     ).toBe('FS_ERROR');
     const u = await data<{ job: { id: string } }>('jobs.createUniqueize', {
-      files: [file],
+      sources: [site],
       outputDir: dir,
       options: UNIQUEIZE_OPTIONS,
     });
     expect(
       (
         await error('jobs.createUniqueize', {
-          files: [file, file],
+          sources: [site, site],
           outputDir: dir,
           options: UNIQUEIZE_OPTIONS,
         })
@@ -640,8 +655,8 @@ describe('channel behaviour with valid input', () => {
     });
     host.finish(s.job.id, 'succeeded', { outputDir: dir });
     expect(await data('jobs.uniqueizeOutput', { id: s.job.id })).toEqual({
-      files: [],
-      outputDir: dir,
+      sources: [dir],
+      outputDir: dirname(dir),
       title: 'example.com',
     });
     expect(await data('jobs.rerun', { id: s.job.id })).toMatchObject({
@@ -654,13 +669,12 @@ describe('channel behaviour with valid input', () => {
     expect((await error('updates.install')).code).toBe('UNSUPPORTED');
   });
 
-  it('proxies.test and settings.testTextRewrite report missing configuration', async () => {
+  it('proxies.test reports missing configuration', async () => {
     expect(await error('proxies.test', {})).toMatchObject({
       code: 'VALIDATION_ERROR',
       message: 'Choose a proxy to test.',
     });
     expect((await error('proxies.test', { id: 'nope' })).code).toBe('NOT_FOUND');
-    expect((await error('settings.testTextRewrite')).code).toBe('VALIDATION_ERROR');
   });
 
   it('proxies.test finds where a saved proxy exits, stores it, and drops it when the address changes', async () => {

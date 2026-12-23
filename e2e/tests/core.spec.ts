@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
@@ -25,25 +25,23 @@ function invoke<T = unknown>(page: Page, channel: string, input?: unknown): Prom
   );
 }
 
-const TRANSFORMS = {
-  ogMeta: true,
-  dataAttr: true,
-  imgAlt: true,
-  cacheBust: true,
-  colorJitter: true,
-  classSalt: true,
-  hiddenDivs: true,
-  consoleMarker: true,
-  replaceLinks: false,
-  homoglyphs: false,
-  textRewrite: false,
+const UNIQUEIZE_OPTIONS = {
+  transforms: { colorJitter: true, homoglyphs: false },
+  onCollision: 'overwrite',
+  advanced: {
+    excludedFolders: ['send'],
+    randomAttrProbability: 0.3,
+    renameFileExtensions: ['png'],
+    keepFilenames: ['favicon.ico'],
+  },
 };
 
 test('desktop core: database, IPC router and the engine utility process', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'scrapper-e2e-profile-'));
   const work = await mkdtemp(join(tmpdir(), 'scrapper-e2e-work-'));
+  await mkdir(join(work, 'landing'));
   await writeFile(
-    join(work, 'landing.html'),
+    join(work, 'landing', 'index.html'),
     '<html><head><title>T</title></head><body><p class="a">Hello</p></body></html>',
   );
 
@@ -67,9 +65,9 @@ test('desktop core: database, IPC router and the engine utility process', async 
 
     // A uniqueize job runs in the engine utility process and is persisted.
     const created = await invoke<{ job: { id: string } }>(page, 'jobs.createUniqueize', {
-      files: [join(work, 'landing.html')],
+      sources: [join(work, 'landing')],
       outputDir: work,
-      options: { transforms: TRANSFORMS, linkPlaceholder: '{offer}', onCollision: 'overwrite' },
+      options: UNIQUEIZE_OPTIONS,
     });
     expect(created.ok).toBe(true);
     const id = created.data.job.id;
@@ -80,7 +78,7 @@ test('desktop core: database, IPC router and the engine utility process', async 
         { timeout: 20_000 },
       )
       .toBe('succeeded');
-    expect((await readdir(work)).sort()).toEqual(['landing-unique.html', 'landing.html']);
+    expect((await readdir(work)).sort()).toEqual(['landing', 'landing-unique']);
 
     const engines = await app.evaluate(
       ({ app }) =>

@@ -69,7 +69,7 @@ App windows deny navigation away from the bundle and new windows (external links
 `app.openExternal`). The IPC router validates every input with the contract's Zod schema and
 checks the sender: app channels accept only the main window's renderer, capture and preview
 channels only their own toolbar (by `webContents` id). `app.openPath` accepts only folders and
-files that a job recorded. Secrets (saved proxies' passwords, text-rewrite key) are encrypted with
+files that a job recorded. Secrets (saved proxies' passwords) are encrypted with
 `safeStorage`, replaced by flags in `settings.get`, redacted from logs and left out of exports.
 Packaged builds set the Electron fuses (`electronFuses` in `electron-builder.config.cjs`; read back
 by `pnpm verify:fuses`).
@@ -78,18 +78,18 @@ by `pnpm verify:fuses`).
 
 ### Engine (`packages/engine/src`)
 
-| Folder          | Contents                                                                                                                                                                           |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `url/`          | URL normalisation (SCR-IN-1), reference resolution, asset keys.                                                                                                                    |
-| `net/`          | `NetClient` (undici): user agent, HTTP/HTTPS/SOCKS5 proxies, timeouts, retries with back-off and `Retry-After`, global and per-host limits, size caps, streaming to `.part` files. |
-| `html/`         | Charset detection, parse and serialise (parse5 via cheerio), filters, discovery, srcset, rewrite, post-processing, selector validation.                                            |
-| `css/`          | postcss-based discovery and rewrite of `url()`, `image-set()` and `@import`, the recursive stylesheet loader.                                                                      |
-| `assets/`       | Job-wide asset registry, classification, download and naming after the Content-Type is known.                                                                                      |
-| `fs/`           | File names (sanitising, `_n` suffixes, reserved names), `safeJoin`, atomic writes, directory checks.                                                                               |
-| `scrape/`       | The capture pipeline: stages, progress ranges, save, summary.                                                                                                                      |
-| `uniqueize/`    | Seeded RNG, transforms T1–T11, PHP protection, collision policy, the per-file pipeline.                                                                                            |
-| `filters/`      | The default filter lists.                                                                                                                                                          |
-| `integrations/` | Text-rewrite client (INT-TR) and the proxy and text-rewrite diagnostics.                                                                                                           |
+| Folder          | Contents                                                                                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url/`          | URL normalisation (SCR-IN-1), reference resolution, asset keys.                                                                                                                                     |
+| `net/`          | `NetClient` (undici): user agent, HTTP/HTTPS/SOCKS5 proxies, timeouts, retries with back-off and `Retry-After`, global and per-host limits, size caps, streaming to `.part` files.                  |
+| `html/`         | Charset detection, parse and serialise (parse5 via cheerio), filters, discovery, srcset, rewrite, post-processing, selector validation.                                                             |
+| `css/`          | postcss-based discovery and rewrite of `url()`, `image-set()` and `@import`, the recursive stylesheet loader.                                                                                       |
+| `assets/`       | Job-wide asset registry, classification, download and naming after the Content-Type is known.                                                                                                       |
+| `fs/`           | File names (sanitising, `_n` suffixes, reserved names), `safeJoin`, atomic writes, directory checks.                                                                                                |
+| `scrape/`       | The capture pipeline: stages, progress ranges, save, summary.                                                                                                                                       |
+| `uniqueize/`    | Seeded RNG, the site steps (index.html markup rules, folder and media renames with link rewriting in HTML and CSS), safe zip and folder reading and writing, PHP protection, the per-site pipeline. |
+| `filters/`      | The default filter lists.                                                                                                                                                                           |
+| `integrations/` | Proxy diagnostics (connection test, exit region).                                                                                                                                                   |
 
 ### Main (`apps/desktop/src/main`)
 

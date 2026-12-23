@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -8,11 +8,11 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { scanA11y } from './support/app';
+import { scanA11y, stubDialogs } from './support/app';
+import { readSite, writeSite, writeZip } from '../../packages/engine/test/helpers/site';
 import { startSites, type SiteServers } from '../../packages/engine/test/helpers/sites';
 
 const appDir = resolve(import.meta.dirname, '../../apps/desktop');
-const fixtures = resolve(import.meta.dirname, '../../packages/engine/test/fixtures/uniqueizer');
 
 interface ApiResult<T> {
   ok: boolean;
@@ -33,7 +33,7 @@ function invoke<T = unknown>(page: Page, channel: string, input?: unknown): Prom
 }
 
 /**
- * Drops real files on the drop zone: Playwright puts them on a temporary file input (so they are
+ * Drops real files (archives here) on the drop zone: Playwright puts them on a temporary file input (so they are
  * backed by disk paths), then a synthetic drop carries those File objects.
  */
 async function dropFiles(page: Page, paths: string[]) {
@@ -90,85 +90,113 @@ test.afterEach(async () => {
   await rm(work, { recursive: true, force: true });
 });
 
-test('journey 6: drop 3 files (one invalid), homoglyphs on → 2 outputs', async () => {
-  const a = join(work, 'a.html');
-  const b = join(work, 'landing.html');
+/** A small site whose page links a stylesheet, an image and a second page. */
+const PAGE = `<!doctype html><html><head><title>Offer</title><link rel="stylesheet" href="css/site.css"></head>
+<body><div class="hero"><h1>Great offer today</h1><img src="img/logo.png" alt="Logo"></div>
+<section><p>Order now and get a discount on every product.</p><a href="about/index.html">About us</a></section></body></html>`;
+const SITE = {
+  'index.html': PAGE,
+  'css/site.css': '.hero { background: url("../img/logo.png") no-repeat; }',
+  'img/logo.png': 'png',
+  'about/index.html': '<html><body><p>About</p><a href="../index.html">Home</a></body></html>',
+};
+
+test('journey 6: add a folder and drop an archive (plus an invalid file), homoglyphs on → 2 copies', async () => {
+  const landing = await writeSite(join(work, 'landing'), SITE);
+  const offer = await writeZip(join(work, 'offer.zip'), SITE);
   const bad = join(work, 'notes.txt');
-  await copyFile(join(fixtures, 'landing.html'), a);
-  await copyFile(join(fixtures, 'landing.html'), b);
-  await writeFile(bad, 'not html');
+  await writeFile(bad, 'not a site');
 
   await page.keyboard.press('ControlOrMeta+2');
   await expect(page.getByRole('heading', { level: 1, name: 'Uniqueize' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Uniqueize files' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Uniqueize sites/ })).toBeDisabled();
 
-  await dropFiles(page, [a, b, bad]);
-  const table = page.getByRole('table', { name: 'Files' });
+  // Folders come from the (stubbed) OS dialog; archives and files are dropped.
+  await stubDialogs(app, [landing]);
+  await page.getByRole('button', { name: 'Add folders' }).click();
+  await dropFiles(page, [offer, bad]);
+  const table = page.getByRole('table', { name: 'Sites' });
   await expect(table.getByRole('row')).toHaveCount(4);
+  await expect(page.getByText('2 of 3 sites ready')).toBeVisible();
   const badRow = table.getByRole('row').filter({ hasText: 'notes.txt' });
-  await expect(badRow).toContainText('Not HTML');
-  await expect(badRow).toContainText('Only .html, .htm and .php files are supported');
-  await expect(page.getByText('2 of 3 files ready')).toBeVisible();
-  // The output folder follows the first file (parity).
+  await expect(badRow).toContainText('Not a site');
+  const zipRow = table.getByRole('row').filter({ hasText: 'offer.zip' });
+  await expect(zipRow).toContainText('2 pages · 4 files');
+  await expect(zipRow).toContainText('Ready');
+  // The output folder follows the first site.
   await expect(page.getByLabel('Save to')).toHaveValue(work);
-  await expect(page.getByText('a-unique.html')).toBeVisible();
+  await expect(page.getByText('landing-unique')).toBeVisible();
 
-  // A second drop of the same file is tagged Duplicate for 3 s, then removed.
-  await dropFiles(page, [a]);
+  // Adding the same folder again is tagged Duplicate for 3 s, then removed.
+  await page.getByRole('button', { name: 'Add folders' }).click();
   await expect(table.getByText('Duplicate')).toBeVisible();
   await expect(table.getByText('Duplicate')).toBeHidden({ timeout: 6_000 });
   await expect(table.getByRole('row')).toHaveCount(4);
 
   await page.getByRole('switch', { name: 'Look-alike characters (Latin ↔ Cyrillic)' }).click();
+  await page.getByRole('button', { name: /Advanced/ }).click();
+  await expect(page.getByLabel('Excluded folders')).toHaveValue('send');
   const axe = await scanA11y(page);
   expect(axe.violations).toEqual([]);
 
-  await page.getByRole('button', { name: 'Uniqueize 2 files' }).click();
+  await page.getByRole('button', { name: /^Uniqueize 2 sites/ }).click();
   await expect(page).toHaveURL(/#\/jobs\/[0-9A-Z]{26}$/);
-  await expect(page.getByRole('heading', { level: 1, name: '2 files' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '2 sites' })).toBeVisible();
   await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByRole('tabpanel').getByRole('row')).toHaveCount(3);
 
-  const files = (await readdir(work)).sort();
-  expect(files).toEqual([
-    'a-unique.html',
-    'a.html',
-    'landing-unique.html',
-    'landing.html',
+  expect((await readdir(work)).sort()).toEqual([
+    'landing',
+    'landing-unique',
     'notes.txt',
+    'offer-unique.zip',
+    'offer.zip',
   ]);
-  const out = await readFile(join(work, 'a-unique.html'), 'utf8');
-  // T10: Latin letters became Cyrillic look-alikes.
-  expect(out).toMatch(/[аеос]/);
-  // T6 with the default transforms.
-  expect(out).toMatch(/class="[^"]*(?:coz|moz|loz|taz|kaz)-[A-Za-z0-9]{12}/);
+  // The originals are untouched.
+  expect(await readSite(landing)).toEqual(SITE);
+  const out = await readSite(join(work, 'landing-unique'));
+  // The backup keeps the unmarked page; its links follow the renames so it still works.
+  const backup = out['index-original.html']!;
+  expect(backup).toContain('<h1>Great offer today</h1>');
+  expect(backup).not.toMatch(/data-(?:coz|moz|loz|taz|kaz)=/);
+  const html = out['index.html']!;
+  // Look-alike characters, our attributes and classes, and links that follow the renames.
+  expect(html).toMatch(/[аеорсху]/);
+  expect(html).toMatch(/data-(?:coz|moz|loz|taz|kaz)="\d{3}/);
+  const css = Object.keys(out).find((k) => /^css-[a-z]{3}-\d{3}\/site\.css$/.test(k))!;
+  const img = Object.keys(out).find((k) =>
+    /^img-[a-z]{3}-\d{3}\/logo-[a-z]{3}-\d{3}\.png$/.test(k),
+  )!;
+  expect(html).toContain(`href="${css}"`);
+  expect(html).toContain(`src="${img}"`);
+  expect(out[css]).toContain(`url("../${img}")`);
 });
 
-test('journey 6: "Uniqueize output" from a capture pre-fills the files and folder', async () => {
+test('journey 6: "Uniqueize output" from a capture pre-fills its folder', async () => {
   await page.getByLabel('Page address').fill(`${sites.main.origin}/spa/index.html`);
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
   const [folder] = await readdir(work);
-  const jobDir = join(work, folder!);
 
   await page.getByRole('button', { name: 'Uniqueize output' }).click();
   await expect(page).toHaveURL(/#\/uniqueize\?from=/);
-  await expect(page.getByRole('status').filter({ hasText: 'Files from capture' })).toContainText(
-    `Files from capture 127.0.0.1:${sites.main.port}`,
+  await expect(page.getByRole('status').filter({ hasText: 'Site from capture' })).toContainText(
+    `Site from capture 127.0.0.1:${sites.main.port}`,
   );
-  const table = page.getByRole('table', { name: 'Files' });
-  await expect(table.getByRole('row').filter({ hasText: 'index.html' })).toContainText('Ready');
-  await expect(page.getByLabel('Save to')).toHaveValue(jobDir);
+  const table = page.getByRole('table', { name: 'Sites' });
+  await expect(table.getByRole('row').filter({ hasText: folder! })).toContainText('Ready');
+  await expect(page.getByLabel('Save to')).toHaveValue(work);
 
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByText('Succeeded', { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
-  expect(await readdir(jobDir)).toContain('index-unique.html');
+  expect((await readdir(work)).sort()).toEqual([folder, `${folder}-unique`]);
+  expect(await readdir(join(work, `${folder}-unique`))).toContain('index-original.html');
   const jobs = await invoke<{ items: Array<{ type: string; parentJobId?: string; id: string }> }>(
     page,
     'jobs.list',

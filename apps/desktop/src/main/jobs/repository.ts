@@ -76,6 +76,13 @@ const decodeCursor = (cursor: string) =>
 /** Escapes `%`, `_` and `\` for `LIKE … ESCAPE '\'`. */
 export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+/** Uniqueize jobs before 2.0.6 listed HTML files as `files`; they show as the job's sources. */
+function legacyInput(type: JobRow['type'], input: JobDTO['input']): JobDTO['input'] {
+  if (type !== 'uniqueize' || 'sources' in input || !('files' in input)) return input;
+  const { files, ...rest } = input as unknown as { files: unknown } & Record<string, unknown>;
+  return { ...rest, sources: Array.isArray(files) ? files : [] } as unknown as JobDTO['input'];
+}
+
 function parseJson<T>(text: string | null, fallback: T, warn?: (m: string) => void): T {
   if (text === null) return fallback;
   try {
@@ -108,7 +115,7 @@ export class JobRepository {
       ...(r.mode ? { mode: r.mode } : {}),
       status: r.status,
       title: r.title,
-      input: parseJson(r.inputJson, {} as JobDTO['input'], this.warn),
+      input: legacyInput(r.type, parseJson(r.inputJson, {} as JobDTO['input'], this.warn)),
       options,
       ...(r.outputDir ? { outputDir: r.outputDir } : {}),
       ...(proxy?.success ? { proxy: proxy.data } : {}),
@@ -160,6 +167,8 @@ export class JobRepository {
         or(
           sql`${jobs.title} LIKE ${p} ESCAPE '\\'`,
           sql`json_extract(${jobs.inputJson}, '$.url') LIKE ${p} ESCAPE '\\'`,
+          sql`EXISTS (SELECT 1 FROM json_each(${jobs.inputJson}, '$.sources') WHERE value LIKE ${p} ESCAPE '\\')`,
+          // Uniqueize jobs before 2.0.6 listed HTML files.
           sql`EXISTS (SELECT 1 FROM json_each(${jobs.inputJson}, '$.files') WHERE value LIKE ${p} ESCAPE '\\')`,
         )!,
       );

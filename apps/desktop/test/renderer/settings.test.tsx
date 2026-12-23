@@ -8,7 +8,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { setIn, toPatch } from '../../src/renderer/features/settings/draft';
-import { endpointError } from '../../src/renderer/features/settings/sections/Experimental';
 import { FakeFailure, type FakeApi } from './fake-api';
 import { expectAxeClean, renderApp } from './render-app';
 
@@ -740,7 +739,7 @@ describe('Settings (SET)', () => {
     renderApp('/settings/general');
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
     const groups = within(nav).getAllByRole('list');
-    expect(groups.map((g) => g.getAttribute('aria-labelledby'))).toHaveLength(4);
+    expect(groups.map((g) => g.getAttribute('aria-labelledby'))).toHaveLength(3);
     expect(
       groups.map((g) => [
         document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent,
@@ -752,7 +751,6 @@ describe('Settings (SET)', () => {
       ['App', ['General', 'About']],
       ['Network', ['Connection', 'Proxies']],
       ['Jobs', ['Capture', 'Uniqueize', 'Filters']],
-      ['Advanced', ['Experimental']],
     ]);
     await expectAxeClean();
   });
@@ -855,17 +853,17 @@ describe('Settings (SET)', () => {
     const list = await screen.findByRole('list', { name: 'Uniqueize presets' });
     expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent('New uniqueize jobs');
     expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent(
-      '8 of 11 transforms · Overwrites files',
+      'Colour shift · Replaces results',
     );
     await user.click(within(list).getByRole('button', { name: 'Edit Heavy' }));
     const drawer = await screen.findByRole('dialog', { name: 'Edit “Heavy”' });
     const name = within(drawer).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Medium');
-    await user.click(within(drawer).getByRole('radio', { name: 'Add number' }));
+    await user.click(within(drawer).getByRole('radio', { name: 'Add a number' }));
     await user.click(within(drawer).getByRole('button', { name: 'Save preset' }));
     expect(await within(list).findByText('Medium')).toBeInTheDocument();
-    expect(within(list).getByText('8 of 11 transforms · Numbers new files')).toBeInTheDocument();
+    expect(within(list).getByText('Colour shift · Numbers new results')).toBeInTheDocument();
 
     await user.click(within(list).getByRole('button', { name: 'More actions for Medium' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
@@ -878,27 +876,6 @@ describe('Settings (SET)', () => {
     await user.click(within(list).getByRole('button', { name: 'More actions for Default' }));
     expect(screen.queryByRole('menuitem', { name: 'Delete…' })).toBeNull();
   });
-  it('sends a text rewrite test request and shows the samples', async () => {
-    const user = userEvent.setup();
-    renderApp('/settings/experimental', {}, (a) => {
-      a.handlers['settings.testTextRewrite'] = () => ({
-        samples: ['Hello world'],
-        texts: ['Hi planet'],
-      });
-    });
-    await section('Experimental');
-    expect(screen.getByRole('note')).toHaveTextContent(/third-party server/);
-    const endpoint = screen.getByRole('textbox', { name: 'Endpoint' });
-    await user.type(endpoint, 'http://example.com/api');
-    expect(
-      screen.getByText('Enter an https address (http is allowed only for localhost)'),
-    ).toBeInTheDocument();
-    await user.clear(endpoint);
-    await user.type(endpoint, 'https://rewrite.example/api');
-    await user.click(screen.getByRole('button', { name: 'Send test request' }));
-    expect(await screen.findByText('Hi planet')).toBeInTheDocument();
-  });
-
   it('imports settings after a preview of what changes', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/settings/about', {}, (a) => {
@@ -944,14 +921,5 @@ describe('settings helpers', () => {
     expect(b).toEqual({ proxy: { host: 'b', hasPassword: true }, retries: 1 });
     expect(a.proxy.host).toBe('a');
     expect(toPatch(b)).toEqual({ proxy: { host: 'b' }, retries: 1 });
-  });
-
-  it('accepts https endpoints and http only on localhost', () => {
-    expect(endpointError('', false)).toBeNull();
-    expect(endpointError('', true)).not.toBeNull();
-    expect(endpointError('https://x.example/api', true)).toBeNull();
-    expect(endpointError('http://localhost:8080/', true)).toBeNull();
-    expect(endpointError('http://x.example/', true)).not.toBeNull();
-    expect(endpointError('ftp://x', true)).not.toBeNull();
   });
 });

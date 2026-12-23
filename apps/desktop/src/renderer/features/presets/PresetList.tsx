@@ -1,5 +1,7 @@
 import {
   BUILTIN_PRESET_NAME,
+  DEFAULT_UNIQUEIZE_OPTIONS,
+  sameOptions,
   type JobType,
   type Preset,
   type ScrapeOptions,
@@ -18,7 +20,8 @@ import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { Skeleton } from '../../components/ui/misc';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
-import { keys, usePresets, useSettings } from '../../lib/queries';
+import { keys, usePresets } from '../../lib/queries';
+import { uniqueizeOptionsError } from '../uniqueize/ChangeFields';
 import { placeholderError, ScrapeOptionFields, UniqueizeOptionFields } from './OptionFields';
 
 const JOB_NOUN: Record<JobType, string> = { scrape: 'captures', uniqueize: 'uniqueize jobs' };
@@ -34,11 +37,11 @@ export function presetSummary(p: Pick<Preset, 'type' | 'options'>): string {
     ].join(' · ');
   }
   const o = p.options as UniqueizeOptions;
-  const on = Object.values(o.transforms).filter(Boolean).length;
-  const all = Object.keys(o.transforms).length;
   return [
-    `${on} of ${all} transforms`,
-    o.onCollision === 'overwrite' ? 'Overwrites files' : 'Numbers new files',
+    ...(o.transforms.colorJitter ? ['Colour shift'] : []),
+    ...(o.transforms.homoglyphs ? ['Look-alike characters'] : []),
+    ...(sameOptions(o.advanced, DEFAULT_UNIQUEIZE_OPTIONS.advanced) ? [] : ['Custom advanced']),
+    o.onCollision === 'overwrite' ? 'Replaces results' : 'Numbers new results',
   ].join(' · ');
 }
 
@@ -227,7 +230,6 @@ function PresetEditor({
   onClose: (changed: boolean) => void;
   onDuplicate: (p: Preset) => void;
 }) {
-  const settings = useSettings();
   const [name, setName] = useState('');
   const [options, setOptions] = useState<Preset['options'] | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -245,7 +247,14 @@ function PresetEditor({
   }
   const type = editing ? (editing.kind === 'create' ? editing.type : editing.preset.type) : null;
   const readOnly = editing?.kind === 'view';
-  const invalid = options ? placeholderError(options.linkPlaceholder) : undefined;
+  // The options are checked for their own type only (both are briefly null on close).
+  const invalid = !options
+    ? undefined
+    : type === 'scrape'
+      ? placeholderError((options as ScrapeOptions).linkPlaceholder)
+      : type === 'uniqueize'
+        ? uniqueizeOptionsError(options as UniqueizeOptions)
+        : undefined;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -335,7 +344,6 @@ function PresetEditor({
           <UniqueizeOptionFields
             options={options as UniqueizeOptions}
             disabled={readOnly}
-            textRewriteAvailable={settings.data?.experimental.textRewrite.enabled ?? false}
             onChange={setOptions}
           />
         ) : null}

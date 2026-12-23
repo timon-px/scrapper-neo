@@ -1,9 +1,9 @@
 // PART 10 §6 non-functional targets for the engine. Run with `pnpm perf` (not part of `pnpm test`:
 // timings depend on the machine). Each test prints its measurement for docs/VERIFICATION.md.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TransformFlags } from '@scrapper/contracts';
+import { UniqueizeOptions } from '@scrapper/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_NET_SETTINGS, runUniqueize, seededRng } from '../../src';
 import { capture } from '../helpers/capture';
@@ -44,19 +44,7 @@ describe('scrape throughput (kitchen-sink-200 at 50 Mbit/s)', () => {
 });
 
 describe('uniqueize throughput', () => {
-  const FLAGS: TransformFlags = {
-    ogMeta: true,
-    dataAttr: true,
-    imgAlt: true,
-    cacheBust: true,
-    colorJitter: true,
-    classSalt: true,
-    hiddenDivs: true,
-    consoleMarker: true,
-    replaceLinks: true,
-    homoglyphs: true,
-    textRewrite: false,
-  };
+  const OPTIONS = UniqueizeOptions.parse({ transforms: { colorJitter: true, homoglyphs: true } });
   let dir: string;
   let landing: string;
   beforeAll(async () => {
@@ -77,42 +65,40 @@ describe('uniqueize throughput', () => {
     return `${html}</body></html>`;
   }
 
-  async function time(files: string[], out: string): Promise<number> {
+  /** A site folder: the page, a stylesheet and a few images in two folders. */
+  async function site(path: string, html: string): Promise<string> {
+    await mkdir(join(path, 'css'), { recursive: true });
+    await mkdir(join(path, 'img'), { recursive: true });
+    await writeFile(join(path, 'index.html'), html);
+    await writeFile(join(path, 'css', 'style.css'), '.a{background:url(../img/a.png)}');
+    for (let i = 0; i < 5; i++) await writeFile(join(path, 'img', `${i}.png`), 'x');
+    return path;
+  }
+
+  async function time(sources: string[], out: string): Promise<number> {
     const started = performance.now();
     const r = await runUniqueize(
-      {
-        input: {
-          files,
-          outputDir: out,
-          options: { transforms: FLAGS, linkPlaceholder: '{offer}', onCollision: 'overwrite' },
-        },
-        net: DEFAULT_NET_SETTINGS,
-      },
+      { input: { sources, outputDir: out, options: OPTIONS }, net: DEFAULT_NET_SETTINGS },
       { rng: seededRng(1) },
     );
     expect(r.status).toBe('succeeded');
-    expect(r.summary.files).toBe(files.length);
+    expect(r.summary.files).toBe(sources.length);
     return (performance.now() - started) / 1000;
   }
 
-  it('a 1 MB file in ≤ 1 s', async () => {
-    const file = join(dir, 'one-mb.html');
-    await writeFile(file, document(1024 * 1024));
-    const seconds = await time([file], join(dir, 'out-1'));
-    report('uniqueize 1 MB file (all transforms)', `${seconds.toFixed(2)} s (target ≤ 1 s)`);
+  it('a site with a 1 MB page in ≤ 1 s', async () => {
+    const one = await site(join(dir, 'one-mb'), document(1024 * 1024));
+    const seconds = await time([one], join(dir, 'out-1'));
+    report('uniqueize site with a 1 MB page', `${seconds.toFixed(2)} s (target ≤ 1 s)`);
     expect(seconds).toBeLessThanOrEqual(1);
   });
 
-  it('100 × 200 KB files in ≤ 15 s', async () => {
+  it('100 sites with a 200 KB page in ≤ 15 s', async () => {
     const html = document(200 * 1024);
-    const files: string[] = [];
-    for (let i = 0; i < 100; i++) {
-      const f = join(dir, `batch-${i}.html`);
-      await writeFile(f, html);
-      files.push(f);
-    }
-    const seconds = await time(files, join(dir, 'out-100'));
-    report('uniqueize 100 × 200 KB (all transforms)', `${seconds.toFixed(2)} s (target ≤ 15 s)`);
+    const sources: string[] = [];
+    for (let i = 0; i < 100; i++) sources.push(await site(join(dir, `site-${i}`), html));
+    const seconds = await time(sources, join(dir, 'out-100'));
+    report('uniqueize 100 sites × 200 KB page', `${seconds.toFixed(2)} s (target ≤ 15 s)`);
     expect(seconds).toBeLessThanOrEqual(15);
   }, 60_000);
 });

@@ -1,4 +1,4 @@
-import { basename } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import {
   canTransition,
   type AppEvents,
@@ -15,7 +15,12 @@ import {
   type UniqueizeInput,
   usedProxyLog,
 } from '@scrapper/contracts';
-import { checkDirectory, normalizeUrl, prepareOutputDirectory } from '@scrapper/engine';
+import {
+  checkDirectory,
+  isInsidePath,
+  normalizeUrl,
+  prepareOutputDirectory,
+} from '@scrapper/engine';
 import type { HostJob, HostToMain } from '../../engine-host/protocol';
 import { fail } from '../errors';
 import type { FilterService } from '../services/filters';
@@ -155,12 +160,20 @@ export class JobService {
   }
 
   async createUniqueize(input: UniqueizeInput): Promise<JobDTO> {
+    // Results go next to the sites, never inside one (they would end up in its next result).
+    const out = resolve(input.outputDir);
+    if (input.sources.some((s) => isInsidePath(resolve(s), out))) {
+      fail('VALIDATION_ERROR', 'Choose a folder outside the site folders', {
+        issues: [{ path: ['outputDir'], message: 'Inside a site folder' }],
+      });
+    }
     await this.assertWritable(input.outputDir);
-    const first = input.files[0]!;
+    const first = input.sources[0]!;
+    const n = input.sources.length;
     const job = this.insert({
       type: 'uniqueize',
       mode: null,
-      title: input.files.length === 1 ? basename(first) : `${input.files.length} files`,
+      title: n === 1 ? basename(first) : `${n} sites`,
       input,
       options: input.options,
       outputDir: input.outputDir,
@@ -315,13 +328,7 @@ export class JobService {
       };
       this.documents.delete(id);
     } else {
-      const textRewrite = this.deps.settings.textRewriteConfig();
-      job = {
-        type: 'uniqueize',
-        input: dto.input as UniqueizeInput,
-        settings,
-        ...(textRewrite ? { textRewrite } : {}),
-      };
+      job = { type: 'uniqueize', input: dto.input as UniqueizeInput, settings };
     }
     this.progress(id, { stage: dto.type === 'scrape' ? 'fetching' : 'rewriting', ratio: 0 });
     this.deps.host.run(id, job);
@@ -637,8 +644,8 @@ export class JobService {
     return dto;
   }
 
-  /** HIS-5: prefill data for uniqueizing a capture's pages. */
-  uniqueizeOutput(id: string): { files: string[]; outputDir: string; title: string } {
+  /** HIS-5: prefill data for uniqueizing a capture: its folder is the site, saved next to it. */
+  uniqueizeOutput(id: string): { sources: string[]; outputDir: string; title: string } {
     const job = this.dto(id);
     if (
       job.type !== 'scrape' ||
@@ -647,11 +654,7 @@ export class JobService {
     ) {
       fail('CONFLICT', 'Only a finished capture can be uniqueized.');
     }
-    const files = this.deps.repo
-      .outputs(id)
-      .filter((o) => o.kind === 'page' && o.status === 'ok')
-      .map((o) => o.path);
-    return { files, outputDir: job.outputDir, title: job.title };
+    return { sources: [job.outputDir], outputDir: dirname(job.outputDir), title: job.title };
   }
 
   /** HIS-6: deletes records; with `deleteFiles`, moves outputs to the OS trash. Active jobs are skipped. */

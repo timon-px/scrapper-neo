@@ -30,13 +30,23 @@ export function electronPlatform(logsDir: string): Platform {
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
-    pickHtmlFiles: async ({ defaultPath }) => {
+    pickSites: async ({ kind, defaultPath }) => {
       const win = focused();
-      const opts = {
-        properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>,
-        filters: [{ name: 'HTML and PHP', extensions: ['html', 'htm', 'php'] }],
-        ...(defaultPath ? { defaultPath } : {}),
-      };
+      // Windows and Linux can't offer folders and files in one dialog, so each has its own.
+      const opts: Electron.OpenDialogOptions =
+        kind === 'folders'
+          ? {
+              title: 'Choose site folders',
+              buttonLabel: 'Add folders',
+              properties: ['openDirectory', 'multiSelections'],
+            }
+          : {
+              title: 'Choose .zip archives',
+              buttonLabel: 'Add archives',
+              properties: ['openFile', 'multiSelections'],
+              filters: [{ name: 'Zip archives', extensions: ['zip'] }],
+            };
+      if (defaultPath) opts.defaultPath = defaultPath;
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? [] : r.filePaths;
     },

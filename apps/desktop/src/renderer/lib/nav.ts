@@ -5,7 +5,7 @@ export interface SettingsSectionInfo {
   group: SettingsGroupName;
 }
 
-export const SETTINGS_GROUPS = ['App', 'Network', 'Jobs', 'Advanced'] as const;
+export const SETTINGS_GROUPS = ['App', 'Network', 'Jobs'] as const;
 export type SettingsGroupName = (typeof SETTINGS_GROUPS)[number];
 
 /** PART 9 §6.6 settings sections, in nav order and grouped by topic. */
@@ -17,7 +17,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionInfo[] = [
   { id: 'capture', label: 'Capture', group: 'Jobs' },
   { id: 'uniqueize', label: 'Uniqueize', group: 'Jobs' },
   { id: 'filters', label: 'Filters', group: 'Jobs' },
-  { id: 'experimental', label: 'Experimental', group: 'Advanced' },
 ];
 
 export const settingsLabel = (id: string) => SETTINGS_SECTIONS.find((s) => s.id === id)?.label;

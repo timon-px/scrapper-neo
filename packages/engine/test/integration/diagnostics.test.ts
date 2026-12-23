@@ -1,11 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_NET_SETTINGS,
-  TEXT_REWRITE_SAMPLES,
   lookupProxyGeo,
   parseProxyGeo,
   testProxy,
-  testTextRewrite,
   type EngineNetSettings,
 } from '../../src';
 import { startHttpProxy, type ProxyFixture } from '../helpers/proxy';
@@ -20,13 +18,6 @@ beforeAll(async () => {
     '/ok': (_req, res) => {
       res.writeHead(200, { 'content-type': 'text/plain' });
       res.end('ok');
-    },
-    '/rewrite': async (req, res) => {
-      let body = '';
-      for await (const chunk of req) body += String(chunk);
-      const { html } = JSON.parse(body) as { html: Array<{ key: string; value: string }> };
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ html: html.map((e) => ({ ...e, value: e.value.toUpperCase() })) }));
     },
     '/geo': (_req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -102,23 +93,5 @@ describe('proxy test', () => {
     await expect(testProxy(via(proxy.port, { host: ' ' }))).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
     });
-  });
-});
-
-describe('text rewrite test request', () => {
-  const config = (endpoint: string) => ({ endpoint, lang: 'en', timeoutMs: 5000 });
-
-  it('returns the rewritten samples', async () => {
-    const r = await testTextRewrite(config(server.url('/rewrite')), DEFAULT_NET_SETTINGS);
-    expect(r.texts).toEqual(TEXT_REWRITE_SAMPLES.map((s) => s.toUpperCase()));
-  });
-
-  it('turns failures into errors', async () => {
-    await expect(
-      testTextRewrite(config(server.url('/broken')), DEFAULT_NET_SETTINGS),
-    ).rejects.toThrow('The request failed: HTTP 500');
-    await expect(
-      testTextRewrite(config('http://example.com/x'), DEFAULT_NET_SETTINGS),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 });

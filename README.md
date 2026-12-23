@@ -3,7 +3,7 @@
 Cross-platform desktop app (Electron + TypeScript + React) with two tools:
 
 - **Capture** — save a web page (static or interactive) as a self-contained offline folder.
-- **Uniqueize** — write distinct copies of `.html` / `.htm` / `.php` files.
+- **Uniqueize** — make distinct copies of whole sites: folders or `.zip` archives with an `index.html`.
 
 Everything runs locally. The full specification is in [`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`](project-analysis/MASTER_DEVELOPMENT_PROMPT.md); gap-filling choices are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
@@ -116,7 +116,7 @@ per line, a table whose header names a proxy column (Octo Browser's
 `name,proxy_url,change_ip_url` export; the change-IP links are ignored), or a table with `host`
 and `port` columns. A preview shows what will be imported; skipped lines are listed by number only,
 duplicates are left out, and the import saves all of them or none. Each capture picks a proxy (or none) on the Capture screen, next to Save to, starting from the
-default proxy; Uniqueize's text rewrite always uses the default. Passwords are encrypted with the
+default proxy. Passwords are encrypted with the
 OS secret store and are never shown again or exported. Each proxy shows where it exits, with the
 country's flag: Test (and saving a new or changed proxy) asks ipinfo.io, through that proxy, for
 its exit region, so the service sees only the proxy's address, never yours. The flags are from
@@ -134,6 +134,26 @@ credentials), so it stays readable after the proxy is renamed or deleted: the jo
 summary includes it, and the job log starts with it. Captures made before 2.0.5 show their saved proxy if
 it still exists, or "Saved proxy" (not recorded) if it was deleted.
 The single proxy of 2.0.3 and earlier becomes the first saved proxy.
+
+**Uniqueize** takes site folders and `.zip` archives, each with an `index.html`: add them with
+Add folders / Add archives, several at once, or drop them anywhere on the screen. Each is checked
+before the run and refused with its reason when `index.html` is missing, an archive is damaged,
+password-protected or not a `.zip`, a site holds more than 20,000 files or 512 MB, an archive
+entry points outside the archive, a folder contains links (symlinks, junctions; they are never
+followed), or a site lies inside another listed folder. Every run marks each `index.html`
+(random `data-coz`-style attributes, `coz-123`-style classes on containers that have a class,
+1–3 small inline scripts), keeps the first unchanged page as `index-original.html`, and gives
+folders and media files a random suffix (`img` → `img-coz-123`), rewriting the links to them in
+every HTML and CSS file; a stale link to an earlier name is repaired only when one file matches.
+Optional: the colour micro-shift in inline styles and Latin↔Cyrillic look-alike characters. The
+collapsed Advanced section, saved in presets, sets the excluded folders (copied byte for byte;
+`send` by default), the extra attribute chance (30 %), the file types to rename and the names
+never renamed (`favicon.ico`). A folder becomes `<name>-unique` and an archive
+`<name>-unique.zip`, next to the first site unless another folder (outside the sites) is chosen;
+Replace it or Add a number decides what happens to an earlier result. The originals are never
+changed, and each result is written under a temporary name and then moved into place. 2.0.6
+replaced the per-file transforms with these site steps and removed the experimental AI text
+rewrite; older presets keep their colour and look-alike choices.
 
 **Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard
 options. It can't be changed or deleted, so going back to it is one click in the screen's Preset
@@ -167,6 +187,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 9 — History, settings, presets, filters, preview (History: debounced search, Type/Status/Date filters, shift-click and Space selection, row actions, re-run, delete with the files to the trash, Load more; Retry failed assets on partial captures, which recomputes the summary and status; re-run with a missing folder opens the form pre-filled; Settings: General, Network with proxy Test connection, Filters editor with live selector validation and Reset to defaults per list, Capture and Uniqueize defaults, Presets with rename, edit drawer and default, Experimental with Send test request, About with update check, logs, licences and settings export plus an import that is previewed before it is applied; all edits auto-save after 400 ms and never save invalid values; offline preview window with blocked-request counter, page picker, open in browser and reveal); E2E journeys 7–10, retry through the app; I-18 green
 - [x] Phase 10 — Packaging and release (electron-builder for NSIS / dmg + zip / deb + AppImage with fuses read back after packaging, signing and notarisation from CI secrets, legacy 1.x uninstall prompt on Windows; electron-updater with start-up and 6-hourly checks, background download, sidebar dot and Restart to install; tag-triggered draft release workflow; packaged-app smoke test; update 2.0.0 → 2.0.1 verified locally against a generic feed; "Interrupted" status for jobs cut off by a crash); E2E journeys 11–12
 - [x] Phase 11 — Hardening (performance pass: lazy core behind an IPC gate, deferred engine host, bundled main dependencies, minified renderer — warm start-up ≈ 0.74 s, cold ≈ 0.95 s, kitchen-sink-200 in 5.5 s, uniqueize 0.47 s / 6.3 s, no long tasks, 378 MB peak; coverage thresholds in CI; security checklist verified in E2E (web preferences, bridges, enforced CSP, popups in place, isolated partitions, denied permissions) with the audit clean of high and critical issues; axe sweep of every screen, dialog and tab in both themes, reduced motion, keyboard fixes; docs: ARCHITECTURE, RELEASING, VERIFICATION). Remaining release-gate items need the signing secrets: the signed draft release and the N→N+1 install (see `docs/RELEASING.md`)
+- [x] 2.0.6 — Site uniqueizer (folders and .zip archives with index.html, several per job; markup rules, folder and media renames with link rewriting, index-original.html backup; safe archive and folder reading; Advanced settings in presets; AI text rewrite removed); acceptance checks 1–8 green, E2E journey 6
 
 ## Screenshot baselines
 

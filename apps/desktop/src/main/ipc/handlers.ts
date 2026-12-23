@@ -11,7 +11,7 @@ import {
   isInside,
   normalizeUrl,
   toAppError,
-  validateHtmlFiles,
+  validateSiteSources,
 } from '@scrapper/engine';
 import type { CaptureController } from '../capture/controller';
 
@@ -36,7 +36,7 @@ export interface Platform {
   showItemInFolder(path: string): void;
   openExternal(url: string): Promise<void>;
   pickDirectory(opts: { title?: string; defaultPath?: string }): Promise<string | null>;
-  pickHtmlFiles(opts: { defaultPath?: string }): Promise<string[]>;
+  pickSites(opts: { kind: 'folders' | 'archives'; defaultPath?: string }): Promise<string[]>;
   pickSaveJson(defaultName: string): Promise<string | null>;
   pickOpenJson(): Promise<string | null>;
   pathExists(path: string): Promise<boolean>;
@@ -149,8 +149,8 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         s.guard.allow(path);
         return { path };
       })
-      .handle('dialog.pickHtmlFiles', async (input) => ({
-        paths: await s.platform.pickHtmlFiles(input ?? {}),
+      .handle('dialog.pickSites', async (input) => ({
+        paths: await s.platform.pickSites(input),
       }))
       // validation
       .handle('validate.url', ({ url }) => {
@@ -160,8 +160,8 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         return { normalized: r.normalized, host: r.host };
       })
       .handle('validate.directory', ({ path }) => checkDirectory(path))
-      .handle('validate.htmlFiles', async ({ paths }) => ({
-        results: (await validateHtmlFiles(paths)).map(({ realPath: _r, ...rest }) => rest),
+      .handle('validate.sites', async ({ paths }) => ({
+        results: await validateSiteSources(paths),
       }))
       // settings
       .handle('settings.get', () => s.settings.get())
@@ -169,10 +169,6 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         const next = s.settings.update(section, patch);
         if (section === 'general') s.jobs.settingsChanged();
         return next;
-      })
-      .handle('settings.setSecret', ({ key, value }) => {
-        s.settings.setSecret(key, value);
-        s.onSecretsChanged?.();
       })
       .handle('settings.reset', ({ section }) => s.settings.reset(section))
       .handle('settings.export', async () => {
@@ -262,15 +258,6 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         const location = parsed.data;
         if (input.id && !input.draft) s.settings.setProxyLocation(input.id, location);
         return { ...result, location };
-      })
-      .handle('settings.testTextRewrite', async () => {
-        const config = s.settings.textRewriteConfig({ ignoreEnabled: true });
-        if (!config) fail('VALIDATION_ERROR', 'Enter the endpoint first.');
-        const { testTextRewrite, TEXT_REWRITE_SAMPLES } = await diagnostics();
-        const { texts } = await engineCall(() =>
-          testTextRewrite(config, s.settings.defaultNetSettings()),
-        );
-        return { samples: [...TEXT_REWRITE_SAMPLES], texts };
       })
       // filters
       .handle('filters.list', (input) => s.filters.list(input?.list))

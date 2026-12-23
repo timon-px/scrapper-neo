@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { IpcInputs, ScrapeInput, UniqueizeInput, canTransition } from '../src';
+import {
+  DEFAULT_RENAME_EXTENSIONS,
+  IpcInputs,
+  ScrapeInput,
+  UniqueizeAdvanced,
+  UniqueizeInput,
+  UniqueizeOptions,
+  canTransition,
+} from '../src';
 
 const scrape = {
   url: 'example.com',
@@ -26,31 +34,45 @@ describe('job contracts', () => {
     expect(r.success).toBe(false);
   });
 
-  it('rejects duplicate uniqueize files and empty lists', () => {
-    const options = {
-      transforms: {
-        ogMeta: true,
-        dataAttr: true,
-        imgAlt: true,
-        cacheBust: true,
-        colorJitter: true,
-        classSalt: true,
-        hiddenDivs: true,
-        consoleMarker: true,
-        replaceLinks: false,
-        homoglyphs: false,
-        textRewrite: false,
+  it('rejects duplicate uniqueize sites and empty lists, and fills option defaults', () => {
+    const options = UniqueizeOptions.parse({});
+    const parse = (sources: string[]) =>
+      UniqueizeInput.safeParse({ sources, outputDir: '/o', options });
+    expect(parse(['/a', '/a']).success).toBe(false);
+    expect(parse([]).success).toBe(false);
+    expect(parse(['/a', '/b.zip']).success).toBe(true);
+    expect(parse(Array.from({ length: 101 }, (_, i) => `/s${i}`)).success).toBe(false);
+    expect(options).toEqual({
+      transforms: { colorJitter: true, homoglyphs: false },
+      onCollision: 'overwrite',
+      advanced: {
+        excludedFolders: ['send'],
+        randomAttrProbability: 0.3,
+        renameFileExtensions: [...DEFAULT_RENAME_EXTENSIONS],
+        keepFilenames: ['favicon.ico'],
       },
+    });
+  });
+
+  it('migrates old uniqueize options and checks the advanced settings', () => {
+    // A 2.0.5 preset: its retired transform switches are dropped, the rest gets defaults.
+    const old = UniqueizeOptions.parse({
+      transforms: { ogMeta: true, colorJitter: false, homoglyphs: true, textRewrite: false },
       linkPlaceholder: '{offer}',
-      onCollision: 'overwrite' as const,
-    };
-    expect(
-      UniqueizeInput.safeParse({ files: ['/a', '/a'], outputDir: '/o', options }).success,
-    ).toBe(false);
-    expect(UniqueizeInput.safeParse({ files: [], outputDir: '/o', options }).success).toBe(false);
-    expect(UniqueizeInput.safeParse({ files: ['/a'], outputDir: '/o', options }).success).toBe(
-      true,
-    );
+      onCollision: 'suffix',
+    });
+    expect(old).toEqual({
+      ...UniqueizeOptions.parse({}),
+      transforms: { colorJitter: false, homoglyphs: true },
+      onCollision: 'suffix',
+    });
+    const advanced = (a: object) => UniqueizeAdvanced.safeParse(a);
+    expect(advanced({ randomAttrProbability: 1.5 }).success).toBe(false);
+    expect(advanced({ randomAttrProbability: 0 }).success).toBe(true);
+    const never = advanced({ renameFileExtensions: ['png', '.CSS'] });
+    expect(never.success).toBe(false);
+    expect(never.error?.issues[0]?.message).toBe('Pages, styles and scripts are never renamed');
+    expect(advanced({ excludedFolders: Array(51).fill('x') }).success).toBe(false);
   });
 
   it('follows the JOB-2 state machine', () => {
