@@ -40,7 +40,9 @@ updates and find nothing: replace them by installing 2.0.2 or later by hand.
 ## 2. Before releasing
 
 1. On `main`, CI is green on Windows, macOS and Linux (lint, typecheck, format, tests with coverage
-   thresholds, build, audit, engine performance, E2E, packaged smoke test).
+   thresholds, build, audit, engine performance, E2E, packaged smoke test). The release workflow
+   runs the same checks again on the commit it releases and stops if any fails. CI also runs
+   every Monday at 06:00 UTC, so a newly published advisory turns it red without a push.
 2. Run the app performance spec on the release machine and record the numbers in
    `docs/VERIFICATION.md`:
    ```sh
@@ -68,7 +70,10 @@ The tag must match the version in `apps/desktop/package.json`.
 
 The workflow then:
 
-1. runs lint, typecheck and the unit tests on the tagged commit;
+1. runs the full CI (`ci.yml`) on the tagged commit, on every OS: lint, typecheck, format, tests
+   with coverage thresholds, build, audit, engine performance, E2E and the packaged smoke test.
+   Nothing is built until all of it passes; when a macOS job only lacked a runner,
+   `gh run rerun <id> --failed` retries it and keeps the tag;
 2. on each OS, builds and packages: NSIS on Windows (x64 + arm64), dmg + zip on macOS
    (x64 + arm64, hardened runtime; notarised when signed), deb + AppImage on Linux (x64);
 3. reads the Electron fuses back from each packaged app and starts it once;

@@ -76,7 +76,7 @@ first.
 
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
-hand works too.) `.github/workflows/release.yml` then tests the tagged commit, builds Scrapper
+hand works too.) `.github/workflows/release.yml` then runs the full CI on the tagged commit, builds Scrapper
 on every OS, checks each package's fuses and starts it, and only when all six builds pass puts them
 in one **draft** GitHub release. Review the draft and publish it; installed apps then update from it
 (from `latest*.yml`). Steps: [`docs/RELEASING.md`](docs/RELEASING.md).
