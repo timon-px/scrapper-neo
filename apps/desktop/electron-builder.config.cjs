@@ -121,4 +121,11 @@ module.exports = {
     // R5: the 1.x package was named `scrapper`; the same name upgrades it in place.
     packageName: slug,
   },
+  toolsets: {
+    // The static AppImage runtime: no libfuse2, which Ubuntu 22.04 and later no longer install
+    // (the legacy runtime failed there with "dlopen(): error loading libfuse.so.2"). It also keeps
+    // Chromium's sandbox on where user namespaces work, instead of always adding --no-sandbox.
+    // CI starts the AppImage on a runner without libfuse2 (scripts/smoke-linux-packages.sh).
+    appimage: '1.0.3',
+  },
 };

@@ -2,6 +2,7 @@
 // launches the executable on a temporary profile, waits until the main process has logged its
 // start-up, opened the database and started the engine host, checks it is still running, then
 // stops it. Usage: node scripts/smoke-packaged.mjs [packaged executable]
+// (on Linux also an .AppImage or the installed /usr/bin/scrapper; see smoke-linux-packages.sh)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +18,9 @@ const profile = mkdtempSync(join(tmpdir(), 'scrapper-smoke-'));
 const log = join(profile, 'logs', 'main.log');
 const args = [`--user-data-dir=${profile}`];
 // Unpacked Linux builds have no setuid sandbox helper (CI runs this under xvfb-run).
-if (process.platform === 'linux') args.push('--no-sandbox');
+// SMOKE_KEEP_SANDBOX=1 starts an installed deb or an AppImage as a user would, sandbox and all.
+if (process.platform === 'linux' && process.env.SMOKE_KEEP_SANDBOX !== '1')
+  args.push('--no-sandbox');
 const child = spawn(exe, args, { stdio: 'ignore' });
 let exited = null;
 child.on('exit', (code) => (exited = code ?? 'signal'));

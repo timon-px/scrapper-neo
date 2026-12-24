@@ -74,6 +74,12 @@ notarised), Linux deb + AppImage (x64). The Linux package name stays `scrapper` 
 the old package. On Windows the installer finds an old 1.x installation and offers to uninstall it
 first.
 
+The AppImage uses the static AppImage runtime, so it starts on Ubuntu 22.04 and later without
+`libfuse2` (2.1.0 and earlier needed it), with Chromium's sandbox on where the system allows it.
+The deb installs an AppArmor profile so the sandbox also works on Ubuntu 24.04. CI and every release
+build install both packages on Ubuntu (the AppImage with `libfuse2` removed) and start them
+(`apps/desktop/scripts/smoke-linux-packages.sh`).
+
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
 hand works too.) `.github/workflows/release.yml` then runs the full CI on the tagged commit, builds Scrapper

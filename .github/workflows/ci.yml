@@ -100,9 +100,18 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Package (unpacked, this architecture)
+      # Unpacked on Windows and macOS; on Linux the real deb and AppImage, which the last step installs
+      # and starts as a user would.
+      - name: Package (this architecture)
         working-directory: apps/desktop
-        run: pnpm exec electron-vite build && pnpm exec electron-builder --config electron-builder.config.cjs --dir --publish never
+        shell: bash
+        run: |
+          pnpm exec electron-vite build
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            pnpm exec electron-builder --config electron-builder.config.cjs --linux --publish never
+          else
+            pnpm exec electron-builder --config electron-builder.config.cjs --dir --publish never
+          fi
       - name: Fuses
         working-directory: apps/desktop
         run: node scripts/verify-fuses.mjs
@@ -115,3 +124,7 @@ jobs:
           else
             node scripts/smoke-packaged.mjs
           fi
+      - name: Install and start the Linux packages
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: bash scripts/smoke-linux-packages.sh

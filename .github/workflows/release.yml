@@ -196,6 +196,11 @@ jobs:
           else
             node scripts/smoke-packaged.mjs
           fi
+      # The AppImage on a system without libfuse2, and the deb installed with apt.
+      - name: Install and start the Linux packages
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: bash scripts/smoke-linux-packages.sh
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -238,7 +243,7 @@ jobs:
             echo
             echo "- **Windows** (10/11, x64 and arm64): \`Scrapper-Setup-$VERSION.exe\`"
             echo "- **macOS** (Intel and Apple silicon): the \`.dmg\` for your Mac (\`arm64\` = Apple silicon)"
-            echo "- **Linux** (x64): \`.deb\` or \`.AppImage\`"
+            echo "- **Linux** (x64): on Ubuntu or Debian, \`Scrapper-$VERSION-linux-amd64.deb\` (\`sudo apt install ./Scrapper-$VERSION-linux-amd64.deb\`); elsewhere, \`Scrapper-$VERSION-linux-x86_64.AppImage\` (allow it to run as a program, then open it; libfuse2 is not needed)"
             echo
             if [ "$SIGN_WIN" != "true" ] || [ "$SIGN_MAC" != "true" ]; then
               echo "## Unsigned builds"
