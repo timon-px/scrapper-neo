@@ -14,7 +14,6 @@
     "db:generate": "drizzle-kit generate",
     "dist": "electron-vite build && electron-builder --config electron-builder.config.cjs --publish never",
     "dist:dir": "electron-vite build && electron-builder --config electron-builder.config.cjs --dir --publish never",
-    "icons": "electron scripts/render-icons.mjs",
     "verify:fuses": "node scripts/verify-fuses.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
     "verify:update": "node scripts/verify-update.mjs"

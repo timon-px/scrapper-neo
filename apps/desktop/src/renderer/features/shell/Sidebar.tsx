@@ -24,7 +24,7 @@ import { useActiveJobs, useAppInfo } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
-import logoUrl from './logo.svg';
+import logoUrl from './logo.png';
 import { TruncatedText } from '../../components/ui/truncated-text';
 
 interface NavItemProps {

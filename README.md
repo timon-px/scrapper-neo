@@ -67,7 +67,6 @@ Packaging uses electron-builder with `apps/desktop/electron-builder.config.cjs`.
 | `pnpm verify:fuses [path]`   | Read the Electron fuses back from a packaged app (SEC-7)                                                                 |
 | `pnpm smoke:packaged [path]` | Start the packaged app on a temporary profile and check it comes up without errors                                       |
 | `pnpm verify:update`         | Windows: build 2.0.0 and 2.0.1 against a local feed and check that 2.0.0 downloads and verifies 2.0.1 (installs nothing) |
-| `pnpm icons`                 | Re-render `build/icon.png` from its SVG                                                                                  |
 
 Targets: Windows NSIS (per-user, x64 + arm64), macOS dmg + zip (x64 + arm64, hardened runtime,
 notarised), Linux deb + AppImage (x64). The Linux package name stays `scrapper` so 2.0.0 upgrades
@@ -79,6 +78,10 @@ The AppImage uses the static AppImage runtime, so it starts on Ubuntu 22.04 and 
 The deb installs an AppArmor profile so the sandbox also works on Ubuntu 24.04. CI and every release
 build install both packages on Ubuntu (the AppImage with `libfuse2` removed) and start them
 (`apps/desktop/scripts/smoke-linux-packages.sh`).
+
+The app icon is `apps/desktop/build/icon.png` (1024 px; electron-builder makes the .ico and .icns
+from it). The sidebar shows the same logo, `apps/desktop/src/renderer/features/shell/logo.png`.
+Replace both files to change the logo.
 
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
