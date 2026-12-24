@@ -47,8 +47,12 @@ export const ScrapeSettings = z.object({
   folderNameTemplate: z.literal('host_timestamp').default('host_timestamp'),
 });
 
-/** Uniqueize options live in presets; this is where new jobs save their files. */
+/**
+ * Uniqueize options live in presets; these are where new jobs save their files and what happens
+ * to an earlier result (kept here, not in presets, so applying a preset never changes it).
+ */
 export const UniqueizeSettings = z.object({
+  onCollision: z.enum(['overwrite', 'suffix']).default('overwrite'),
   outputDirMode: z.enum(['sameAsFirstInput', 'fixed']).default('sameAsFirstInput'),
   fixedOutputDir: z.string().optional(),
 });

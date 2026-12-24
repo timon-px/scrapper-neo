@@ -11,6 +11,7 @@ import { ApiError, call } from '../../../lib/api';
 import { folderError } from '../../../lib/folder';
 import { keys, usePresets } from '../../../lib/queries';
 import { PresetList } from '../../presets/PresetList';
+import { CollisionField } from '../../uniqueize/ChangeFields';
 import { SavedContext, useSectionDraft } from '../draft';
 import { SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
@@ -78,7 +79,10 @@ export function CaptureSection() {
   );
 }
 
-/** Settings → Uniqueize: how new jobs start (preset, output folder), and the uniqueize presets. */
+/**
+ * Settings → Uniqueize: how new jobs start (preset, output folder, what happens to an earlier
+ * result), and the uniqueize presets.
+ */
 export function UniqueizeSection() {
   const { draft, errors, set, setError } = useSectionDraft('uniqueize');
   if (!draft) return <SectionSkeleton />;
@@ -107,7 +111,7 @@ export function UniqueizeSection() {
               if (v === 'sameAsFirstInput') setError('fixedOutputDir', null);
             }}
             options={[
-              { value: 'sameAsFirstInput', label: 'Folder of the first file' },
+              { value: 'sameAsFirstInput', label: 'Next to each site' },
               { value: 'fixed', label: 'A fixed folder' },
             ]}
           />
@@ -138,6 +142,7 @@ export function UniqueizeSection() {
             />
           </Field>
         ) : null}
+        <CollisionField value={draft.onCollision} onChange={(v) => set('onCollision', v)} />
       </SettingsGroup>
       <SettingsGroup>
         <PresetList type="uniqueize" />

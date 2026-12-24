@@ -101,7 +101,8 @@ export function UniqueizeScreen({
     const u = settings.data.uniqueize;
     const start = presets.data.find((p) => p.isStart) ?? presets.data[0]!;
     setInitialised(true);
-    setOptions(start.options as UniqueizeOptions);
+    // The start preset's changes, and the setting for an earlier result (presets don't decide it).
+    setOptions({ ...(start.options as UniqueizeOptions), onCollision: u.onCollision });
     setPresetId(start.id);
     if (u.outputDirMode === 'fixed') {
       setOutputDir(u.fixedOutputDir || settings.data.general.defaultOutputDir);
@@ -512,7 +513,11 @@ export function UniqueizeScreen({
                   options={options}
                   onApply={(p) => {
                     setPresetId(p.id);
-                    setOptions(p.options as UniqueizeOptions);
+                    // Applying a preset keeps the choice for an earlier result.
+                    setOptions((o) => ({
+                      ...(p.options as UniqueizeOptions),
+                      onCollision: o?.onCollision ?? settings.data!.uniqueize.onCollision,
+                    }));
                   }}
                   onSaveAs={() => setSaveOpen(true)}
                 />

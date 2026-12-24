@@ -1,7 +1,7 @@
 import type { ScrapeOptions, UniqueizeOptions } from '@scrapper/contracts';
 import { Field, Input } from '../../components/ui/input';
 import { Switch } from '../../components/ui/switch';
-import { ChangeFields, CollisionField } from '../uniqueize/ChangeFields';
+import { ChangeFields } from '../uniqueize/ChangeFields';
 
 const PLACEHOLDER_ERROR = 'Enter a placeholder of 1 to 200 characters';
 export const DEFAULT_PLACEHOLDER = '{offer}';
@@ -68,7 +68,7 @@ export function ScrapeOptionFields({
   );
 }
 
-/** Uniqueize options of a preset: what changes and what happens to an existing result. */
+/** Uniqueize options of a preset: what changes (an existing result is a setting, not a preset's). */
 export function UniqueizeOptionFields({
   options,
   onChange,
@@ -78,14 +78,5 @@ export function UniqueizeOptionFields({
   onChange: (next: UniqueizeOptions) => void;
   disabled?: boolean;
 }) {
-  return (
-    <div className="flex flex-col gap-6">
-      <ChangeFields columns={1} disabled={disabled} options={options} onChange={onChange} />
-      <CollisionField
-        disabled={disabled}
-        value={options.onCollision}
-        onChange={(v) => onChange({ ...options, onCollision: v })}
-      />
-    </div>
-  );
+  return <ChangeFields columns={1} disabled={disabled} options={options} onChange={onChange} />;
 }

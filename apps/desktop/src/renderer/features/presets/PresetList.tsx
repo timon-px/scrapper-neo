@@ -38,12 +38,13 @@ export function presetSummary(p: Pick<Preset, 'type' | 'options'>): string {
     ].join(' · ');
   }
   const o = p.options as UniqueizeOptions;
-  return [
-    ...(o.transforms.colorJitter ? ['Colour shift'] : []),
-    ...(o.transforms.homoglyphs ? ['Look-alike characters'] : []),
-    ...(sameOptions(o.advanced, DEFAULT_UNIQUEIZE_OPTIONS.advanced) ? [] : ['Custom advanced']),
-    o.onCollision === 'overwrite' ? 'Replaces results' : 'Numbers new results',
-  ].join(' · ');
+  return (
+    [
+      ...(o.transforms.colorJitter ? ['Colour shift'] : []),
+      ...(o.transforms.homoglyphs ? ['Look-alike characters'] : []),
+      ...(sameOptions(o.advanced, DEFAULT_UNIQUEIZE_OPTIONS.advanced) ? [] : ['Custom advanced']),
+    ].join(' · ') || 'No optional changes'
+  );
 }
 
 /** What the editor drawer shows: the built-in preset (read-only), a preset to edit, or a new one. */

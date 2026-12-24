@@ -396,15 +396,41 @@ describe('Uniqueize screen', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Plain' }));
     expect(screen.getByRole('switch', { name: 'Colour micro-shift' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: /Look-alike characters/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Add a number' })).toHaveAttribute(
+    // What happens to an earlier result is a setting: the preset's old value doesn't change it.
+    expect(screen.getByRole('radio', { name: 'Replace it' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
+    await user.click(screen.getByRole('radio', { name: 'Add a number' }));
+    expect(screen.getByRole('button', { name: 'Preset: Plain' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Advanced/ }));
     expect(screen.getByLabelText('Excluded folders')).toHaveValue('form');
     await user.click(screen.getByRole('button', { name: /Preset: Plain/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Save as preset…' }));
     expect(await screen.findByRole('dialog', { name: 'Save as preset' })).toBeInTheDocument();
+  });
+
+  it('starts with the saved choice for an earlier result, whatever the start preset says', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/uniqueize', {}, (a) => {
+      validator(a);
+      a.settings.uniqueize.onCollision = 'suffix';
+    });
+    await ready();
+    expect(screen.getByRole('radio', { name: 'Add a number' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Preset: Default' })).toBeInTheDocument();
+    drop(['C:\\sites\\landing']);
+    await screen.findByText('1 of 1 site ready');
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 1 site/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
+    // The job records it, and still counts as made with the Default preset.
+    expect(createCall(api)).toMatchObject({ options: { onCollision: 'suffix' } });
+    expect(api.calls.find((c) => c.channel === 'jobs.createUniqueize')?.input).toHaveProperty(
+      'presetId',
+    );
   });
 
   it('pre-fills a capture folder with a banner and saves next to it (HIS-5)', async () => {

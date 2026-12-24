@@ -853,18 +853,18 @@ describe('Settings (SET)', () => {
     await section('Uniqueize');
     const list = await screen.findByRole('list', { name: 'Uniqueize presets' });
     expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent('New uniqueize jobs');
-    expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent(
-      'Colour shift · Replaces results',
-    );
+    expect(within(list).getAllByRole('listitem')[2]).toHaveTextContent('Colour shift');
     await user.click(within(list).getByRole('button', { name: 'Edit Heavy' }));
     const drawer = await screen.findByRole('dialog', { name: 'Edit “Heavy”' });
     const name = within(drawer).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Medium');
-    await user.click(within(drawer).getByRole('radio', { name: 'Add a number' }));
+    // "If the result exists" is a setting now, not part of a preset.
+    expect(within(drawer).queryByRole('radio', { name: 'Add a number' })).toBeNull();
+    await user.click(within(drawer).getByRole('switch', { name: /Look-alike characters/ }));
     await user.click(within(drawer).getByRole('button', { name: 'Save preset' }));
     expect(await within(list).findByText('Medium')).toBeInTheDocument();
-    expect(within(list).getByText('Colour shift · Numbers new results')).toBeInTheDocument();
+    expect(within(list).getByText('Colour shift · Look-alike characters')).toBeInTheDocument();
 
     await user.click(within(list).getByRole('button', { name: 'More actions for Medium' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
@@ -877,6 +877,25 @@ describe('Settings (SET)', () => {
     await user.click(within(list).getByRole('button', { name: 'More actions for Default' }));
     expect(screen.queryByRole('menuitem', { name: 'Delete…' })).toBeNull();
   });
+  it('keeps what happens to an earlier result as a uniqueize setting', async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp('/settings/uniqueize');
+    await section('Uniqueize');
+    expect(screen.getByRole('radio', { name: 'Next to each site' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Add a number' }));
+    await waitFor(
+      () =>
+        expect(api.calls).toContainEqual({
+          channel: 'settings.update',
+          input: {
+            section: 'uniqueize',
+            patch: expect.objectContaining({ onCollision: 'suffix' }),
+          },
+        }),
+      { timeout: 2000 },
+    );
+  });
+
   it('imports settings after a preview of what changes', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/settings/about', {}, (a) => {

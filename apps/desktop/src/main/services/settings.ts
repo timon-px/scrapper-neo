@@ -188,6 +188,27 @@ export class SettingsService {
     return toPublicSettings(this.current);
   }
 
+  /**
+   * 2.0.6: "If the result already exists" moves from presets to Settings → Uniqueize. Without a
+   * stored choice, the one the start preset had is kept (`fromStart`); stored either way, so this
+   * runs once.
+   */
+  adoptCollisionChoice(fromStart: () => 'overwrite' | 'suffix'): void {
+    const row = this.db
+      .select()
+      .from(settingsTable)
+      .where(eq(settingsTable.key, 'uniqueize'))
+      .get();
+    let stored: unknown = null;
+    try {
+      stored = row ? JSON.parse(row.valueJson) : null;
+    } catch {
+      stored = null;
+    }
+    if (isPlain(stored) && 'onCollision' in stored) return;
+    this.update('uniqueize', { onCollision: fromStart() });
+  }
+
   /** Full stored settings, encrypted secrets included (main process only). */
   getStored(): StoredSettings {
     return structuredClone(this.current);

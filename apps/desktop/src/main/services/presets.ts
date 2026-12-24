@@ -267,7 +267,8 @@ export class PresetService {
   adoptLegacyDefaults(): void {
     const legacy: Record<JobType, readonly string[]> = {
       scrape: ['stripTrackers', 'replaceLinks', 'linkPlaceholder', 'computedStyles'],
-      uniqueize: ['transforms', 'linkPlaceholder', 'onCollision'],
+      // onCollision stays: since 2.0.6 it is a uniqueize setting again (Settings → Uniqueize).
+      uniqueize: ['transforms', 'linkPlaceholder'],
     };
     for (const type of JOB_TYPES) {
       const row = this.db.select().from(settingsTable).where(eq(settingsTable.key, type)).get();

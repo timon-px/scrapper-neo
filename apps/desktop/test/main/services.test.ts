@@ -386,9 +386,27 @@ describe('PresetService', () => {
         h.handle.db.select().from(settingsTable).where(eq(settingsTable.key, key)).get()!.valueJson,
       ) as unknown;
     expect(stored('scrape')).toEqual({ defaultMode: 'interactive' });
-    expect(stored('uniqueize')).toEqual({ outputDirMode: 'fixed' });
+    // The old "if the result exists" choice stays: it is a uniqueize setting again.
+    expect(stored('uniqueize')).toEqual({ onCollision: 'overwrite', outputDirMode: 'fixed' });
     h.presets.adoptLegacyDefaults();
     expect(h.presets.list('scrape')).toHaveLength(2);
+  });
+
+  it('moves "if the result exists" from the start preset into the settings, once', () => {
+    const p = h.presets.create({
+      type: 'uniqueize',
+      name: 'Numbered',
+      options: { ...DEFAULT_UNIQUEIZE_OPTIONS, onCollision: 'suffix' },
+      isStart: true,
+    });
+    const fromStart = () =>
+      (h.presets.get(p.id).options as { onCollision: 'overwrite' | 'suffix' }).onCollision;
+    h.settings.adoptCollisionChoice(fromStart);
+    expect(h.settings.get().uniqueize.onCollision).toBe('suffix');
+    // A choice made later in Settings is never taken back by the preset.
+    h.settings.update('uniqueize', { onCollision: 'overwrite' });
+    h.settings.adoptCollisionChoice(fromStart);
+    expect(h.settings.get().uniqueize.onCollision).toBe('overwrite');
   });
 });
 

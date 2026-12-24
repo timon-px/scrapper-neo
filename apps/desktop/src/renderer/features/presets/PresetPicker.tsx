@@ -9,6 +9,16 @@ import { ApiError, call } from '../../lib/api';
 import { keys } from '../../lib/queries';
 
 /**
+ * What a preset decides. "If the result already exists" is a setting (Settings → Uniqueize), so
+ * it never makes a preset look edited; older presets may still carry it.
+ */
+function presetPart(options: Preset['options'] | null): unknown {
+  if (!options || !('onCollision' in options)) return options;
+  const { onCollision: _setting, ...rest } = options;
+  return rest;
+}
+
+/**
  * The preset a screen's options came from: the chosen one, or (after a re-run) whichever preset
  * has exactly these options. `edited` once an option differs from it.
  */
@@ -18,8 +28,9 @@ export function currentPreset(
   options: Preset['options'] | null,
 ): { preset: Preset | undefined; edited: boolean } {
   const chosen = presets?.find((p) => p.id === presetId);
-  if (chosen) return { preset: chosen, edited: !sameOptions(chosen.options, options) };
-  const match = presets?.find((p) => sameOptions(p.options, options));
+  const mine = presetPart(options);
+  if (chosen) return { preset: chosen, edited: !sameOptions(presetPart(chosen.options), mine) };
+  const match = presets?.find((p) => sameOptions(presetPart(p.options), mine));
   return { preset: match, edited: false };
 }
 
