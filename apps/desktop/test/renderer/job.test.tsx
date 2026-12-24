@@ -612,7 +612,7 @@ describe('Uniqueize job detail', () => {
     );
   });
 
-  it('with several sites: the output folder, and each row has its result and actions', async () => {
+  it('with several sites: Preview of all copies, the output folder, and row results and actions', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/jobs/J1', {}, (fake) => {
       fake.jobs = [
@@ -631,7 +631,8 @@ describe('Uniqueize job detail', () => {
       ];
     });
     await screen.findByRole('heading', { level: 1, name: 'landing' });
-    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+    // The window lists every copy, so Preview sits at the top for several sites too.
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
     const table = screen.getByRole('table', { name: 'Sites' });
     const row = (name: string) => within(table).getByText(name).closest('tr')!;
     expect(within(row('landing')).getByText('landing-unique')).toBeInTheDocument();
@@ -651,6 +652,7 @@ describe('Uniqueize job detail', () => {
     await waitFor(() =>
       expect(api.calls).toEqual(
         expect.arrayContaining([
+          { channel: 'preview.open', input: { jobId: 'J1', ordinal: 0 } },
           { channel: 'preview.open', input: { jobId: 'J1', ordinal: 1 } },
           { channel: 'app.showItemInFolder', input: { path: 'C:\\sites\\offer-unique.zip' } },
           { channel: 'app.openPath', input: { path: 'C:\\sites\\landing-unique' } },

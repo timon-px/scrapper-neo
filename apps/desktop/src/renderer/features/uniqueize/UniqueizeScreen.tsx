@@ -723,6 +723,7 @@ function SiteTable({
             <Th className="w-[28%]">Save as</Th>
             <Th className="w-[20%] max-[1300px]:hidden">Location</Th>
             <Th className="w-36 max-[1000px]:hidden">Contents</Th>
+            <Th className="w-24 text-right max-[1100px]:hidden">Size</Th>
             <Th className="w-36">Status</Th>
             <Th className="w-12 px-2">
               <span className="sr-only">Remove</span>
@@ -762,16 +763,11 @@ function SiteTable({
                   <PathText path={row.folder} max={28} />
                 </Td>
                 <Td className="tabular text-muted max-[1000px]:hidden">
-                  {contentsText(row) ? (
-                    <>
-                      <TruncatedText className="block">{contentsText(row)}</TruncatedText>
-                      {row.size !== undefined ? (
-                        <span className="block text-small">{formatBytes(row.size)}</span>
-                      ) : null}
-                    </>
-                  ) : (
-                    '—'
-                  )}
+                  {/* One line each, so a row keeps its 36 px. */}
+                  {contentsText(row) || '—'}
+                </Td>
+                <Td className="tabular text-right text-muted max-[1100px]:hidden">
+                  {row.size !== undefined ? formatBytes(row.size) : '—'}
                 </Td>
                 <Td className="overflow-visible">
                   {status ? (

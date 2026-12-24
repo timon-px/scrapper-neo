@@ -87,13 +87,11 @@ export function showUpdateReady(u: UpdateState): void {
 }
 
 /**
- * The job-level Preview: finished captures with saved pages, and a one-site uniqueize job whose
- * copy was made (several sites are previewed from their rows).
+ * The job-level Preview: finished jobs with something saved (captured pages or unique copies).
+ * The window lists every page or copy, so one button covers a job of any size.
  */
-export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir' | 'input'>): boolean {
-  if (!job.outputDir) return false;
-  if (job.type === 'scrape') return job.status === 'succeeded' || job.status === 'partial';
-  return job.status === 'succeeded' && isSingleSite(job);
+export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir'>): boolean {
+  return Boolean(job.outputDir) && (job.status === 'succeeded' || job.status === 'partial');
 }
 
 /** JOB-6 renderer side: one toast per finished job, unless `afterJob` is `nothing`. */
