@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="150" y1="8" x2="204" y2="128">
+      <stop offset="0" stop-color="#3f77b3"/>
+      <stop offset=".45" stop-color="#4a92cc"/>
+      <stop offset="1" stop-color="#7fd3f0"/>
+    </linearGradient>
+    <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="45" y1="110" x2="190" y2="70">
+      <stop offset="0" stop-color="#5593cf"/>
+      <stop offset="1" stop-color="#2f5a91"/>
+    </linearGradient>
+    <linearGradient id="bowl" gradientUnits="userSpaceOnUse" x1="107" y1="100" x2="146" y2="206">
+      <stop offset="0" stop-color="#4288c2"/>
+      <stop offset=".35" stop-color="#52a6d6"/>
+      <stop offset=".7" stop-color="#68c8e8"/>
+      <stop offset="1" stop-color="#9beaff"/>
+    </linearGradient>
+    <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="60" y1="102" x2="200" y2="155">
+      <stop offset="0" stop-color="#335d98"/>
+      <stop offset="1" stop-color="#4888c4"/>
+    </linearGradient>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="14" y1="116" x2="82" y2="262">
+      <stop offset="0" stop-color="#3c6aa6"/>
+      <stop offset=".5" stop-color="#4a8bc6"/>
+      <stop offset="1" stop-color="#7cc3ea"/>
+    </linearGradient>
+    <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="248" y1="120" x2="120" y2="240">
+      <stop offset="0" stop-color="#4a80bd"/>
+      <stop offset="1" stop-color="#2f5a91"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#top)" d="M128 8H192A56 56 0 0 1 248 64V79C248 108 218 127 180 127C160 127 146 120 128 112C118.4 107.8 109.2 103.5 99.9 100.5L128 56Z"/>
+  <path fill="url(#arc)" d="M42.5 111A86 86 0 0 1 210.9 97C199 82.5 172 74 148 75C130 75.7 111 85 99.9 100.5C93.6 98.6 87.4 97.2 81 97C67 96.5 49 101 42.5 111Z"/>
+  <path fill="url(#bowl)" d="M45.4 144A86 86 0 0 0 204.1 160C165 156 128 128 82 119C66 117 54 124 45.4 144Z"/>
+  <path fill="url(#band)" d="M45.4 144A86 86 0 0 1 42 120C51 115.5 62 113 76 113C96 113 110 120 128 128C144 135 159 142.4 175 143C189 143.5 207 139 213.5 129A86 86 0 0 1 204.1 160C165 165 128 137 82 126C66 122.2 53 130 45.4 144Z"/>
+  <path fill="url(#left)" d="M8 112A120.92 120.92 0 0 0 40 180C65 208 95 228 132 248H64A56 56 0 0 1 8 192Z"/>
+  <path fill="url(#base)" d="M248 112V192A56 56 0 0 1 192 248H128C91 236 61 212 40 180A120.92 120.92 0 0 0 248 112Z"/>
+</svg>

@@ -24,7 +24,8 @@ import { useActiveJobs, useAppInfo } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
-import logoUrl from './logo.png';
+import logoLightUrl from './logo-light.svg';
+import logoUrl from './logo.svg';
 import { TruncatedText } from '../../components/ui/truncated-text';
 
 interface NavItemProps {
@@ -210,7 +211,9 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           collapsed && 'justify-center px-0',
         )}
       >
-        <img src={logoUrl} alt="" className="size-5" />
+        {/* The light logo is for the dark theme. */}
+        <img src={logoUrl} alt="" className="size-5 dark:hidden" />
+        <img src={logoLightUrl} alt="" className="hidden size-5 dark:block" />
         {collapsed ? null : (
           <>
             <span className="flex-1 truncate text-body font-semibold text-fg">Scrapper</span>

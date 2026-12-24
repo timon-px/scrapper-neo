@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "db:generate": "drizzle-kit generate",
     "dist": "electron-vite build && electron-builder --config electron-builder.config.cjs --publish never",
+    "icons": "electron scripts/render-icon.mjs",
     "dist:dir": "electron-vite build && electron-builder --config electron-builder.config.cjs --dir --publish never",
     "verify:fuses": "node scripts/verify-fuses.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",

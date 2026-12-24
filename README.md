@@ -79,9 +79,10 @@ The deb installs an AppArmor profile so the sandbox also works on Ubuntu 24.04. 
 build install both packages on Ubuntu (the AppImage with `libfuse2` removed) and start them
 (`apps/desktop/scripts/smoke-linux-packages.sh`).
 
-The app icon is `apps/desktop/build/icon.png` (1024 px; electron-builder makes the .ico and .icns
-from it). The sidebar shows the same logo, `apps/desktop/src/renderer/features/shell/logo.png`.
-Replace both files to change the logo.
+The logo is SVG. The app icon is `apps/desktop/build/icon.png` (1024 px; electron-builder makes the
+.ico and .icns from it), rendered from `build/icon.svg` by `pnpm --filter @scrapper/desktop icons`.
+The sidebar shows `src/renderer/features/shell/logo.svg`, and `logo-light.svg` in the dark theme;
+the light version is used only inside the app, never for the app icon.
 
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
