@@ -1,8 +1,9 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readZip, writeFolder } from '@scrapper/engine';
+import { extractZip } from '@scrapper/engine';
 
 const INDEX = 'index.html';
+const PREFIX = 'scrapper-preview-';
 /** How deep a copy's start page is looked for (an archive often wraps the site in a folder). */
 const MAX_DEPTH = 4;
 
@@ -37,14 +38,40 @@ export async function findSiteIndex(root: string): Promise<string | null> {
  * safe reading as uniqueize (no paths out of the folder, sizes checked). Returns the folder.
  */
 export async function extractForPreview(zip: string, tempRoot: string): Promise<string> {
-  const dir = await mkdtemp(join(tempRoot, 'scrapper-preview-'));
+  const dir = await mkdtemp(join(tempRoot, PREFIX));
   try {
-    await writeFolder(join(dir, 'site'), await readZip(zip));
+    await extractZip(zip, join(dir, 'site'));
     return join(dir, 'site');
   } catch (e) {
     await removePreviewDir(dir);
     throw e;
   }
+}
+
+/**
+ * Removes preview folders a crash or a forced quit left in `tempRoot`. Only those older than
+ * `minAgeMs`, so a preview open in another copy of the app (a dev build) is left alone.
+ */
+export async function removeStalePreviewDirs(
+  tempRoot: string,
+  minAgeMs = 60 * 60 * 1000,
+  now = Date.now(),
+): Promise<number> {
+  let names: string[];
+  try {
+    names = (await readdir(tempRoot)).filter((n) => n.startsWith(PREFIX));
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const name of names) {
+    const dir = join(tempRoot, name);
+    const s = await stat(dir).catch(() => null);
+    if (!s?.isDirectory() || now - s.mtimeMs < minAgeMs) continue;
+    await removePreviewDir(dir);
+    removed++;
+  }
+  return removed;
 }
 
 /** Removes a temporary preview folder (the parent of the unpacked site). */

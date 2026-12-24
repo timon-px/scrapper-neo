@@ -229,6 +229,21 @@ describe('JobService with a scripted host', () => {
     ).rejects.toMatchObject({ code: 'FS_ERROR', message: /no longer exists/ });
     // Never created: it would hold the site.
     await expect(stat(join(dir, 'missing'))).rejects.toMatchObject({ code: 'ENOENT' });
+    // A re-run says how many sites went missing (not that an output folder did).
+    await writeFile(join(dir, 'offer.zip'), '');
+    const two = await h.jobs.createUniqueize({
+      ...uniqueizeInput([join(dir, 'site'), join(dir, 'offer.zip')]),
+      nextToSources: true,
+    });
+    host.finish(two.id);
+    const again = await h.jobs.rerun(two.id);
+    expect(again.parentJobId).toBe(two.id);
+    host.finish(again.id);
+    await rm(join(dir, 'offer.zip'));
+    await expect(h.jobs.rerun(two.id)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: '1 of 2 sites were moved or deleted',
+    });
   });
 
   it('runs a capture through its own proxy and other jobs through the default', async () => {

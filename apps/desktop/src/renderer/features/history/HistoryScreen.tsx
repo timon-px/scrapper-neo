@@ -188,7 +188,10 @@ export function HistoryScreen() {
       void qc.invalidateQueries({ queryKey: keys.jobs });
       void navigate({ to: '/jobs/$jobId', params: { jobId: next.id } });
     } catch (e) {
-      if (e instanceof ApiError && e.issues.some((i) => i.path[0] === 'outputDir')) {
+      if (
+        e instanceof ApiError &&
+        e.issues.some((i) => i.path[0] === 'outputDir' || i.path[0] === 'sources')
+      ) {
         void navigate(
           job.type === 'scrape'
             ? { to: '/capture', search: { rerun: job.id } }
@@ -209,16 +212,19 @@ export function HistoryScreen() {
     {
       label: 'All types',
       checked: filters.type === null,
+      radio: true,
       onSelect: () => setFilters((f) => ({ ...f, type: null })),
     },
     {
       label: 'Capture',
       checked: filters.type === 'scrape',
+      radio: true,
       onSelect: () => setFilters((f) => ({ ...f, type: 'scrape' as const })),
     },
     {
       label: 'Uniqueize',
       checked: filters.type === 'uniqueize',
+      radio: true,
       onSelect: () => setFilters((f) => ({ ...f, type: 'uniqueize' })),
     },
   ];
@@ -237,6 +243,7 @@ export function HistoryScreen() {
   const dateItems: MenuItem[] = (Object.keys(DATE_LABEL) as DateRange[]).map((d) => ({
     label: DATE_LABEL[d],
     checked: filters.date === d,
+    radio: true,
     onSelect: () => setFilters((f) => ({ ...f, date: d })),
   }));
 

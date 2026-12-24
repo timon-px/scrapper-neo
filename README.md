@@ -157,7 +157,7 @@ The Save as column shows each result's name; click it to choose another (an arch
 `.zip`), and names a system can't write or that clash with a site or another result are
 flagged before the run;
 Replace it or Add a number decides what happens to an earlier result; new jobs start with the
-choice in Settings → Uniqueize (a setting, not part of presets, so applying a preset keeps it). The originals are never
+choice in Settings → Uniqueize (a setting, not part of presets, so applying a preset keeps it). A chosen name that already exists is flagged under it, and replacing it is confirmed first. The originals are never
 changed, and each result is written under a temporary name and then moved into place. 2.0.6
 replaced the per-file transforms with these site steps and removed the experimental AI text
 rewrite; older presets keep their colour and look-alike choices. On the job page each site's row shows its

@@ -457,6 +457,10 @@ describe('channel behaviour with valid input', () => {
     expect(one.results).toEqual([
       { path: site, ok: true, kind: 'folder', size: 8, files: 1, pages: 1 },
     ]);
+    // Folders and files count; missing and relative paths don't.
+    expect(
+      await data('validate.existing', { paths: [dir, file, join(dir, 'nope'), 'relative'] }),
+    ).toEqual({ existing: [dir, file] });
   });
 
   it('settings.*', async () => {

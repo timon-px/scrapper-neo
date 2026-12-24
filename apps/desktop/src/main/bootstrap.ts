@@ -29,7 +29,12 @@ import { UtilityEngineHost } from './jobs/utility-host';
 import { engineLog, log, redactor, setDebugLogging, setupLogging } from './logger';
 import { electronPlatform, safeStorageCipher } from './platform';
 import { PreviewController } from './preview/controller';
-import { extractForPreview, findSiteIndex, removePreviewDir } from './preview/sites';
+import {
+  extractForPreview,
+  findSiteIndex,
+  removePreviewDir,
+  removeStalePreviewDirs,
+} from './preview/sites';
 import { createPreviewWindow } from './preview/window';
 import { isAppUrl } from './security';
 import { FilterService } from './services/filters';
@@ -297,6 +302,10 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
     findIndex: findSiteIndex,
     extractZip: (zip) => extractForPreview(zip, app.getPath('temp')),
     removeExtracted: (dir) => removePreviewDir(dirname(dir)),
+  });
+  // Previews of archives unpack to the temp folder; clear what a crash left there.
+  void removeStalePreviewDirs(app.getPath('temp')).then((n) => {
+    if (n) log.info(`Removed ${n} leftover preview folder(s)`);
   });
 
   const updates = new UpdateService({

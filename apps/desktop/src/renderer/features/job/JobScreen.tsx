@@ -36,7 +36,7 @@ import { Progress, SCRAPE_STAGES, StageStepper } from '../../components/ui/progr
 import { Switch } from '../../components/ui/switch';
 import { PathText } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
-import { canPreview, openJobFolder, openPreview } from '../../app/events';
+import { canPreview, openJobFolder, usePreviewOpener } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { whatYouCanTry } from '../../lib/error-help';
 import { formatBytes, formatDuration, formatNumber, formatRelative } from '../../lib/format';
@@ -174,6 +174,7 @@ function Header({
   onBack: () => void;
 }) {
   const navigate = useNavigate();
+  const previews = usePreviewOpener();
   const qc = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -206,7 +207,10 @@ function Header({
       void navigate({ to: '/jobs/$jobId', params: { jobId: next.id } });
     } catch (e) {
       // HIS-3: when the folder is gone, the form opens pre-filled to choose another one.
-      if (e instanceof ApiError && e.issues.some((i) => i.path[0] === 'outputDir')) {
+      if (
+        e instanceof ApiError &&
+        e.issues.some((i) => i.path[0] === 'outputDir' || i.path[0] === 'sources')
+      ) {
         void navigate(
           job.type === 'scrape'
             ? { to: '/capture', search: { rerun: job.id } }
@@ -304,7 +308,11 @@ function Header({
                 </Button>
               ) : null}
               {canPreview(job) ? (
-                <Button icon={<Eye />} onClick={() => void openPreview(job.id)}>
+                <Button
+                  icon={<Eye />}
+                  loading={previews.isOpening(job.id)}
+                  onClick={() => void previews.open(job.id)}
+                >
                   Preview
                 </Button>
               ) : null}

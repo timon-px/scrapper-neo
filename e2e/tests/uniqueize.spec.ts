@@ -123,8 +123,11 @@ test('journey 6: add a folder and drop an archive (plus an invalid file), homogl
   const zipRow = table.getByRole('row').filter({ hasText: 'offer.zip' });
   await expect(zipRow).toContainText('2 pages · 4 files');
   await expect(zipRow).toContainText('Ready');
-  // The output folder follows the first site.
-  await expect(page.getByLabel('Save to')).toHaveValue(work);
+  // Nothing chosen: the field stays empty and its hint names the sites' folder.
+  await expect(page.getByLabel('Save to')).toHaveValue('');
+  await expect(page.getByLabel('Save to')).toHaveAccessibleDescription(
+    `Each copy is saved next to its site, in ${work}`,
+  );
   await expect(page.getByText('landing-unique')).toBeVisible();
 
   // Adding the same folder again is tagged Duplicate for 3 s, then removed.
@@ -191,7 +194,7 @@ test('journey 6: add a folder and drop an archive (plus an invalid file), homogl
     .replace(/\/site\/index\.html$/, '');
   // The other copy is one pick away in the toolbar.
   await toolbar.getByRole('button', { name: 'Page: offer-unique.zip' }).click();
-  await toolbar.getByRole('menuitemcheckbox', { name: 'landing-unique' }).click();
+  await toolbar.getByRole('menuitemradio', { name: 'landing-unique' }).click();
   await expect.poll(shown).toContain('/landing-unique/index.html');
   // Closing the preview deletes the unpacked archive.
   await app.evaluate(({ BaseWindow, BrowserWindow }) => {

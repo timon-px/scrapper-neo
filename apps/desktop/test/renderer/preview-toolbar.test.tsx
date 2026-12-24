@@ -76,8 +76,8 @@ describe('preview toolbar (PRV)', () => {
     const user = userEvent.setup();
     render(<PreviewToolbar />);
     await user.click(await screen.findByRole('button', { name: 'Page: index.html' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: 'index.html' })).toBeChecked();
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'checkout.html' }));
+    expect(screen.getByRole('menuitemradio', { name: 'index.html' })).toBeChecked();
+    await user.click(screen.getByRole('menuitemradio', { name: 'checkout.html' }));
     await user.click(screen.getByRole('button', { name: 'Open in default browser' }));
     await user.click(screen.getByRole('button', { name: 'Reveal file' }));
     await waitFor(() =>

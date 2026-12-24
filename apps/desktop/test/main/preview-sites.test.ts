@@ -1,8 +1,13 @@
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { extractForPreview, findSiteIndex, removePreviewDir } from '../../src/main/preview/sites';
+import {
+  extractForPreview,
+  findSiteIndex,
+  removePreviewDir,
+  removeStalePreviewDirs,
+} from '../../src/main/preview/sites';
 import { writeSite, writeZip } from '../../../../packages/engine/test/helpers/site';
 
 let root: string;
@@ -49,5 +54,31 @@ describe('previewing uniqueized copies', () => {
     await expect(extractForPreview(bad, root)).rejects.toThrow();
     const left = await readdir(root);
     expect(left.filter((n) => n.startsWith('scrapper-preview-'))).toEqual([]);
+  });
+
+  it('refuses names that differ only in case where the disk cannot tell them apart', async () => {
+    const twin = await writeZip(join(root, 'twin.zip'), {
+      'index.html': 'x',
+      'a.css': '1',
+      'A.css': '2',
+    });
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      await expect(extractForPreview(twin, root)).rejects.toThrow();
+    } else {
+      await expect(extractForPreview(twin, root)).resolves.toBeTruthy();
+    }
+  });
+
+  it('clears preview folders left by a crash, but not recent ones', async () => {
+    const old = join(root, 'scrapper-preview-old');
+    const recent = join(root, 'scrapper-preview-new');
+    const other = join(root, 'something-else');
+    for (const d of [old, recent, other]) await mkdir(join(d, 'site'), { recursive: true });
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await utimes(old, dayAgo, dayAgo);
+    await utimes(other, dayAgo, dayAgo);
+    expect(await removeStalePreviewDirs(root)).toBe(1);
+    expect((await readdir(root)).sort()).toEqual(['scrapper-preview-new', 'something-else']);
+    expect(await removeStalePreviewDirs(join(root, 'missing'))).toBe(0);
   });
 });

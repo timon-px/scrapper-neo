@@ -270,6 +270,11 @@ export function installFakeApi(
         }
         return { normalized: u.href, host: u.host };
       }
+      case 'validate.existing': {
+        // Anything named "taken…" already exists.
+        const paths = (input as { paths: string[] }).paths;
+        return { existing: paths.filter((p) => /[\\/]taken[^\\/]*$/.test(p)) };
+      }
       case 'validate.directory': {
         const path = (input as { path: string }).path;
         // 'missing': gone and can't be created; 'new-folder': missing, the job creates it.

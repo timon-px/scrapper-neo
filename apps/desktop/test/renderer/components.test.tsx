@@ -419,6 +419,37 @@ describe('TruncatedText', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('lets the keyboard reach cut-off text, alone or inside a button', async () => {
+    const user = userEvent.setup();
+    const ui = (name: string) => (
+      <TooltipProvider>
+        <TruncatedText>{name}</TruncatedText>
+        <button type="button">
+          <TruncatedText>{`${name} in a button`}</TruncatedText>
+        </button>
+      </TooltipProvider>
+    );
+    const { rerender } = render(ui('a-long-name'));
+    const plain = screen.getByText('a-long-name');
+    const inButton = screen.getByText('a-long-name in a button');
+    // Fits: no extra tab stop.
+    expect(plain).not.toHaveAttribute('tabindex');
+    sized(plain, 400, 120);
+    sized(inButton, 400, 120);
+    // A change of text measures again.
+    rerender(ui('a-longer-name'));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(plain).toHaveAttribute('tabindex', '0');
+    await user.tab();
+    expect(plain).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('a-longer-name');
+    // Text inside a control never becomes a tab stop of its own; the control's focus opens it.
+    expect(inButton).not.toHaveAttribute('tabindex');
+    await user.tab();
+    expect(screen.getByRole('button')).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('a-longer-name in a button');
+  });
+
   it('gives a path its tooltip when the box is narrower than the shortened path', async () => {
     const user = userEvent.setup();
     render(

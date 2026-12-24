@@ -9,7 +9,7 @@ import { Select } from '../../components/ui/select';
 import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/table';
 import { Tabs } from '../../components/ui/tabs';
 import { notify } from '../../components/ui/toast';
-import { canPreview, openFolder, openPreview } from '../../app/events';
+import { canPreview, openFolder, usePreviewOpener } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useJobAssets, useJobLogs } from '../../lib/queries';
@@ -69,6 +69,7 @@ function NoRows({ text }: { text: string }) {
 }
 
 function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const previews = usePreviewOpener();
   const preview = canPreview(job);
   if (!outputs.length) return <NoRows text="No pages yet." />;
   return (
@@ -110,7 +111,8 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                         label={`Preview ${baseName(o.path)}`}
                         icon={<Eye />}
                         size="sm"
-                        onClick={() => void openPreview(job.id, o.ordinal)}
+                        loading={previews.isOpening(job.id, o.ordinal)}
+                        onClick={() => void previews.open(job.id, o.ordinal)}
                       />
                     ) : null}
                     <IconButton
@@ -132,6 +134,7 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
 
 /** Each site of a uniqueize job and the copy made from it. */
 function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const previews = usePreviewOpener();
   const inputs = 'sources' in job.input ? job.input.sources : [];
   const bySource = new Map(outputs.map((o) => [o.source, o]));
   const running = ACTIVE.has(job.status);
@@ -203,7 +206,8 @@ function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                         label={`Preview ${copy}`}
                         icon={<Eye />}
                         size="sm"
-                        onClick={() => void openPreview(job.id, o.ordinal)}
+                        loading={previews.isOpening(job.id, o.ordinal)}
+                        onClick={() => void previews.open(job.id, o.ordinal)}
                       />
                       {zip ? (
                         <IconButton

@@ -14,7 +14,7 @@ export interface IconButtonProps extends Omit<ButtonProps, 'children' | 'icon' |
 
 /** 28 or 32 px square, ghost by default, tooltip required. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, icon, size = 'md', variant = 'ghost', tooltipSide, hint, ...props },
+  { label, icon, size = 'md', variant = 'ghost', tooltipSide, hint, loading, ...props },
   ref,
 ) {
   return (
@@ -36,9 +36,11 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         aria-label={label}
         variant={variant}
         size={size === 'sm' ? 'icon-sm' : 'icon'}
+        loading={loading}
         {...props}
       >
-        {icon}
+        {/* While loading, the button's spinner takes the icon's place. */}
+        {loading ? null : icon}
       </Button>
     </Tooltip>
   );

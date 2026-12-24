@@ -1,5 +1,5 @@
 import { outputNameError, type UniqueizeInput, type UniqueizeOptions } from '@scrapper/contracts';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
   ArrowRight,
@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardHeader } from '../../components/ui/card';
+import { Dialog } from '../../components/ui/dialog';
 import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
@@ -245,8 +246,6 @@ export function UniqueizeScreen({
     rows.filter((r) => r.state === 'ok').map((r) => pathKey(r.folder, platform)),
   ).size;
   const chosenDir = dirTouched && outputDir.trim() !== '';
-  /** The field: the chosen folder, or the sites' folder while they share one. */
-  const targetDir = dirTouched ? outputDir : siteFolders <= 1 ? firstFolder : '';
   /** Recorded as the job's folder: the chosen one, else the first site's. */
   const jobDir = chosenDir ? outputDir : firstFolder;
 
@@ -316,11 +315,28 @@ export function UniqueizeScreen({
 
   const ready = rows.filter((r) => r.state === 'ok');
   const invalid = rows.filter((r) => r.state === 'invalid');
+  /** After a re-run whose sites moved: they're listed as Missing, and a note says why. */
+  const missingSites = rerunJobId ? rows.filter((r) => r.reason === 'missing').length : 0;
   const listed = rows.filter((r) => r.state !== 'duplicate');
   const checking = rows.some((r) => r.state === 'checking');
   const optionsError = options ? uniqueizeOptionsError(options) : undefined;
   const names = planNames(rows, chosenDir ? outputDir : null, platform);
   const nameErrors = [...names.values()].filter((p) => p.error).length;
+  /** Results with a chosen name: only those can replace something that isn't an earlier copy. */
+  const chosenPaths = ready.flatMap((r) => {
+    const planned = names.get(r.id);
+    return r.customName !== undefined && planned && !planned.error ? [planned.path] : [];
+  });
+  const existingQuery = useQuery({
+    queryKey: ['validate.existing', chosenPaths],
+    queryFn: () => call('validate.existing', { paths: chosenPaths }),
+    enabled: chosenPaths.length > 0,
+  });
+  const existing = new Set(chosenPaths.length ? (existingQuery.data?.existing ?? []) : []);
+  const replacing = options?.onCollision === 'overwrite';
+  /** Chosen names that would replace an existing folder or file: asked before starting. */
+  const [confirmReplace, setConfirmReplace] = useState<string[] | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
   const rename = (id: string, customName: string | undefined) =>
     setRows((rs) =>
       rs.map((r) => {
@@ -335,6 +351,17 @@ export function UniqueizeScreen({
     if (!options || submitting || ready.length === 0 || checking || optionsError || nameErrors)
       return;
     if (!(await checkDir(jobDir))) return dirRef.current?.focus();
+    if (replacing && chosenPaths.length) {
+      // Checked again now: the folder may have changed since the list was shown.
+      const found = await call('validate.existing', { paths: chosenPaths }).catch(() => null);
+      if (found?.existing.length) return setConfirmReplace(found.existing);
+    }
+    await start();
+  };
+
+  const start = async () => {
+    if (!options) return;
+    setConfirmReplace(null);
     setSubmitting(true);
     try {
       const { job } = await call('jobs.createUniqueize', {
@@ -384,6 +411,19 @@ export function UniqueizeScreen({
           </div>
         ) : null}
 
+        {missingSites ? (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-body text-fg"
+          >
+            <Info aria-hidden className="size-4 shrink-0 text-warning" />
+            <span>
+              {missingSites === 1
+                ? 'A site of this job was moved or deleted. Remove it, or add it again from its new place.'
+                : `${missingSites} sites of this job were moved or deleted. Remove them, or add them again from their new place.`}
+            </span>
+          </div>
+        ) : null}
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Card padding="lg" className="flex flex-col gap-4">
             <CardHeader title="Sites" className="mb-0" />
@@ -397,6 +437,8 @@ export function UniqueizeScreen({
                 <SiteTable
                   rows={rows}
                   names={names}
+                  existing={existing}
+                  replacing={replacing}
                   onRename={rename}
                   onRemove={(id) => removeRows((r) => r.id !== id)}
                 />
@@ -434,11 +476,19 @@ export function UniqueizeScreen({
                 label="Save to"
                 error={dirError}
                 description={
-                  chosenDir
-                    ? 'Every copy goes here. Clear the field to save each copy next to its site.'
-                    : siteFolders > 1
-                      ? `The sites are in ${siteFolders} folders: each copy is saved next to its own site.`
-                      : undefined
+                  chosenDir ? (
+                    'Every copy goes here. Clear the field to save each copy next to its site.'
+                  ) : siteFolders > 1 ? (
+                    `The sites are in ${siteFolders} folders: each copy is saved next to its own site.`
+                  ) : siteFolders === 1 ? (
+                    // The field stays empty (nothing was chosen); the folder is named here.
+                    <>
+                      Each copy is saved next to its site, in{' '}
+                      <span className="font-mono text-code break-all text-fg">{firstFolder}</span>
+                    </>
+                  ) : (
+                    'Each copy is saved next to its site, unless you choose a folder.'
+                  )
                 }
               >
                 <Input
@@ -446,7 +496,7 @@ export function UniqueizeScreen({
                   mono
                   spellCheck={false}
                   placeholder="Next to each site"
-                  value={targetDir}
+                  value={dirTouched ? outputDir : ''}
                   onChange={(e) => {
                     setOutputDir(e.target.value);
                     setDirTouched(true);
@@ -547,6 +597,38 @@ export function UniqueizeScreen({
             </Button>
           </div>
         </form>
+        <Dialog
+          open={confirmReplace !== null}
+          onOpenChange={(o) => !o && setConfirmReplace(null)}
+          initialFocus={keepRef}
+          title={
+            confirmReplace?.length === 1
+              ? 'Replace an existing item?'
+              : `Replace ${confirmReplace?.length ?? 0} existing items?`
+          }
+          description="These already exist where the copies go. They are deleted, not moved to the Recycle Bin or Trash."
+          footer={
+            <>
+              <Button ref={keepRef} onClick={() => setConfirmReplace(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={() => void start()}>
+                Replace
+              </Button>
+            </>
+          }
+        >
+          <ul
+            aria-label="Items to replace"
+            className="flex max-h-48 flex-col gap-1 overflow-y-auto"
+          >
+            {(confirmReplace ?? []).map((path) => (
+              <li key={path} className="font-mono text-code text-fg">
+                <PathText path={path} max={56} />
+              </li>
+            ))}
+          </ul>
+        </Dialog>
       </div>
 
       {options ? (
@@ -629,10 +711,16 @@ function DropZone({
 function SaveAsCell({
   row,
   planned,
+  exists,
+  replacing,
   onRename,
 }: {
   row: SiteRow;
   planned: PlannedName | undefined;
+  /** Something with the chosen name is already there. */
+  exists: boolean;
+  /** "If the result already exists" is Replace it. */
+  replacing: boolean;
   onRename: (customName: string | undefined) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -725,6 +813,12 @@ function SaveAsCell({
       </div>
       {planned.error ? (
         <TruncatedText className="block text-small text-danger">{planned.error}</TruncatedText>
+      ) : exists ? (
+        <TruncatedText
+          className={cn('block text-small', replacing ? 'text-warning' : 'text-muted')}
+        >
+          {replacing ? 'Exists — will be replaced' : 'Exists — a number is added'}
+        </TruncatedText>
       ) : null}
     </div>
   );
@@ -733,11 +827,15 @@ function SaveAsCell({
 function SiteTable({
   rows,
   names,
+  existing,
+  replacing,
   onRemove,
   onRename,
 }: {
   rows: SiteRow[];
   names: Map<string, PlannedName>;
+  existing: ReadonlySet<string>;
+  replacing: boolean;
   onRemove: (id: string) => void;
   onRename: (id: string, customName: string | undefined) => void;
 }) {
@@ -782,6 +880,8 @@ function SiteTable({
                   <SaveAsCell
                     row={row}
                     planned={names.get(row.id)}
+                    exists={existing.has(names.get(row.id)?.path ?? '')}
+                    replacing={replacing}
                     onRename={(name) => onRename(row.id, name)}
                   />
                 </Td>
@@ -798,7 +898,12 @@ function SiteTable({
                 <Td className="overflow-visible">
                   {status && row.error ? (
                     <Tooltip content={row.error}>
-                      <span className="inline-flex cursor-help">
+                      <span
+                        // A tab stop, so the keyboard can open the reason too.
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                        tabIndex={0}
+                        className="inline-flex cursor-help rounded-full focus-visible:outline-2 focus-visible:outline-accent"
+                      >
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </span>
                     </Tooltip>

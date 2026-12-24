@@ -1,4 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import {
   formatProxyString,
   ProxyLocation,
@@ -163,6 +164,19 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('validate.sites', async ({ paths }) => ({
         results: await validateSiteSources(paths),
       }))
+      .handle('validate.existing', async ({ paths }) => {
+        const found = await Promise.all(
+          paths.map((p) =>
+            isAbsolute(p)
+              ? lstat(p).then(
+                  () => true,
+                  () => false,
+                )
+              : false,
+          ),
+        );
+        return { existing: paths.filter((_, i) => found[i]) };
+      })
       // settings
       .handle('settings.get', () => s.settings.get())
       .handle('settings.update', ({ section, patch }) => {

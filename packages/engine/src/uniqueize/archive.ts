@@ -210,6 +210,63 @@ export async function readZip(path: string, signal?: AbortSignal): Promise<SiteE
   return entries;
 }
 
+function openEntry(zip: ZipFile, entry: Entry): Promise<NodeJS.ReadableStream> {
+  return new Promise((res, rej) => {
+    zip.openReadStream(entry, (err, stream) =>
+      err || !stream ? rej(err ?? new Error('no stream')) : res(stream),
+    );
+  });
+}
+
+/**
+ * Unpacks the archive into `dest` one entry at a time, with readZip's checks (names, counts,
+ * sizes verified while inflating), so memory holds one entry's chunks, never the whole site.
+ * For the preview of a zipped copy; `dest` is a new folder the caller removes on failure.
+ */
+export async function extractZip(path: string, dest: string, signal?: AbortSignal): Promise<void> {
+  await zipFileSize(path);
+  let zip: ZipFile;
+  try {
+    zip = await openZip(path);
+  } catch (e) {
+    throw zipError(e);
+  }
+  const seen = new Set<string>();
+  const folded = new Set<string>();
+  let files = 0;
+  let total = 0;
+  try {
+    if (zip.entryCount > MAX_SITE_FILES * 2) fail('too-many-files');
+    await mkdir(dest, { recursive: true });
+    await eachEntry(zip, async (entry) => {
+      if (signal?.aborted) throw new EngineError('CANCELLED', 'The preview was cancelled.');
+      checkEntryName(entry.fileName, seen);
+      const target = entryPath(dest, entry.fileName);
+      if (entry.fileName.endsWith('/')) {
+        await mkdir(target, { recursive: true });
+        return;
+      }
+      if (entry.isEncrypted()) fail('encrypted');
+      if (caseInsensitiveFs) {
+        const key = entry.fileName.toLowerCase();
+        if (folded.has(key)) fail('damaged', `names differ only in case: ${entry.fileName}`);
+        folded.add(key);
+      }
+      files++;
+      total += entry.uncompressedSize;
+      if (files > MAX_SITE_FILES) fail('too-many-files');
+      if (total > MAX_SITE_BYTES) fail('too-large');
+      await mkdir(dirname(target), { recursive: true });
+      await pipeline(await openEntry(zip, entry), createWriteStream(target));
+    });
+  } catch (e) {
+    if (e instanceof EngineError) throw e;
+    throw zipError(e);
+  } finally {
+    zip.close();
+  }
+}
+
 const stored = (name: string) =>
   STORED_EXTENSIONS.has(
     splitFileExt(name.slice(name.lastIndexOf('/') + 1))[1]

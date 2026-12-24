@@ -67,6 +67,8 @@ export function uniqueName(name: string, kind: SiteRow['kind']): string {
 export interface PlannedName {
   /** The result's name as it will be written (with an archive's extension). */
   name: string;
+  /** Where it will be written. */
+  path: string;
   /** Why the chosen name can't be used. */
   error?: string;
 }
@@ -110,7 +112,8 @@ export function planNames(
           : (chosenCount.get(key(r, name)) ?? 0) > 1
             ? 'Another site is saved under this name'
             : undefined);
-      out.set(r.id, error ? { name, error } : { name });
+      const path = join(r, name);
+      out.set(r.id, error ? { name, path, error } : { name, path });
       continue;
     }
     const base = defaultBase(r.name, r.kind);
@@ -118,7 +121,7 @@ export function planNames(
       const name = `${base}${n > 1 ? `-${n}` : ''}${ext}`;
       if (taken.has(key(r, name)) || sites.has(key(r, name))) continue;
       taken.add(key(r, name));
-      out.set(r.id, { name });
+      out.set(r.id, { name, path: join(r, name) });
       break;
     }
   }

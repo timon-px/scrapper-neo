@@ -1,5 +1,5 @@
 import { Tooltip as T } from 'radix-ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { useLayer } from './layer';
 
@@ -18,15 +18,22 @@ export interface TooltipProps {
   side?: 'top' | 'right' | 'bottom' | 'left';
   /** Asked each time the tooltip would open; false keeps it closed (truncated text). */
   shouldOpen?: () => boolean;
+  /** Shown regardless of the pointer (truncated text inside a control with the keyboard focus). */
+  forceOpen?: boolean;
 }
 
 /** Inverted colours, 12 px text, max width 280. */
-export function Tooltip({ content, children, side = 'top', shouldOpen }: TooltipProps) {
+export function Tooltip({ content, children, side = 'top', shouldOpen, forceOpen }: TooltipProps) {
   const layer = useLayer();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (forceOpen !== undefined) layer(forceOpen || open);
+    // Only a change of forceOpen reports here; onOpenChange reports the rest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forceOpen]);
   return (
     <T.Root
-      open={open}
+      open={open || forceOpen === true}
       onOpenChange={(next) => {
         const allowed = next && (shouldOpen?.() ?? true);
         setOpen(allowed);

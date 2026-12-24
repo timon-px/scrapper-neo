@@ -47,6 +47,8 @@ export const IpcInputs = {
   'validate.url': z.object({ url: z.string() }),
   'validate.directory': z.object({ path: z.string() }),
   'validate.sites': z.object({ paths: z.array(z.string()).max(200) }),
+  /** Which of these paths already exist (a chosen copy name that would replace something). */
+  'validate.existing': z.object({ paths: z.array(z.string()).max(200) }),
   'settings.get': Empty,
   'settings.update': z.object({
     section: SettingsSection,
@@ -238,6 +240,7 @@ export interface IpcOutputs {
   /** `creatable`: missing, but the app creates it when a job starts. */
   'validate.directory': { exists: boolean; writable: boolean; creatable: boolean };
   'validate.sites': { results: SiteCheck[] };
+  'validate.existing': { existing: string[] };
   'settings.get': Settings;
   'settings.update': Settings;
   'settings.reset': Settings;

@@ -9,7 +9,7 @@ import {
   type UpdateState,
 } from '@scrapper/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { notify } from '../components/ui/toast';
 import { ApiError, call, subscribe } from '../lib/api';
 import { keys } from '../lib/queries';
@@ -68,6 +68,28 @@ export async function openPreview(jobId: string, ordinal = 0): Promise<void> {
   } catch (e) {
     notify.error(e instanceof ApiError ? e.message : "The preview couldn't be opened.");
   }
+}
+
+/**
+ * Opens previews and says which one is opening: an archived copy is unpacked first, which can
+ * take a few seconds, so its button shows a spinner meanwhile.
+ */
+export function usePreviewOpener(): {
+  open: (jobId: string, ordinal?: number) => Promise<void>;
+  isOpening: (jobId: string, ordinal?: number) => boolean;
+} {
+  const [opening, setOpening] = useState<string | null>(null);
+  return {
+    open: async (jobId, ordinal = 0) => {
+      setOpening(`${jobId}:${ordinal}`);
+      try {
+        await openPreview(jobId, ordinal);
+      } finally {
+        setOpening(null);
+      }
+    },
+    isOpening: (jobId, ordinal = 0) => opening === `${jobId}:${ordinal}`,
+  };
 }
 
 export async function installUpdate(): Promise<void> {

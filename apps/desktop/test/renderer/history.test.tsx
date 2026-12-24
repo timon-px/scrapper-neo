@@ -75,6 +75,14 @@ describe('History (HIS)', () => {
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(4));
 
+    // Type and date are single choices; status takes several.
+    await user.click(screen.getByRole('button', { name: 'Type' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'All types' })).toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: 'Uniqueize' })).not.toBeChecked();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Date' }));
+    expect(await screen.findAllByRole('menuitemradio')).not.toHaveLength(0);
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Status' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Failed' }));
     await user.keyboard('{Escape}');

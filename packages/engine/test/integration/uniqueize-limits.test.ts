@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   entryPath,
+  extractZip,
   inspectFolder,
   inspectZip,
   readFolder,
@@ -116,6 +117,38 @@ describe('reading sources', () => {
     await expect(readZip(zip, ctl.signal)).rejects.toMatchObject({ code: 'CANCELLED' });
     const site = await writeSite(fresh(), { 'index.html': 'x' });
     await expect(readFolder(site, ctl.signal)).rejects.toMatchObject({ code: 'CANCELLED' });
+  });
+});
+
+describe('unpacking for the preview', () => {
+  it('writes the files one by one, with the same limits and checks as reading', async () => {
+    const zip = await zipTo(join(fresh(), 's.zip'), {
+      'img/': null,
+      'index.html': 'hi',
+      'ru/index.html': 'ru',
+    });
+    const out = fresh();
+    await extractZip(zip, out);
+    expect(await readFile(join(out, 'ru', 'index.html'), 'utf8')).toBe('ru');
+    expect((await readdir(out)).sort()).toEqual(['img', 'index.html', 'ru']);
+    const many = await zipTo(join(fresh(), 'many.zip'), { a: '1', b: '2', c: '3', d: '4' });
+    await expect(extractZip(many, fresh())).rejects.toEqual(reason('too-many-files'));
+    const big = await zipTo(join(fresh(), 'big.zip'), { 'index.html': 'x'.repeat(101) });
+    await expect(extractZip(big, fresh())).rejects.toEqual(reason('too-large'));
+    const twice = join(fresh(), 'twice.zip');
+    await mkdir(join(twice, '..'), { recursive: true });
+    await writeFile(
+      twice,
+      patchName(await zipBytes({ 'a.txt': '1', 'b.txt': '2' }), 'b.txt', 'a.txt'),
+    );
+    await expect(extractZip(twice, fresh())).rejects.toEqual(reason('damaged'));
+    const enc = join(fresh(), 'enc.zip');
+    await mkdir(join(enc, '..'), { recursive: true });
+    await writeFile(enc, markEncrypted(await zipBytes({ 'index.html': 'x' })));
+    await expect(extractZip(enc, fresh())).rejects.toEqual(reason('encrypted'));
+    const ctl = new AbortController();
+    ctl.abort();
+    await expect(extractZip(zip, fresh(), ctl.signal)).rejects.toMatchObject({ code: 'CANCELLED' });
   });
 });
 

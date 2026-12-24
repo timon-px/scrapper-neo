@@ -152,7 +152,11 @@ describe('Uniqueize screen', () => {
     expect(within(row('empty')).getByText('No index.html')).toBeInTheDocument();
     // The full reason is read out with the row and shown on the badge's tooltip.
     expect(within(row('empty')).getByText(/No index.html inside/)).toHaveClass('sr-only');
-    expect(screen.getByLabelText('Save to')).toHaveValue('C:\\sites');
+    // Nothing was chosen, so the field stays empty; the hint names the sites' folder.
+    expect(screen.getByLabelText('Save to')).toHaveValue('');
+    expect(screen.getByLabelText('Save to')).toHaveAccessibleDescription(
+      'Each copy is saved next to its site, in C:\\sites',
+    );
     // Each ready site shows the name its copy gets; invalid ones have none.
     expect(within(row('landing')).getByText('landing-unique')).toBeInTheDocument();
     expect(within(row('offer.zip')).getByText('offer-unique.zip')).toBeInTheDocument();
@@ -252,6 +256,41 @@ describe('Uniqueize screen', () => {
     expect(createCall(api)).not.toHaveProperty('nextToSources');
   });
 
+  it('warns when a chosen name exists and asks before replacing it', async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp('/uniqueize', {}, validator);
+    await ready();
+    drop(['C:\\sites\\landing']);
+    await screen.findByText('1 of 1 site ready');
+    await user.click(screen.getByRole('button', { name: /Rename the copy of landing/ }));
+    await user.clear(screen.getByRole('textbox', { name: /Name of the copy/ }));
+    await user.type(screen.getByRole('textbox', { name: /Name of the copy/ }), 'taken{Enter}');
+    expect(await screen.findByText('Exists — will be replaced')).toBeInTheDocument();
+
+    // Starting asks first; Cancel (focused) keeps the folder and starts nothing.
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 1 site/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Replace an existing item?' });
+    expect(within(dialog).getByText(/They are deleted, not moved/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('list', { name: 'Items to replace' })).toHaveTextContent(
+      'taken',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(api.calls.some((c) => c.channel === 'jobs.createUniqueize')).toBe(false);
+
+    // With "Add a number" nothing is replaced, so there's no question.
+    await user.click(screen.getByRole('radio', { name: 'Add a number' }));
+    expect(screen.getByText('Exists — a number is added')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Replace it' }));
+
+    await user.click(screen.getByRole('button', { name: /^Uniqueize 1 site/ }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Replace' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
+    expect(createCall(api)).toMatchObject({ outputNames: { 'C:\\sites\\landing': 'taken' } });
+  });
+
   it('flags a site inside another listed folder, and clears it when that folder goes', async () => {
     const user = userEvent.setup();
     renderApp('/uniqueize', {}, validator);
@@ -316,7 +355,7 @@ describe('Uniqueize screen', () => {
       { kind: 'archives', defaultPath: 'E:\\x' },
     ]);
     const dir = screen.getByLabelText('Save to');
-    expect(dir).toHaveValue('E:\\x');
+    expect(dir).toHaveValue('');
     await user.clear(dir);
     await user.type(dir, 'D:\\readonly');
     await user.keyboard('{Control>}{Enter}{/Control}');
@@ -477,6 +516,40 @@ describe('Uniqueize screen', () => {
     await act(async () => {});
   });
 
+  it('re-runs copies saved next to their sites and says which sites moved (HIS-3)', async () => {
+    renderApp('/uniqueize?rerun=U8', {}, (api) => {
+      validator(api);
+      api.jobs = [
+        {
+          id: 'U8',
+          type: 'uniqueize',
+          status: 'succeeded',
+          title: '2 sites',
+          input: {
+            sources: ['C:\\s\\landing', 'C:\\gone\\offer.zip'],
+            outputDir: 'C:\\s',
+            nextToSources: true,
+            options: DEFAULT_UNIQUEIZE_OPTIONS,
+          },
+          options: DEFAULT_UNIQUEIZE_OPTIONS,
+          outputDir: 'C:\\s',
+          createdAt: 0,
+          finishedAt: 1,
+          summary: { durationMs: 1, warnings: [], files: 2, filesFailed: 0 },
+        } as unknown as JobDTO,
+      ];
+    });
+    await ready();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'A site of this job was moved or deleted. Remove it, or add it again from its new place.',
+    );
+    // No folder was chosen for that job, so there's nothing to say about one.
+    expect(screen.getByLabelText('Save to')).toHaveValue('');
+    expect(screen.queryByText(/original output folder/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Remove invalid/ }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
   it('lists each site of a uniqueize job with its copy', async () => {
     renderApp('/jobs/U9', {}, (api) => {
       api.jobs = [
@@ -565,7 +638,12 @@ describe('uniqueize site helpers', () => {
       site('C:\\s\\gone', { state: 'invalid' }),
     ];
     const plan = planNames(rows, 'C:\\s', 'win32');
-    expect(Object.fromEntries(plan)).toEqual({
+    expect(plan.get('C:\\s\\c.zip')?.path).toBe('C:\\s\\x.zip');
+    expect(planNames([site('C:\\t\\a')], null, 'win32').get('C:\\t\\a')?.path).toBe(
+      'C:\\t\\a-unique',
+    );
+    const names = Object.fromEntries([...plan].map(([id, { path: _path, ...rest }]) => [id, rest]));
+    expect(names).toEqual({
       'C:\\s\\a': { name: 'a-unique-2' },
       'C:\\t\\a': { name: 'a-unique-3' },
       'C:\\s\\b': { name: 'A-UNIQUE' },
@@ -579,7 +657,7 @@ describe('uniqueize site helpers', () => {
       planNames([site('/s/a'), site('/s/b', { customName: 'A-unique' })], '/s', 'linux').get(
         '/s/a',
       ),
-    ).toEqual({ name: 'a-unique' });
+    ).toEqual({ name: 'a-unique', path: '/s/a-unique' });
   });
 
   it('partitions new and repeated paths per platform', () => {

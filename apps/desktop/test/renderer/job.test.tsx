@@ -689,4 +689,24 @@ describe('Uniqueize job detail', () => {
       ),
     );
   });
+
+  it('shows a spinner while an archived copy is unpacked for the preview', async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [unq(['C:\\sites\\offer.zip'])];
+      fake.outputs.J1 = [copy(0, 'C:\\sites\\offer.zip', 'C:\\sites\\offer-unique.zip')];
+      fake.handlers['preview.open'] = () => new Promise<void>((r) => (finish = r));
+    });
+    await screen.findByRole('heading', { level: 1 });
+    const table = screen.getByRole('table', { name: 'Sites' });
+    const button = within(table).getByRole('button', { name: 'Preview offer-unique.zip' });
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeDisabled();
+    // The other Preview (at the top) isn't busy.
+    expect(screen.getByRole('button', { name: 'Preview' })).not.toHaveAttribute('aria-busy');
+    finish();
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+  });
 });

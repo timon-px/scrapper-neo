@@ -17,6 +17,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Renders a checkbox item (`menuitemcheckbox`) with a check mark when true. */
   checked?: boolean;
+  /** With `checked`: one of a single choice (`menuitemradio`), such as a page or a filter. */
+  radio?: boolean;
   /** Keeps the menu open after selecting (multi-select filters). */
   keepOpen?: boolean;
 }
@@ -52,6 +54,7 @@ export function DropdownMenu({
                 key={item.label}
                 checked={item.checked}
                 disabled={item.disabled}
+                {...(item.radio ? { role: 'menuitemradio' } : {})}
                 onSelect={(e) => {
                   if (item.keepOpen) e.preventDefault();
                   item.onSelect();

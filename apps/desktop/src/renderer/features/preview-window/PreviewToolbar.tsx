@@ -123,6 +123,7 @@ export function PreviewToolbar() {
           items={pages.map((p) => ({
             label: p.name,
             checked: p.ordinal === state!.ordinal,
+            radio: true,
             onSelect: () => run(callPreview('preview.showPage', { ordinal: p.ordinal })),
           }))}
         />

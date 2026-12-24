@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import {
   canTransition,
@@ -600,9 +601,33 @@ export class JobService {
   async rerun(id: string): Promise<JobDTO> {
     const job = this.dto(id);
     const exists = this.deps.pathExists ?? (async (p: string) => (await checkDirectory(p)).exists);
+    const input = job.input as Partial<UniqueizeInput>;
+    if (job.type === 'uniqueize' && input.nextToSources) {
+      // Copies go next to their sites: what matters is whether the sites are still there.
+      const sources = input.sources ?? [];
+      // Folders and archives alike (checkDirectory only knows folders).
+      const there =
+        this.deps.pathExists ??
+        ((p: string) =>
+          lstat(p).then(
+            () => true,
+            () => false,
+          ));
+      const found = await Promise.all(sources.map((p) => there(p)));
+      const missing = found.filter((f) => !f).length;
+      if (missing) {
+        fail(
+          'VALIDATION_ERROR',
+          missing === sources.length
+            ? 'The sites were moved or deleted'
+            : `${missing} of ${sources.length} sites were moved or deleted`,
+          { issues: [{ path: ['sources'], message: 'Missing' }], input: job.input },
+        );
+      }
+    }
     // A deleted folder is created again (in createScrape/createUniqueize) when its parent allows.
     const dir = job.input.outputDir;
-    if (!(await exists(dir)) && !(await checkDirectory(dir)).creatable) {
+    if (!input.nextToSources && !(await exists(dir)) && !(await checkDirectory(dir)).creatable) {
       fail('VALIDATION_ERROR', 'The original output folder no longer exists — choose a new one', {
         issues: [{ path: ['outputDir'], message: 'Missing' }],
         input: job.input,
