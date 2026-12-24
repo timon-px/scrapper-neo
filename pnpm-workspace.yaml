@@ -9,6 +9,13 @@ allowBuilds:
   electron-winstaller: false
 # Security fixes not yet picked up by the packages that depend on them (pnpm audit --prod):
 # parse5 8.1.1 fixes a high-severity DoS (cheerio 1.2 asks for ^7); semver 7.8.6 a ReDoS.
+# domutils 4.1 and css-what 8.1 fix DoS on deeply nested pages and selectors (cheerio 1.2 asks for
+# ^3 and ^6). domutils is pinned: its patch puts back the domhandler type guards (isTag and the
+# rest) that 4.0 stopped re-exporting and css-select 5 and cheerio-select 2 still call.
 overrides:
   parse5: ^8.1.1
   semver@>=7.0.0 <7.8.6: ^7.8.6
+  domutils: 4.1.2
+  css-what: ^8.1.0
+patchedDependencies:
+  domutils@4.1.2: patches/domutils@4.1.2.patch
