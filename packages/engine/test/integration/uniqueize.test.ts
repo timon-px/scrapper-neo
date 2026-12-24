@@ -496,6 +496,33 @@ describe('runUniqueize', () => {
     expect(Object.keys(await readSite(again))).toContain('index.html');
   });
 
+  it('saves each copy next to its own site when no folder was chosen', async () => {
+    const root = fresh();
+    const a = await writeSite(join(root, 'one', 'landing'), BASIC);
+    const b = await writeZip(join(root, 'two', 'landing.zip'), BASIC);
+    const c = await writeSite(join(root, 'two', 'landing'), BASIC);
+    const r = await runUniqueize(
+      {
+        ...input([a, b, c], join(root, 'one')),
+        input: {
+          ...input([a, b, c], join(root, 'one')).input,
+          nextToSources: true,
+          // The same chosen name is fine in two different folders.
+          outputNames: { [a]: 'spring', [c]: 'spring' },
+        },
+      },
+      { rng: seededRng(7) },
+    );
+    expect(r.status).toBe('succeeded');
+    expect((await readdir(join(root, 'one'))).sort()).toEqual(['landing', 'spring']);
+    expect((await readdir(join(root, 'two'))).sort()).toEqual([
+      'landing',
+      'landing-unique.zip',
+      'landing.zip',
+      'spring',
+    ]);
+  });
+
   it('reports a site without index.html and carries on with the others', async () => {
     const root = fresh();
     const bad = await writeSite(join(root, 'php-only'), { 'index.php': '<?php ?>' });

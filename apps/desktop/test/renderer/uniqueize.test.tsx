@@ -95,6 +95,7 @@ function createCall(api: FakeApi) {
         outputDir: string;
         options: typeof DEFAULT_UNIQUEIZE_OPTIONS;
         parentJobId?: string;
+        nextToSources?: boolean;
       }
     | undefined;
 }
@@ -149,7 +150,8 @@ describe('Uniqueize screen', () => {
     expect(within(row('offer.zip')).getByText(', archive')).toBeInTheDocument();
     expect(within(row('notes.txt')).getByText('Not a site')).toBeInTheDocument();
     expect(within(row('empty')).getByText('No index.html')).toBeInTheDocument();
-    expect(within(row('empty')).getByText('No index.html inside')).toBeInTheDocument();
+    // The full reason is read out with the row and shown on the badge's tooltip.
+    expect(within(row('empty')).getByText(/No index.html inside/)).toHaveClass('sr-only');
     expect(screen.getByLabelText('Save to')).toHaveValue('C:\\sites');
     // Each ready site shows the name its copy gets; invalid ones have none.
     expect(within(row('landing')).getByText('landing-unique')).toBeInTheDocument();
@@ -169,6 +171,7 @@ describe('Uniqueize screen', () => {
       onCollision: 'suffix',
     });
     expect(sent).not.toHaveProperty('outputNames');
+    expect(sent.nextToSources).toBe(true);
   });
 
   it('renames copies in place, checks the names and sends only the chosen ones', async () => {
@@ -178,9 +181,18 @@ describe('Uniqueize screen', () => {
     drop(['C:\\sites\\landing', 'C:\\other\\landing', 'C:\\sites\\offer.zip']);
     await screen.findByText('3 of 3 sites ready');
     const table = screen.getByRole('table', { name: 'Sites' });
-    // The same default name twice: the second gets a number, like the engine does.
-    expect(within(table).getByText('landing-unique')).toBeInTheDocument();
-    expect(within(table).getByText('landing-unique-2')).toBeInTheDocument();
+    // Sites in two folders: each copy goes next to its own site, so both keep the plain name.
+    expect(within(table).getAllByText('landing-unique')).toHaveLength(2);
+    expect(screen.getByLabelText('Save to')).toHaveValue('');
+    expect(
+      screen.getByText('The sites are in 2 folders: each copy is saved next to its own site.'),
+    ).toBeInTheDocument();
+    // One chosen folder: the same default name twice gets a number, like the engine does.
+    await user.click(screen.getByRole('button', { name: 'Browse' }));
+    expect(await screen.findByText('landing-unique-2')).toBeInTheDocument();
+    expect(
+      screen.getByText('Every copy goes here. Clear the field to save each copy next to its site.'),
+    ).toBeInTheDocument();
 
     // Enter saves; an archive keeps its .zip.
     await user.click(screen.getByRole('button', { name: /Rename the copy of offer\.zip/ }));
@@ -209,12 +221,16 @@ describe('Uniqueize screen', () => {
     expect(screen.getByText('1 name to fix under Save as')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Uniqueize 3 sites/ })).toBeDisabled();
 
-    // Taking the name of a listed site is refused too; the reset button brings the default back.
+    // Clearing Save to puts copies next to their sites again, where taking the name of a listed
+    // site is refused too; the reset button brings the default back.
+    await user.clear(screen.getByLabelText('Save to'));
     await user.click(screen.getByRole('button', { name: /now a\/b/ }));
     const again = screen.getByRole('textbox', { name: /Name of the copy/ });
     await user.clear(again);
     await user.type(again, 'offer.zip{Enter}');
     expect(screen.getByText('A site in the list has this name')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Browse' }));
+    await screen.findByText(/^Every copy goes here/);
     await user.click(screen.getByRole('button', { name: /now offer\.zip/ }));
     await user.clear(screen.getByRole('textbox', { name: /Name of the copy/ }));
     await user.type(screen.getByRole('textbox', { name: /Name of the copy/ }), 'spring{Enter}');
@@ -230,8 +246,10 @@ describe('Uniqueize screen', () => {
     await user.click(screen.getByRole('button', { name: /^Uniqueize 3 sites/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/U1'));
     expect(createCall(api)).toMatchObject({
+      outputDir: 'D:\\Out',
       outputNames: { 'C:\\sites\\landing': 'spring sale', 'C:\\sites\\offer.zip': 'promo' },
     });
+    expect(createCall(api)).not.toHaveProperty('nextToSources');
   });
 
   it('flags a site inside another listed folder, and clears it when that folder goes', async () => {

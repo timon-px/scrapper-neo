@@ -150,7 +150,9 @@ collapsed Advanced section, saved in presets, sets the excluded folders (copied 
 `send` by default), the extra attribute chance (30 %), the file types to rename and the names
 never renamed (`favicon.ico`). A folder becomes `<name>-unique` and an archive
 `<name>-unique.zip` (a result processed again gets a second `-unique`, so it never takes another
-result's name), next to the first site unless another folder (outside the sites) is chosen.
+result's name). Each copy is saved next to its own site, also when the sites are in different
+folders, unless one folder (outside the sites) is chosen in Save to; clearing the field goes back
+to next to each site.
 The Save as column shows each result's name; click it to choose another (an archive keeps
 `.zip`), and names a system can't write or that clash with a site or another result are
 flagged before the run;

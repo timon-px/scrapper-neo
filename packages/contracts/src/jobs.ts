@@ -166,6 +166,13 @@ export function outputNameError(name: string): string | null {
   return null;
 }
 
+/** The folder a path is in (either separator; contracts run without node:path). */
+export function parentOf(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, '');
+  const i = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  return i <= 0 ? trimmed.slice(0, i + 1) : trimmed.slice(0, i);
+}
+
 export const UniqueizeInput = z
   .object({
     /** Site folders (each with an index.html somewhere inside) and .zip archives. */
@@ -174,7 +181,10 @@ export const UniqueizeInput = z
       .min(1)
       .max(MAX_SITE_SOURCES)
       .refine((a) => new Set(a).size === a.length, { message: 'Sites must be unique' }),
+    /** Where the copies go; with `nextToSources`, the first site's folder (the job's folder). */
     outputDir: z.string().min(1),
+    /** Each copy goes next to its own site (the folder wasn't chosen); off for older jobs. */
+    nextToSources: z.boolean().optional(),
     /**
      * Names chosen for the results, by source; others get `<name>-unique`. Without the `.zip` of
      * an archive, which is added.
@@ -205,7 +215,8 @@ export const UniqueizeInput = z
     }
     const seen = new Set<string>();
     for (const [source, name] of names) {
-      const key = name.toLowerCase();
+      // Copies saved next to their sites only clash with copies in the same folder.
+      const key = `${input.nextToSources ? parentOf(source).toLowerCase() : ''}|${name.toLowerCase()}`;
       if (seen.has(key)) {
         ctx.addIssue({
           code: 'custom',

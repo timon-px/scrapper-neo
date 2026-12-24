@@ -24,6 +24,7 @@ import { IconButton } from '../../components/ui/icon-button';
 import { Field, Input } from '../../components/ui/input';
 import { Page, PageHeader, Skeleton } from '../../components/ui/misc';
 import { Spinner } from '../../components/ui/spinner';
+import { Tooltip } from '../../components/ui/tooltip';
 import { TruncatedText } from '../../components/ui/truncated-text';
 import { PathText, TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
@@ -222,9 +223,12 @@ export function UniqueizeScreen({
         setOptions(input.options);
         setPresetId(undefined);
         pendingNames.current = input.outputNames ?? {};
-        setOutputDir(input.outputDir);
-        setDirTouched(true);
-        setDirError('The original output folder no longer exists — choose a new one');
+        // Copies saved next to their sites keep doing so; the sites' rows show what is missing.
+        if (!input.nextToSources) {
+          setOutputDir(input.outputDir);
+          setDirTouched(true);
+          setDirError('The original output folder no longer exists — choose a new one');
+        }
         void addPaths(input.sources);
       })
       .catch(() => notify.error("The job couldn't be loaded."));
@@ -234,9 +238,16 @@ export function UniqueizeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialised, rerunJobId]);
 
-  // The results go next to the first site unless the user chose a folder.
+  // Each copy goes next to its own site unless the user chose a folder (an emptied field is none).
   const firstFolder = rows.find((r) => r.state === 'ok')?.folder ?? rows[0]?.folder ?? '';
-  const targetDir = dirTouched ? outputDir : firstFolder;
+  const siteFolders = new Set(
+    rows.filter((r) => r.state === 'ok').map((r) => pathKey(r.folder, platform)),
+  ).size;
+  const chosenDir = dirTouched && outputDir.trim() !== '';
+  /** The field: the chosen folder, or the sites' folder while they share one. */
+  const targetDir = dirTouched ? outputDir : siteFolders <= 1 ? firstFolder : '';
+  /** Recorded as the job's folder: the chosen one, else the first site's. */
+  const jobDir = chosenDir ? outputDir : firstFolder;
 
   // Dropping folders or archives anywhere on this screen adds them.
   useEffect(() => {
@@ -287,7 +298,7 @@ export function UniqueizeScreen({
   const browseDir = async () => {
     const picked = await call('dialog.pickDirectory', {
       title: 'Choose where to save the unique copies',
-      ...(targetDir ? { defaultPath: targetDir } : {}),
+      ...(jobDir ? { defaultPath: jobDir } : {}),
     });
     if (picked) {
       setOutputDir(picked.path);
@@ -307,7 +318,7 @@ export function UniqueizeScreen({
   const listed = rows.filter((r) => r.state !== 'duplicate');
   const checking = rows.some((r) => r.state === 'checking');
   const optionsError = options ? uniqueizeOptionsError(options) : undefined;
-  const names = planNames(rows, targetDir, platform);
+  const names = planNames(rows, chosenDir ? outputDir : null, platform);
   const nameErrors = [...names.values()].filter((p) => p.error).length;
   const rename = (id: string, customName: string | undefined) =>
     setRows((rs) =>
@@ -322,12 +333,13 @@ export function UniqueizeScreen({
     e?.preventDefault();
     if (!options || submitting || ready.length === 0 || checking || optionsError || nameErrors)
       return;
-    if (!(await checkDir(targetDir))) return dirRef.current?.focus();
+    if (!(await checkDir(jobDir))) return dirRef.current?.focus();
     setSubmitting(true);
     try {
       const { job } = await call('jobs.createUniqueize', {
         sources: ready.map((r) => r.path),
-        outputDir: targetDir,
+        outputDir: jobDir,
+        ...(chosenDir ? {} : { nextToSources: true }),
         ...(ready.some((r) => r.customName !== undefined)
           ? {
               outputNames: Object.fromEntries(
@@ -417,12 +429,22 @@ export function UniqueizeScreen({
           <Card padding="lg" className="flex flex-col gap-5">
             <CardHeader title="Output" className="mb-0" />
             {initialised ? (
-              <Field label="Save to" error={dirError}>
+              <Field
+                label="Save to"
+                error={dirError}
+                description={
+                  chosenDir
+                    ? 'Every copy goes here. Clear the field to save each copy next to its site.'
+                    : siteFolders > 1
+                      ? `The sites are in ${siteFolders} folders: each copy is saved next to its own site.`
+                      : undefined
+                }
+              >
                 <Input
                   ref={dirRef}
                   mono
                   spellCheck={false}
-                  placeholder="Next to the first site"
+                  placeholder="Next to each site"
                   value={targetDir}
                   onChange={(e) => {
                     setOutputDir(e.target.value);
@@ -715,15 +737,17 @@ function SiteTable({
   onRename: (id: string, customName: string | undefined) => void;
 }) {
   return (
-    <div className="max-h-[400px] overflow-y-auto rounded-md border border-border">
+    // Columns go by the table's own width (the sidebar can fold): Status and Remove always fit
+    // whole; Name and Save as share what is left; Size, Contents and then Location give way.
+    <div className="@container max-h-[400px] overflow-y-auto rounded-md border border-border">
       <Table aria-label="Sites" className="table-fixed">
         <THead>
           <Tr>
             <Th>Name</Th>
-            <Th className="w-[28%]">Save as</Th>
-            <Th className="w-[20%] max-[1300px]:hidden">Location</Th>
-            <Th className="w-36 max-[1000px]:hidden">Contents</Th>
-            <Th className="w-24 text-right max-[1100px]:hidden">Size</Th>
+            <Th>Save as</Th>
+            <Th className="w-[18%] @max-[1099px]:hidden">Location</Th>
+            <Th className="w-40 @max-[859px]:hidden">Contents</Th>
+            <Th className="w-24 text-right @max-[699px]:hidden">Size</Th>
             <Th className="w-36">Status</Th>
             <Th className="w-12 px-2">
               <span className="sr-only">Remove</span>
@@ -746,11 +770,8 @@ function SiteTable({
                       {notSite ? ', file' : row.kind === 'zip' ? ', archive' : ', folder'}
                     </span>
                   </div>
-                  {row.error ? (
-                    <TruncatedText className="block text-small text-muted">
-                      {row.error}
-                    </TruncatedText>
-                  ) : null}
+                  {/* The badge says it briefly and shows the whole reason on hover. */}
+                  {row.error ? <span className="sr-only">, {row.error}</span> : null}
                 </Td>
                 <Td className="overflow-visible">
                   <SaveAsCell
@@ -759,18 +780,24 @@ function SiteTable({
                     onRename={(name) => onRename(row.id, name)}
                   />
                 </Td>
-                <Td className="text-muted max-[1300px]:hidden">
+                <Td className="text-muted @max-[1099px]:hidden">
                   <PathText path={row.folder} max={28} />
                 </Td>
-                <Td className="tabular text-muted max-[1000px]:hidden">
+                <Td className="tabular text-muted @max-[859px]:hidden">
                   {/* One line each, so a row keeps its 36 px. */}
                   {contentsText(row) || '—'}
                 </Td>
-                <Td className="tabular text-right text-muted max-[1100px]:hidden">
+                <Td className="tabular text-right text-muted @max-[699px]:hidden">
                   {row.size !== undefined ? formatBytes(row.size) : '—'}
                 </Td>
                 <Td className="overflow-visible">
-                  {status ? (
+                  {status && row.error ? (
+                    <Tooltip content={row.error}>
+                      <span className="inline-flex cursor-help">
+                        <Badge tone={status.tone}>{status.label}</Badge>
+                      </span>
+                    </Tooltip>
+                  ) : status ? (
                     <Badge tone={status.tone}>{status.label}</Badge>
                   ) : (
                     <Spinner className="size-3" label="Checking" />

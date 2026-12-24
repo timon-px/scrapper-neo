@@ -160,14 +160,33 @@ export class JobService {
   }
 
   async createUniqueize(input: UniqueizeInput): Promise<JobDTO> {
-    // Results go next to the sites, never inside one (they would end up in its next result).
-    const out = resolve(input.outputDir);
-    if (input.sources.some((s) => isInsidePath(resolve(s), out))) {
-      fail('VALIDATION_ERROR', 'Choose a folder outside the site folders', {
-        issues: [{ path: ['outputDir'], message: 'Inside a site folder' }],
-      });
+    if (input.nextToSources) {
+      // Each copy goes into its own site's folder: every one must exist (it holds the site, so
+      // it is never created) and take the copy.
+      for (const dir of new Set(input.sources.map((p) => dirname(resolve(p))))) {
+        const check = await checkDirectory(dir);
+        if (!check.exists || !check.writable) {
+          fail(
+            'FS_ERROR',
+            check.exists
+              ? `Scrapper can't write next to the sites in ${dir}`
+              : `The folder ${dir} no longer exists`,
+            {
+              issues: [{ path: ['outputDir'], message: check.exists ? 'Not writable' : 'Missing' }],
+            },
+          );
+        }
+      }
+    } else {
+      // Results go next to the sites, never inside one (they would end up in its next result).
+      const out = resolve(input.outputDir);
+      if (input.sources.some((s) => isInsidePath(resolve(s), out))) {
+        fail('VALIDATION_ERROR', 'Choose a folder outside the site folders', {
+          issues: [{ path: ['outputDir'], message: 'Inside a site folder' }],
+        });
+      }
+      await this.assertWritable(input.outputDir);
     }
-    await this.assertWritable(input.outputDir);
     const first = input.sources[0]!;
     const n = input.sources.length;
     const job = this.insert({

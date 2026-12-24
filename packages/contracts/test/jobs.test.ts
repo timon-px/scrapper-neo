@@ -8,6 +8,7 @@ import {
   UniqueizeOptions,
   canTransition,
   outputNameError,
+  parentOf,
 } from '../src';
 
 const scrape = {
@@ -83,6 +84,20 @@ describe('job contracts', () => {
       'Another site already has this name',
     );
     expect(parse({ '/a': 'a/b' }).success).toBe(false);
+    // Copies saved next to their sites clash only within one folder.
+    const nextTo = (sources: string[], outputNames: Record<string, string>) =>
+      UniqueizeInput.safeParse({
+        sources,
+        outputDir: '/o',
+        options,
+        outputNames,
+        nextToSources: true,
+      }).success;
+    expect(nextTo(['/x/a', '/y/b'], { '/x/a': 'same', '/y/b': 'Same' })).toBe(true);
+    expect(nextTo(['/x/a', '/x/b'], { '/x/a': 'same', '/x/b': 'Same' })).toBe(false);
+    expect(parentOf('C:\\sites\\landing')).toBe('C:\\sites');
+    expect(parentOf('/home/me/site/')).toBe('/home/me');
+    expect(parentOf('/site')).toBe('/');
   });
 
   it('migrates old uniqueize options and checks the advanced settings', () => {

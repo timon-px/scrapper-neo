@@ -79,18 +79,22 @@ export interface PlannedName {
  */
 export function planNames(
   rows: readonly SiteRow[],
-  dir: string,
+  /** The chosen output folder, or null when each copy goes next to its own site. */
+  dir: string | null,
   platform: string,
 ): Map<string, PlannedName> {
   const sep = platform === 'win32' ? '\\' : '/';
-  const join = (name: string) => (/[\\/]$/.test(dir) ? dir + name : dir + sep + name);
+  const join = (row: SiteRow, name: string) => {
+    const d = dir ?? row.folder;
+    return /[\\/]$/.test(d) ? d + name : d + sep + name;
+  };
   const ready = rows.filter((r) => r.state === 'ok');
   const sites = new Set(ready.map((r) => pathKey(r.path.replace(/[\\/]+$/, ''), platform)));
-  const key = (name: string) => pathKey(join(name), platform);
+  const key = (row: SiteRow, name: string) => pathKey(join(row, name), platform);
   const chosenCount = new Map<string, number>();
   for (const r of ready) {
     if (r.customName === undefined) continue;
-    const k = key(r.customName + extOf(r.name, r.kind));
+    const k = key(r, r.customName + extOf(r.name, r.kind));
     chosenCount.set(k, (chosenCount.get(k) ?? 0) + 1);
   }
   const taken = new Set(chosenCount.keys());
@@ -101,9 +105,9 @@ export function planNames(
       const name = r.customName + ext;
       const error =
         outputNameError(r.customName) ??
-        (sites.has(key(name))
+        (sites.has(key(r, name))
           ? 'A site in the list has this name'
-          : (chosenCount.get(key(name)) ?? 0) > 1
+          : (chosenCount.get(key(r, name)) ?? 0) > 1
             ? 'Another site is saved under this name'
             : undefined);
       out.set(r.id, error ? { name, error } : { name });
@@ -112,8 +116,8 @@ export function planNames(
     const base = defaultBase(r.name, r.kind);
     for (let n = 1; ; n++) {
       const name = `${base}${n > 1 ? `-${n}` : ''}${ext}`;
-      if (taken.has(key(name)) || sites.has(key(name))) continue;
-      taken.add(key(name));
+      if (taken.has(key(r, name)) || sites.has(key(r, name))) continue;
+      taken.add(key(r, name));
       out.set(r.id, { name });
       break;
     }

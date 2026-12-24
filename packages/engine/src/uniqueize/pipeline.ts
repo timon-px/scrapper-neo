@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import type {
   AppError,
   EngineEvent,
@@ -62,22 +62,24 @@ export interface PlannedOutput {
  * site fails with the reason instead of quietly getting another name.
  */
 export async function planOutputs(
-  sources: ReadonlyArray<{ path: string; kind: SourceKind; name?: string }>,
+  sources: ReadonlyArray<{ path: string; kind: SourceKind; name?: string; dir?: string }>,
   outputDir: string,
   onCollision: 'overwrite' | 'suffix',
 ): Promise<PlannedOutput[]> {
+  /** A source's own folder (copies saved next to their sites), else the output folder. */
+  const dirOf = (s: { dir?: string }) => s.dir ?? outputDir;
   const taken = new Set<string>();
   const roots = sources.map((s) => resolve(s.path));
   // Chosen names are claimed first, so a default name never takes one.
   for (const s of sources) {
     if (s.name !== undefined)
-      taken.add(keyOf(resolve(join(outputDir, uniqueName(s.path, s.kind, 1, s.name)))));
+      taken.add(keyOf(resolve(join(dirOf(s), uniqueName(s.path, s.kind, 1, s.name)))));
   }
   const claimed = new Set<string>();
   const out: PlannedOutput[] = [];
   for (const source of sources) {
     for (let n = 1; ; n++) {
-      const candidate = join(outputDir, uniqueName(source.path, source.kind, n, source.name));
+      const candidate = join(dirOf(source), uniqueName(source.path, source.kind, n, source.name));
       const key = keyOf(resolve(candidate));
       const holdsSite = roots.some((r) => isInsidePath(resolve(candidate), r));
       if (source.name !== undefined) {
@@ -163,8 +165,8 @@ export async function runUniqueize(
   let firstError: string | undefined;
   let cancelled = false;
   try {
-    await ensureDir(input.outputDir);
-    const sources: Array<{ path: string; kind: SourceKind; name?: string }> = [];
+    if (!input.nextToSources) await ensureDir(input.outputDir);
+    const sources: Array<{ path: string; kind: SourceKind; name?: string; dir?: string }> = [];
     for (const path of input.sources) {
       const s = await stat(path).catch(() => null);
       const name = input.outputNames?.[path];
@@ -172,6 +174,7 @@ export async function runUniqueize(
         path,
         kind: s?.isDirectory() ? 'folder' : 'zip',
         ...(name !== undefined ? { name } : {}),
+        ...(input.nextToSources ? { dir: dirname(path) } : {}),
       });
     }
     const outputs = await planOutputs(sources, input.outputDir, input.options.onCollision);

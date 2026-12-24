@@ -217,6 +217,20 @@ describe('JobService with a scripted host', () => {
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
+  it('checks every site folder when copies go next to their sites', async () => {
+    const job = await h.jobs.createUniqueize({ ...uniqueizeInput(), nextToSources: true });
+    expect(job.outputDir).toBe(dir);
+    // A site whose folder is gone (it can't be created again) is refused before the job starts.
+    await expect(
+      h.jobs.createUniqueize({
+        ...uniqueizeInput([join(dir, 'site'), join(dir, 'missing', 'x.zip')]),
+        nextToSources: true,
+      }),
+    ).rejects.toMatchObject({ code: 'FS_ERROR', message: /no longer exists/ });
+    // Never created: it would hold the site.
+    await expect(stat(join(dir, 'missing'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('runs a capture through its own proxy and other jobs through the default', async () => {
     const office = h.settings.createProxy({
       protocol: 'http',
