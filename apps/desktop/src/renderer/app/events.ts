@@ -1,4 +1,5 @@
 import {
+  hasJobFolder,
   isSingleSite,
   jobFolderTarget,
   type JobDTO,
@@ -98,7 +99,7 @@ export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir'>): 
 export function finishToast(job: JobDTO, deps: EventDeps): void {
   const what = job.type === 'scrape' ? 'Capture' : 'Uniqueize';
   const details = { label: 'Details', onClick: () => deps.openJob(job.id) };
-  const folder = job.outputDir
+  const folder = hasJobFolder(job)
     ? { label: 'Open folder', onClick: () => void openJobFolder(job) }
     : undefined;
   const id = `job-${job.id}`;

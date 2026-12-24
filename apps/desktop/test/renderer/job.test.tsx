@@ -612,6 +612,34 @@ describe('Uniqueize job detail', () => {
     );
   });
 
+  it('with copies next to sites in different folders: Open only on each row', async () => {
+    renderApp('/jobs/J1', {}, (fake) => {
+      fake.jobs = [
+        unq(['C:\\one\\landing', 'D:\\two\\offer.zip'], {
+          input: {
+            sources: ['C:\\one\\landing', 'D:\\two\\offer.zip'],
+            outputDir: 'C:\\one',
+            nextToSources: true,
+            options: {},
+          } as never,
+          outputDir: 'C:\\one',
+        }),
+      ];
+      fake.outputs.J1 = [
+        copy(0, 'C:\\one\\landing', 'C:\\one\\landing-unique'),
+        copy(1, 'D:\\two\\offer.zip', 'D:\\two\\offer-unique.zip'),
+      ];
+    });
+    await screen.findByRole('heading', { level: 1, name: 'landing' });
+    expect(screen.queryByRole('button', { name: 'Open folder' })).toBeNull();
+    // No single path to show or reveal either.
+    expect(screen.queryByRole('button', { name: 'Reveal' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open landing-unique' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Show offer-unique.zip in its folder' }),
+    ).toBeInTheDocument();
+  });
+
   it('with several sites: Preview of all copies, the output folder, and row results and actions', async () => {
     const user = userEvent.setup();
     const { api } = renderApp('/jobs/J1', {}, (fake) => {

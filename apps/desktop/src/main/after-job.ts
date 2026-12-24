@@ -47,9 +47,13 @@ export class AfterJob {
 
     const mode = this.deps.afterJob();
     if (mode === 'nothing') return;
-    if (mode === 'openFolder' && job.status !== 'failed' && job.outputDir) {
-      const target = jobFolderTarget(job, this.deps.outputs(job.id));
-      if (target) this.deps.openFolder(target.path, target.reveal);
+    // Copies in different folders have no one folder to open: such a job notifies instead.
+    const target =
+      mode === 'openFolder' && job.status !== 'failed'
+        ? jobFolderTarget(job, this.deps.outputs(job.id))
+        : null;
+    if (target) {
+      this.deps.openFolder(target.path, target.reveal);
       return;
     }
     if (!this.deps.isFocused()) {

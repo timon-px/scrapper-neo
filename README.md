@@ -164,7 +164,8 @@ copy, size and status (or why it failed), with Preview and Open; an archive copy
 temporary unpacked folder that is deleted when the preview closes. Preview next to Re-run opens
 one window that lists every copy of the job. A job made from one site has an Open folder that opens
 the copy itself (an archive is shown selected in its folder); with several sites Open folder opens
-the folder they were saved to.
+the folder they were saved to. Copies saved next to sites in different folders have no single
+folder, so the job has no Open folder: each copy is opened from its row.
 
 **Presets**: Capture and Uniqueize each have a built-in **Default** preset with the standard
 options. It can't be changed or deleted, so going back to it is one click in the screen's Preset

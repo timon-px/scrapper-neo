@@ -7,6 +7,8 @@ import {
   UniqueizeInput,
   UniqueizeOptions,
   canTransition,
+  hasJobFolder,
+  jobFolderTarget,
   outputNameError,
   parentOf,
 } from '../src';
@@ -98,6 +100,20 @@ describe('job contracts', () => {
     expect(parentOf('C:\\sites\\landing')).toBe('C:\\sites');
     expect(parentOf('/home/me/site/')).toBe('/home/me');
     expect(parentOf('/site')).toBe('/');
+  });
+
+  it('gives a job one folder to open unless its copies sit next to sites in several folders', () => {
+    const unq = (sources: string[], nextToSources?: boolean) =>
+      ({
+        type: 'uniqueize',
+        outputDir: '/x',
+        input: { sources, ...(nextToSources ? { nextToSources } : {}) },
+      }) as never;
+    expect(hasJobFolder(unq(['/x/a', '/y/b']))).toBe(true);
+    expect(hasJobFolder(unq(['/x/a', '/x/b.zip'], true))).toBe(true);
+    expect(hasJobFolder(unq(['/x/a', '/y/b'], true))).toBe(false);
+    expect(hasJobFolder({ type: 'scrape', outputDir: undefined, input: {} } as never)).toBe(false);
+    expect(jobFolderTarget(unq(['/x/a', '/y/b'], true), [])).toBeNull();
   });
 
   it('migrates old uniqueize options and checks the advanced settings', () => {

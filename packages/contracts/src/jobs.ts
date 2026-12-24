@@ -340,14 +340,25 @@ export function isSingleSite(job: Pick<JobDTO, 'type' | 'input'>): boolean {
 }
 
 /**
- * Where "Open folder" leads. A one-site uniqueize job opens its copy (an archive is shown,
+ * True when the job's results are in one folder. Copies saved next to sites in different
+ * folders have none: each is opened from its own row.
+ */
+export function hasJobFolder(job: Pick<JobDTO, 'type' | 'input' | 'outputDir'>): boolean {
+  if (!job.outputDir) return false;
+  if (job.type !== 'uniqueize' || !('sources' in job.input) || !job.input.nextToSources)
+    return true;
+  return new Set(job.input.sources.map((s) => parentOf(s).toLowerCase())).size <= 1;
+}
+
+/**
+ * Where "Open folder" leads (null: nowhere, see `hasJobFolder`). A one-site uniqueize job opens its copy (an archive is shown,
  * selected, in its folder); any other job opens its output folder.
  */
 export function jobFolderTarget(
   job: Pick<JobDTO, 'type' | 'input' | 'outputDir'>,
   outputs: ReadonlyArray<Pick<JobOutput, 'kind' | 'status' | 'path'>>,
 ): { path: string; reveal: boolean } | null {
-  if (!job.outputDir) return null;
+  if (!job.outputDir || !hasJobFolder(job)) return null;
   if (isSingleSite(job)) {
     const copy = outputs.find((o) => o.kind === 'uniqueized' && o.status === 'ok');
     if (copy) return { path: copy.path, reveal: /\.zip$/i.test(copy.path) };

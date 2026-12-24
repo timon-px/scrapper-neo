@@ -1,4 +1,11 @@
-import type { JobDTO, JobStatus, JobType, ScrapeInput, UniqueizeInput } from '@scrapper/contracts';
+import {
+  hasJobFolder,
+  type JobDTO,
+  type JobStatus,
+  type JobType,
+  type ScrapeInput,
+  type UniqueizeInput,
+} from '@scrapper/contracts';
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -516,7 +523,7 @@ function HistoryRow({
       </Td>
       <Td onClick={(e) => e.stopPropagation()}>
         <span className="flex items-center justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-          {job.outputDir ? (
+          {hasJobFolder(job) ? (
             <IconButton
               label={`Open folder of ${job.title}`}
               icon={<FolderOpen />}

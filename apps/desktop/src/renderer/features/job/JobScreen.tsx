@@ -1,4 +1,5 @@
 import {
+  hasJobFolder,
   jobFolderTarget,
   type JobDTO,
   type JobOutput,
@@ -310,7 +311,7 @@ function Header({
               <Button icon={<RotateCcw />} loading={busy === 'rerun'} onClick={() => void rerun()}>
                 Re-run
               </Button>
-              {job.outputDir && job.status !== 'failed' ? (
+              {hasJobFolder(job) && job.status !== 'failed' ? (
                 <Button
                   variant="primary"
                   icon={<FolderOpen />}

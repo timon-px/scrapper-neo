@@ -78,6 +78,13 @@ describe('after-job behaviour (JOB-6)', () => {
     const two = harness('openFolder', false, [copy('/out/a-unique'), copy('/out/b-unique')]);
     two.after.onJobUpdated(unq(['/s/a', '/s/b']));
     expect(two.events).toEqual(['open:/out']);
+    // Copies next to sites in different folders: no one folder, so a notification instead.
+    const spread = harness('openFolder', false, [copy('/s/a-unique'), copy('/t/b-unique')]);
+    spread.after.onJobUpdated({
+      ...unq(['/s/a', '/t/b']),
+      input: { sources: ['/s/a', '/t/b'], nextToSources: true } as JobDTO['input'],
+    });
+    expect(spread.events).toEqual(['notify:Uniqueize finished|example.com']);
   });
 
   it('does nothing in nothing mode and ignores cancelled jobs', () => {

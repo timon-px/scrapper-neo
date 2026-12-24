@@ -657,7 +657,8 @@ describe('Settings (SET)', () => {
     expect(screen.getByRole('navigation', { name: 'Saved proxies pages' })).toHaveTextContent(
       '21–21 of 21',
     );
-  });
+    // A long flow over 23 rows (each with truncation tooltips): 5 s is tight under coverage.
+  }, 15_000);
 
   it('searches the saved proxies and deletes the selected ones, or all of them, at once', async () => {
     const user = userEvent.setup();
