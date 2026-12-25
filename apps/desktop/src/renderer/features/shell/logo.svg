@@ -5,17 +5,17 @@
       <stop offset=".45" stop-color="#265f98"/>
       <stop offset="1" stop-color="#4fb3da"/>
     </linearGradient>
-    <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="45" y1="110" x2="190" y2="70">
+    <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="45" y1="114" x2="190" y2="74">
       <stop offset="0" stop-color="#1d4170"/>
       <stop offset="1" stop-color="#122339"/>
     </linearGradient>
-    <linearGradient id="bowl" gradientUnits="userSpaceOnUse" x1="107" y1="100" x2="146" y2="206">
+    <linearGradient id="bowl" gradientUnits="userSpaceOnUse" x1="107" y1="104" x2="146" y2="210">
       <stop offset="0" stop-color="#1a4474"/>
       <stop offset=".35" stop-color="#2e7bb0"/>
       <stop offset=".7" stop-color="#42abd2"/>
       <stop offset="1" stop-color="#66d8f7"/>
     </linearGradient>
-    <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="60" y1="102" x2="200" y2="155">
+    <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="60" y1="106" x2="200" y2="159">
       <stop offset="0" stop-color="#16304f"/>
       <stop offset="1" stop-color="#2f6ca4"/>
     </linearGradient>
@@ -29,10 +29,10 @@
       <stop offset="1" stop-color="#122339"/>
     </linearGradient>
   </defs>
-  <path fill="url(#top)" d="M128 8H192A56 56 0 0 1 248 64V79C248 108 218 127 180 127C160 127 146 120 128 112C118.4 107.8 109.2 103.5 99.9 100.5L128 56Z"/>
-  <path fill="url(#arc)" d="M42.5 111A86 86 0 0 1 210.9 97C199 82.5 172 74 148 75C130 75.7 111 85 99.9 100.5C93.6 98.6 87.4 97.2 81 97C67 96.5 49 101 42.5 111Z"/>
-  <path fill="url(#bowl)" d="M45.4 144A86 86 0 0 0 204.1 160C165 156 128 128 82 119C66 117 54 124 45.4 144Z"/>
-  <path fill="url(#band)" d="M45.4 144A86 86 0 0 1 42 120C51 115.5 62 113 76 113C96 113 110 120 128 128C144 135 159 142.4 175 143C189 143.5 207 139 213.5 129A86 86 0 0 1 204.1 160C165 165 128 137 82 126C66 122.2 53 130 45.4 144Z"/>
-  <path fill="url(#left)" d="M8 112A120.92 120.92 0 0 0 40 180C65 208 95 228 132 248H64A56 56 0 0 1 8 192Z"/>
-  <path fill="url(#base)" d="M248 112V192A56 56 0 0 1 192 248H128C91 236 61 212 40 180A120.92 120.92 0 0 0 248 112Z"/>
+  <path fill="url(#top)" d="M128 8H192A56 56 0 0 1 248 64V83C248 112 218 131 180 131C160 131 146 124 128 116C118.4 111.8 109.2 107.5 99.9 104.5L128 60Z"/>
+  <path fill="url(#arc)" d="M42.5 115A86 86 0 0 1 210.9 101C199 86.5 172 78 148 79C130 79.7 111 89 99.9 104.5C93.6 102.6 87.4 101.2 81 101C67 100.5 49 105 42.5 115Z"/>
+  <path fill="url(#bowl)" d="M45.4 148A86 86 0 0 0 204.1 164C165 160 128 132 82 123C66 121 54 128 45.4 148Z"/>
+  <path fill="url(#band)" d="M45.4 148A86 86 0 0 1 42 124C51 119.5 62 117 76 117C96 117 110 124 128 132C144 139 159 146.4 175 147C189 147.5 207 143 213.5 133A86 86 0 0 1 204.1 164C165 169 128 141 82 130C66 126.2 53 134 45.4 148Z"/>
+  <path fill="url(#left)" d="M8 116A120.92 120.92 0 0 0 40 184C65 211.5 96 230 132 248H64A56 56 0 0 1 8 192Z"/>
+  <path fill="url(#base)" d="M248 116V192A56 56 0 0 1 192 248H128C91 238 61 215 40 184A120.92 120.92 0 0 0 248 116Z"/>
 </svg>

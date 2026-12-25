@@ -83,8 +83,7 @@ The logo is SVG. `pnpm --filter @scrapper/desktop icons` renders the app icons f
 `apps/desktop/build/icon.svg`: `build/icon.png` (1024 px, Windows .ico), `build/icon-mac.png` (the
 logo on a white tile on Apple's icon grid; electron-builder makes the .icns from it) and the Linux icon
 set `build/icons/` (16 to 512 px; CI checks the installed deb has it).
-The sidebar shows `src/renderer/features/shell/logo.svg`, and `logo-light.svg` in the dark theme;
-the light version is used only inside the app, never for the app icon.
+The sidebar shows the same logo, `src/renderer/features/shell/logo.svg`, in both themes.
 
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
