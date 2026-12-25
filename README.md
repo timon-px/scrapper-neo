@@ -80,7 +80,8 @@ build install both packages on Ubuntu (the AppImage with `libfuse2` removed) and
 (`apps/desktop/scripts/smoke-linux-packages.sh`).
 
 The logo is SVG. The app icon is `apps/desktop/build/icon.png` (1024 px; electron-builder makes the
-.ico and .icns from it), rendered from `build/icon.svg` by `pnpm --filter @scrapper/desktop icons`.
+.ico and .icns from it), rendered from `build/icon.svg` by `pnpm --filter @scrapper/desktop icons`, which also renders the
+Linux icon set `build/icons/` (16 to 512 px; CI checks the installed deb has it).
 The sidebar shows `src/renderer/features/shell/logo.svg`, and `logo-light.svg` in the dark theme;
 the light version is used only inside the app, never for the app icon.
 

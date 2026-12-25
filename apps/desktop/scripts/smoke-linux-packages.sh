@@ -31,6 +31,11 @@ sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends "$PWD/${debs[0]}"
 installed=$(readlink -f "$(command -v scrapper)")
 echo "Installed: $installed"
+# The desktop icon must exist at the hicolor sizes, not only at 1024 px.
+for size in 48 256 512; do
+  test -s "/usr/share/icons/hicolor/${size}x${size}/apps/scrapper.png" || { echo "::error::no ${size}px icon"; exit 1; }
+done
+test ! -e /usr/share/icons/hicolor/1024x1024/apps/scrapper.png || { echo "::error::unexpected 1024px icon"; exit 1; }
 SMOKE_KEEP_SANDBOX=1 xvfb-run -a node scripts/smoke-packaged.mjs "$installed"
 sudo apt-get remove -y scrapper
 echo "::endgroup::"

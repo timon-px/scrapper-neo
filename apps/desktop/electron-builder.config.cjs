@@ -107,7 +107,9 @@ module.exports = {
   },
 
   linux: {
-    icon,
+    // The hicolor size set (16-512 px, from pnpm icons), so desktops find the icon at the sizes their
+    // icon themes list; with only the 1024 px PNG the deb installed a single 1024x1024 icon.
+    icon: 'build/icons',
     category: 'Utility',
     target: [
       { target: 'deb', arch: ['x64'] },
