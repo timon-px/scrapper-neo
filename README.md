@@ -85,6 +85,12 @@ logo on a white tile on Apple's icon grid; electron-builder makes the .icns from
 set `build/icons/` (16 to 512 px; CI checks the installed deb has it).
 The sidebar shows the same logo, `src/renderer/features/shell/logo.svg`, in both themes.
 
+**CI.** `.github/workflows/ci.yml` runs one job per OS (Ubuntu, Windows, macOS 15): lint,
+typecheck, format, tests with coverage, build, E2E and the packaged smoke test, plus the audit and
+engine performance on Linux. Every check runs even after an earlier one failed. Commits that change
+only `.md` files start no run; a newer push to a branch cancels its older run; every job stops after
+30 minutes; Electron downloads are cached per lockfile.
+
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
 hand works too.) `.github/workflows/release.yml` then runs the full CI on the tagged commit, builds Scrapper

@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    # Commits that only change documentation start no run; the weekly run and releases check all.
+    paths-ignore: ['**.md']
   pull_request:
+    paths-ignore: ['**.md']
   # Weekly, so a new advisory or a broken runner image shows up even when nobody pushes.
   schedule:
     - cron: '0 6 * * 1'
@@ -13,18 +16,33 @@ on:
         description: 'Commit, branch or tag to check (default: the triggering ref)'
         type: string
         default: ''
+      package:
+        description: 'Package and start the app (the release workflow builds the real installers instead)'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+# A newer push to the same branch cancels the run it replaces. Scheduled runs and the run a
+# release calls (another workflow and event) are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
 jobs:
-  # REL-1: lint, typecheck, unit and integration tests, and a build on every OS.
-  check:
+  # One job per OS: REL-1 checks, E2E journeys against the built app, and the packaged smoke test.
+  # Every check runs even when an earlier one failed, so one run reports all failures.
+  ci:
+    name: CI (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macos-15 rather than macos-latest: an experiment against jobs that wait for a runner
+        # and are cancelled (2026-12-26).
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -34,88 +52,82 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm format:check
-      - run: pnpm test:coverage
-      - run: pnpm build
+      # Electron (about 100 MB) and electron-builder's tools are downloaded once per lockfile.
+      - name: Electron download cache
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/electron-cache"
+          echo "electron_config_cache=$dir/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_CACHE=$dir/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=$dir/electron-builder" >> "$GITHUB_ENV"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+      - name: Format
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm format:check
+      - name: Unit and integration tests (coverage)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:coverage
       - name: Audit production dependencies
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
         run: pnpm audit --prod --audit-level high
+      - id: build
+        name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
       # PART 10 §6 engine throughput (scrape kitchen-sink-200 at 50 Mbit/s, uniqueize benches).
       - name: Engine performance
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
         run: pnpm perf
 
-  # E2E journeys against the built app (Linux needs a virtual display).
-  e2e:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      # E2E journeys against the built app (Linux needs a virtual display).
       - name: E2E
-        if: runner.os != 'Linux'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os != 'Linux' }}
         run: pnpm e2e
       # Linux: a virtual display, and an unlocked keyring so safeStorage can encrypt secrets.
-      - name: Keyring (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
       - name: E2E (virtual display)
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Linux' }}
         run: |
+          sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
           dbus-run-session -- sh -c 'echo "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && xvfb-run -a pnpm e2e'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: e2e-results-${{ matrix.os }}
           path: e2e/test-results
+          if-no-files-found: ignore
 
-  # Packaged smoke test: unsigned unpacked builds, SEC-7 fuses read back, the app starts.
-  package:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Unpacked on Windows and macOS; on Linux the real deb and AppImage, which the last step installs
-      # and starts as a user would.
-      - name: Package (this architecture)
+      # Packaged smoke test: unsigned builds, SEC-7 fuses read back, the app starts. Unpacked on
+      # Windows and macOS; on Linux the real deb and AppImage, installed and started as a user would.
+      - id: package
+        name: Package (this architecture)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.package != false }}
         working-directory: apps/desktop
         shell: bash
         run: |
-          pnpm exec electron-vite build
           if [ "$RUNNER_OS" = "Linux" ]; then
             pnpm exec electron-builder --config electron-builder.config.cjs --linux --publish never
           else
             pnpm exec electron-builder --config electron-builder.config.cjs --dir --publish never
           fi
       - name: Fuses
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/verify-fuses.mjs
       - name: Start the packaged app
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         shell: bash
         run: |
@@ -125,6 +137,6 @@ jobs:
             node scripts/smoke-packaged.mjs
           fi
       - name: Install and start the Linux packages
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'Linux' }}
         working-directory: apps/desktop
         run: bash scripts/smoke-linux-packages.sh

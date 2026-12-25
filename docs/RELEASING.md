@@ -42,7 +42,9 @@ updates and find nothing: replace them by installing 2.0.2 or later by hand.
 1. On `main`, CI is green on Windows, macOS and Linux (lint, typecheck, format, tests with coverage
    thresholds, build, audit, engine performance, E2E, packaged smoke test). The release workflow
    runs the same checks again on the commit it releases and stops if any fails. CI also runs
-   every Monday at 06:00 UTC, so a newly published advisory turns it red without a push.
+   every Monday at 06:00 UTC, so a newly published advisory turns it red without a push. It is one
+   job per OS that runs every check even after an earlier one failed; commits that change only
+   `.md` files start no run, and a newer push to the same branch cancels the older run.
 2. Run the app performance spec on the release machine and record the numbers in
    `docs/VERIFICATION.md`:
    ```sh
@@ -71,8 +73,9 @@ The tag must match the version in `apps/desktop/package.json`.
 The workflow then:
 
 1. runs the full CI (`ci.yml`) on the tagged commit, on every OS: lint, typecheck, format, tests
-   with coverage thresholds, build, audit, engine performance, E2E and the packaged smoke test.
-   Nothing is built until all of it passes; when a macOS job only lacked a runner,
+   with coverage thresholds, build, audit, engine performance and E2E (CI's own packaging is
+   skipped: steps 2 and 3 package, check and start the real installers). Nothing is built until all
+   of it passes; when a macOS job only lacked a runner,
    `gh run rerun <id> --failed` retries it and keeps the tag;
 2. on each OS, builds and packages: NSIS on Windows (x64 + arm64), dmg + zip on macOS
    (x64 + arm64, hardened runtime; notarised when signed), deb + AppImage on Linux (x64);

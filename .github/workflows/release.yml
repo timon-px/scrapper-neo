@@ -29,6 +29,7 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -114,14 +115,18 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.prepare.outputs.tag }}
+      # The build job packages, checks and starts the real installers, so CI skips its own packaging.
+      package: false
 
   build:
     needs: [prepare, test]
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # macos-15 as in ci.yml.
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       # REL-4 feed, baked into the app as app-update.yml.
       UPDATE_PROVIDER: github
@@ -136,6 +141,19 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # Electron and electron-builder's tools, cached as in ci.yml.
+      - name: Electron download cache
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/electron-cache"
+          echo "electron_config_cache=$dir/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_CACHE=$dir/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=$dir/electron-builder" >> "$GITHUB_ENV"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
 
       - name: Build
@@ -220,6 +238,7 @@ jobs:
   release:
     needs: [prepare, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
