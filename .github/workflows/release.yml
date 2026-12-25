@@ -116,7 +116,7 @@ jobs:
     with:
       ref: ${{ needs.prepare.outputs.tag }}
       # The build job packages, checks and starts the real installers, so CI skips its own packaging.
-      package: false
+      skip_package: true
 
   build:
     needs: [prepare, test]

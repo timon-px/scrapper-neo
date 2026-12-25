@@ -16,10 +16,12 @@ on:
         description: 'Commit, branch or tag to check (default: the triggering ref)'
         type: string
         default: ''
-      package:
-        description: 'Package and start the app (the release workflow builds the real installers instead)'
+      # A flag that is off by default: on push, pull_request and schedule there are no inputs, and
+      # GitHub compares a missing input as equal to false.
+      skip_package:
+        description: 'Skip packaging and starting the app (the release workflow builds the real installers instead)'
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -113,7 +115,7 @@ jobs:
       # Windows and macOS; on Linux the real deb and AppImage, installed and started as a user would.
       - id: package
         name: Package (this architecture)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.package != false }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.skip_package }}
         working-directory: apps/desktop
         shell: bash
         run: |
