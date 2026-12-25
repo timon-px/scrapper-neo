@@ -96,7 +96,8 @@ module.exports = {
     // The bundle is named after executableName: without this it was scrapper.app, which Finder and
     // the Applications folder show as "scrapper". Windows and Linux keep the lowercase executable.
     executableName: productName,
-    icon,
+    // The logo on a white tile on Apple's icon grid (pnpm icons); the .icns is made from it.
+    icon: 'build/icon-mac.png',
     category: 'public.app-category.productivity',
     target: [
       { target: 'dmg', arch: ['x64', 'arm64'] },
