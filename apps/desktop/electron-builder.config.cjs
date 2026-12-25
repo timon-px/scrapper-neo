@@ -93,6 +93,9 @@ module.exports = {
   },
 
   mac: {
+    // The bundle is named after executableName: without this it was scrapper.app, which Finder and
+    // the Applications folder show as "scrapper". Windows and Linux keep the lowercase executable.
+    executableName: productName,
     icon,
     category: 'public.app-category.productivity',
     target: [
