@@ -2,6 +2,22 @@
 
 What changed in each released version of Scrapper. Every release is on the [releases page](https://github.com/timon-px/scrapper-neo/releases); versions with a suffix (`-beta.1`) are pre-releases. All builds so far are unsigned.
 
+## 2.2.0 — 2026-12-27
+
+Everything from 2.2.0-beta.1 (the interface and the Windows installer in 11 languages, tooltips for cut-off text, a clearer History table), plus:
+
+### Fixed
+
+- Settings import: a saved proxy password is kept only when the proxy in the file has the same protocol, host, port and username. Before, an edited file could send the password to another server. After importing a proxy whose address or username changed, enter its password again.
+- **Retry failed assets** on a capture whose proxy was deleted reports the problem instead of leaving the capture running.
+- Resetting Settings → General starts jobs that were waiting for a free slot.
+- Deleting a job closes its preview window.
+- Job details: opening the Assets tab of a large capture no longer freezes the window for a moment (since 2.2.0-beta.1).
+- Job details: moving into a table with the Tab key no longer opens the tooltips of all cut-off cells at once; each cut-off cell can now be reached on its own.
+- The warning about stylesheets nested too deeply is translated like the others.
+
+The non-English text was written by AI and has not yet been reviewed by native speakers.
+
 ## 2.2.0-beta.1 — 2026-12-26 (pre-release)
 
 ### Added

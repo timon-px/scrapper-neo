@@ -254,6 +254,13 @@ the Windows working set counts the shared Chromium DLL pages once per process (s
 About 1 run in 6 showed one unattributed long task (80–115 ms, no script ≥ 5 ms) during the
 download; the suite retries once and prints the long animation frames (see DECISIONS).
 
+**For 2.2.0 (2026-12-27, same machine, `pnpm perf:e2e`):** start-up cold 887 ms and warm 790 ms (medians of 5); the
+200-asset capture through the UI 6.6 s; no long task over 50 ms; peak memory 387 MB private bytes
+(641 MB working set). The first run failed: opening the Assets tab froze the window for about
+140 ms in every run (none in 2.1.5), because each table cell was measured on mount. Rows now do
+that near the view. On the fixed code 12 of 13 runs were clean; one showed 155 and 114 ms during and just
+after the download, not seen again in the 9 runs that followed.
+
 Phase 11 start-up work: warm start-up was 1.15 s before (lazy core chunk, IPC gate, deferred
 engine host, lazy diagnostics, minified renderer, bundled main dependencies).
 
