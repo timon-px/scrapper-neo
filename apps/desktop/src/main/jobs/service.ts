@@ -667,6 +667,8 @@ export class JobService {
     if (this.running.size >= this.deps.settings.getStored().general.maxConcurrentJobs) {
       fail('CONFLICT', message('errors.waitForRunning'));
     }
+    // Fails when the capture's proxy was deleted, so it comes before the job starts running.
+    const settings = this.deps.settings.engineNetSettings((job.input as ScrapeInput).proxyId);
     const pages = this.deps.repo
       .outputs(id)
       .filter((o) => o.kind === 'page' && o.status === 'ok')
@@ -683,7 +685,7 @@ export class JobService {
       outputDir: job.outputDir,
       assets,
       pages,
-      settings: this.deps.settings.engineNetSettings((job.input as ScrapeInput).proxyId),
+      settings,
     });
     return dto;
   }

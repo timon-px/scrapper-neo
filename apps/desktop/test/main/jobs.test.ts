@@ -699,6 +699,33 @@ describe('JobService with a scripted host', () => {
     expect(h.jobs.get(job.id).job.status).toBe('partial');
   });
 
+  it('refuses to retry when the proxy was deleted and leaves the capture as it was', async () => {
+    const p = h.settings.createProxy({ protocol: 'http', host: 'p.local', port: 1 });
+    const job = await h.jobs.createScrape({
+      url: 'example.com',
+      mode: 'static',
+      outputDir: dir,
+      options: SCRAPE_OPTIONS,
+      proxyId: p.id,
+    });
+    host.send({
+      kind: 'assets',
+      jobId: job.id,
+      assets: [
+        { url: 'https://x/b.png', type: 'image', status: 'failed', attempts: 1, referencedBy: [0] },
+      ],
+    });
+    host.finish(job.id, 'partial', { outputDir: dir });
+    h.settings.deleteProxy(p.id);
+    expect((await failure(() => h.jobs.retryFailedAssets(job.id))).message).toBe(
+      'This proxy no longer exists. Choose another one.',
+    );
+    expect(h.jobs.get(job.id).job.status).toBe('partial');
+    // No slot is held and nothing was sent to the engine.
+    expect(h.jobs.activeJobIds).toEqual([]);
+    expect(host.runs).toHaveLength(1);
+  });
+
   it('refuses to retry jobs that are not partial captures or whose folder is gone', async () => {
     const u = await h.jobs.createUniqueize(uniqueizeInput());
     host.finish(u.id);
