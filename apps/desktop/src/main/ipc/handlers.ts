@@ -184,7 +184,11 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         if (section === 'general') s.jobs.settingsChanged();
         return next;
       })
-      .handle('settings.reset', ({ section }) => s.settings.reset(section))
+      .handle('settings.reset', ({ section }) => {
+        const next = s.settings.reset(section);
+        if (section === 'general') s.jobs.settingsChanged();
+        return next;
+      })
       .handle('settings.export', async () => {
         const path = await s.platform.pickSaveJson('scrapper-settings.json');
         if (!path) return null;

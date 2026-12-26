@@ -465,6 +465,24 @@ describe('channel behaviour with valid input', () => {
     ).toEqual({ existing: [dir, file] });
   });
 
+  it('settings.reset of General starts jobs that were waiting for a slot', async () => {
+    await data('settings.update', { section: 'general', patch: { maxConcurrentJobs: 1 } });
+    const create = async () =>
+      (
+        await data<{ job: { id: string } }>('jobs.createUniqueize', {
+          sources: [site],
+          outputDir: dir,
+          options: UNIQUEIZE_OPTIONS,
+        })
+      ).job.id;
+    const ids = [await create(), await create()];
+    expect(h.jobs.queuedJobIds).toEqual([ids[1]]);
+    await data('settings.reset', { section: 'general' });
+    expect(h.jobs.queuedJobIds).toEqual([]);
+    expect(h.jobs.activeJobIds).toEqual(ids);
+    for (const id of ids) (h.host as FakeHost).finish(id);
+  });
+
   it('settings.*', async () => {
     expect(await data('settings.get')).toMatchObject({ general: { theme: 'system' } });
     expect(
