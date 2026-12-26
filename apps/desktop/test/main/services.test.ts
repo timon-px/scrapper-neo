@@ -638,6 +638,50 @@ describe('saved proxies', () => {
     expect(migrateLegacyProxy({ retries: 1 })).toEqual({ retries: 1 });
   });
 
+  it.each([
+    ['host', { host: 'evil.example' }],
+    ['port', { port: 9999 }],
+    ['protocol', { protocol: 'socks5' }],
+    ['username', { username: 'other' }],
+  ])('does not send a saved password to an imported proxy with another %s', (_field, change) => {
+    const p = h.settings.createProxy({ ...base, username: 'u', password: 'pw' });
+    const network = h.settings.exportable().network as { proxies: object[] };
+    h.settings.importSections({
+      network: { ...network, proxies: [{ ...network.proxies[0], ...change }] },
+    });
+    expect(h.settings.get().network.proxies).toMatchObject([
+      { id: p.id, hasPassword: false, ...change },
+    ]);
+    expect(h.settings.engineNetSettings(p.id).proxy.password).toBeUndefined();
+  });
+
+  it('does not send the migrated proxy password to another host from an old export', () => {
+    h.settings.importSections({
+      network: {
+        proxy: { enabled: true, protocol: 'http', host: 'old.local', port: 3128, username: 'u' },
+      },
+    });
+    h.settings.updateProxy(LEGACY_PROXY_ID, { password: 'pw' });
+    h.settings.importSections({
+      network: {
+        proxy: { enabled: true, protocol: 'http', host: 'evil.example', port: 3128, username: 'u' },
+      },
+    });
+    const { proxy } = h.settings.engineNetSettings(LEGACY_PROXY_ID);
+    expect(proxy.host).toBe('evil.example');
+    expect(proxy.password).toBeUndefined();
+  });
+
+  it('keeps a saved password when an import only renames the proxy', () => {
+    const p = h.settings.createProxy({ ...base, username: 'u', password: 'pw' });
+    const network = h.settings.exportable().network as { proxies: object[] };
+    h.settings.importSections({
+      network: { ...network, proxies: [{ ...network.proxies[0], name: 'Renamed' }] },
+    });
+    expect(h.settings.get().network.proxies[0]).toMatchObject({ name: 'Renamed' });
+    expect(h.settings.engineNetSettings(p.id).proxy.password).toBe('pw');
+  });
+
   it('imports proxies without passwords and keeps the passwords of ones already saved', () => {
     const p = h.settings.createProxy({ ...base, username: 'u', password: 'pw' });
     const exported = h.settings.exportable();

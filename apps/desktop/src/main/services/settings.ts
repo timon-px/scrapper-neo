@@ -7,6 +7,7 @@ import {
   ProxyFields,
   type ProxyInput,
   type ProxyLocation,
+  proxyKey,
   type PublicProxy,
   SavedProxy,
   ScrapeSettings,
@@ -482,7 +483,8 @@ export class SettingsService {
     for (const section of SETTINGS_SECTIONS) {
       if (data[section] === undefined) continue;
       let patch = isPlain(data[section]) ? (data[section] as Plain) : {};
-      // Saved proxies come from the file without passwords; ones already saved keep theirs.
+      // Saved proxies come from the file without passwords. One already saved keeps its password only
+      // for the same address and username: a file must not send it to another server.
       let proxies: SavedProxy[] | undefined;
       if (section === 'network') {
         patch = migrateLegacyProxy(patch);
@@ -491,7 +493,9 @@ export class SettingsService {
             .map((p) => SavedProxy.safeParse(isPlain(p) ? { ...p, passwordEnc: undefined } : p))
             .filter((r) => r.success)
             .map((r) => {
-              const enc = this.current.network.proxies.find((c) => c.id === r.data.id)?.passwordEnc;
+              const enc = this.current.network.proxies.find(
+                (c) => c.id === r.data.id && proxyKey(c) === proxyKey(r.data),
+              )?.passwordEnc;
               const { passwordEnc: _none, ...p } = r.data;
               return enc ? { ...p, passwordEnc: enc } : p;
             })
