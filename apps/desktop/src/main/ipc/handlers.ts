@@ -81,7 +81,7 @@ export interface HandlerServices {
   /** Interactive capture. */
   capture?: Pick<CaptureController, 'focus' | 'state'>;
   /** The offline preview. */
-  preview?: Pick<PreviewController, 'open'>;
+  preview?: Pick<PreviewController, 'open' | 'close'>;
   /** REL-4 auto-update; absent when the build has no update feed. */
   updates?: Pick<UpdateService, 'check' | 'install'>;
   /** Overrides the proxy-test target (development builds only; E2E has no internet). */
@@ -327,7 +327,11 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('jobs.logs', ({ id, afterId, limit }) => s.jobs.logs(id, afterId, limit))
       .handle('jobs.rerun', async ({ id }) => ({ job: await s.jobs.rerun(id) }))
       .handle('jobs.uniqueizeOutput', ({ id }) => s.jobs.uniqueizeOutput(id))
-      .handle('jobs.delete', ({ ids, deleteFiles }) => s.jobs.delete(ids, deleteFiles))
+      .handle('jobs.delete', async ({ ids, deleteFiles }) => {
+        const result = await s.jobs.delete(ids, deleteFiles);
+        for (const id of ids) if (!result.skipped.includes(id)) s.preview?.close(id);
+        return result;
+      })
       .handle('jobs.focusCapture', ({ id }) =>
         s.capture ? s.capture.focus(id) : fail('UNSUPPORTED', NOT_YET),
       )

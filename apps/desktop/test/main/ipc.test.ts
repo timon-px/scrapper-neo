@@ -465,6 +465,27 @@ describe('channel behaviour with valid input', () => {
     ).toEqual({ existing: [dir, file] });
   });
 
+  it('jobs.delete closes the previews of the deleted jobs only', async () => {
+    const closed: string[] = [];
+    build({ preview: { open: async () => undefined, close: (id) => void closed.push(id) } });
+    const create = async () =>
+      (
+        await data<{ job: { id: string } }>('jobs.createUniqueize', {
+          sources: [site],
+          outputDir: dir,
+          options: UNIQUEIZE_OPTIONS,
+        })
+      ).job.id;
+    const [done, active] = [await create(), await create()];
+    (h.host as FakeHost).finish(done);
+    expect(await data('jobs.delete', { ids: [done, active], deleteFiles: false })).toEqual({
+      deleted: 1,
+      skipped: [active],
+    });
+    expect(closed).toEqual([done]);
+    (h.host as FakeHost).finish(active);
+  });
+
   it('settings.reset of General starts jobs that were waiting for a slot', async () => {
     await data('settings.update', { section: 'general', patch: { maxConcurrentJobs: 1 } });
     const create = async () =>
