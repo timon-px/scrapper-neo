@@ -39,6 +39,36 @@ describe('migrations', () => {
     expect(MIGRATIONS[0]!.sql).toContain('CREATE TABLE `jobs`');
   });
 
+  it('upgrades a 2.1.5 database and keeps every job, output, asset, log and setting', () => {
+    const file = join(dir, 'upgrade.db');
+    const old = openDatabase(file, MIGRATIONS.slice(0, 1));
+    old.sqlite.exec(`
+      INSERT INTO jobs (id, type, mode, status, title, input_json, options_json, error_code, error_message, created_at)
+        VALUES ('J', 'scrape', 'static', 'failed', 'x.test', '{}', '{}', 'FS_ERROR', 'disk full', 1);
+      INSERT INTO job_outputs (id, job_id, kind, ordinal, path, source, status)
+        VALUES ('O', 'J', 'page', 0, '/x', 'https://x.test/', 'ok');
+      INSERT INTO job_assets (id, job_id, url, type, status, referenced_by)
+        VALUES ('A', 'J', 'https://x.test/a', 'image', 'failed', '[0]');
+      INSERT INTO job_logs (job_id, ts, level, message) VALUES ('J', 1, 'info', 'hello');
+      INSERT INTO settings (key, value_json, updated_at) VALUES ('general', '{"theme":"dark"}', 1);
+    `);
+    old.close();
+
+    const h = openDatabase(file);
+    const count = (table: string) =>
+      (h.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+    for (const table of ['jobs', 'job_outputs', 'job_assets', 'job_logs', 'settings']) {
+      expect([table, count(table)]).toEqual([table, 1]);
+    }
+    // An error stored before it had a translation key keeps its English text.
+    const repo = new JobRepository(h.db);
+    expect(repo.toDTO(repo.getRow('J')!)).toMatchObject({
+      status: 'failed',
+      error: { code: 'FS_ERROR', message: 'disk full' },
+    });
+    h.close();
+  });
+
   it('migrates an empty file database up, sets pragmas, and is idempotent', () => {
     const file = join(dir, 'scrapper.db');
     const h = openDatabase(file);
