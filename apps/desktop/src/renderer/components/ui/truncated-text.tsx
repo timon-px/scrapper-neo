@@ -17,9 +17,9 @@ type TruncatedTextProps = {
   side?: 'top' | 'right' | 'bottom' | 'left';
 } & Record<string, unknown>;
 
-/** Elements that take the keyboard focus themselves. */
+/** Controls that take the keyboard focus themselves (a tab panel does too, but only holds content). */
 const FOCUSABLE =
-  'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="button"], [role="link"]';
+  'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"], [role="tabpanel"]), [role="button"], [role="link"]';
 
 /** One ResizeObserver for every instance: a table page can hold thousands of them. */
 const onResize = new WeakMap<Element, () => void>();

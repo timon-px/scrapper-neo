@@ -15,7 +15,7 @@ import { Progress, StageStepper } from '../../src/renderer/components/ui/progres
 import { Segmented } from '../../src/renderer/components/ui/segmented';
 import { Switch } from '../../src/renderer/components/ui/switch';
 import { pageCount, pageItems, pageOf } from '../../src/renderer/components/ui/pagination';
-import { PathText, Td } from '../../src/renderer/components/ui/table';
+import { PathText, Td, Tr } from '../../src/renderer/components/ui/table';
 import { proxyMatches } from '../../src/renderer/features/proxies/ProxySelect';
 import { TooltipProvider } from '../../src/renderer/components/ui/tooltip';
 import { TruncatedText } from '../../src/renderer/components/ui/truncated-text';
@@ -465,6 +465,70 @@ describe('TruncatedText', () => {
     );
     await user.hover(screen.getByText('quizbp'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('/home/me/Sites/quizbp-unique');
+  });
+
+  it('sets up the cells of a row only once it comes near the view', () => {
+    textWidths();
+    const seen: Array<{ el: Element; callback: IntersectionObserverCallback }> = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe = (el: Element) => void seen.push({ el, callback: this.callback });
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    render(
+      <TooltipProvider>
+        <table>
+          <tbody>
+            <Tr>
+              <Td>https://x.test/a-long-address-1.png</Td>
+            </Tr>
+            <Tr>
+              <Td>https://x.test/a-long-address-2.png</Td>
+            </Tr>
+          </tbody>
+        </table>
+      </TooltipProvider>,
+    );
+    const cells = () => screen.getAllByRole('cell');
+    // The whole text is there from the start, but no cell has been measured.
+    expect(cells().map((c) => c.textContent)).toEqual([
+      'https://x.test/a-long-address-1.png',
+      'https://x.test/a-long-address-2.png',
+    ]);
+    expect(cells().filter((c) => c.querySelector('[tabindex="0"]'))).toEqual([]);
+    const first = seen.find((s) => s.el.contains(cells()[0]!))!;
+    act(() =>
+      first.callback(
+        [{ target: first.el, isIntersecting: true } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      ),
+    );
+    expect(cells()[0]!.querySelector('[tabindex="0"]')).not.toBeNull();
+    expect(cells()[1]!.querySelector('[tabindex="0"]')).toBeNull();
+  });
+
+  it('does not take a tab panel for the control around the text', async () => {
+    textWidths();
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <div role="tabpanel" tabIndex={0}>
+          <TruncatedText>a-very-long-address-1</TruncatedText>
+          <TruncatedText>a-very-long-address-2</TruncatedText>
+        </div>
+      </TooltipProvider>,
+    );
+    // Focusing the panel opens nothing; each text is then a stop of its own.
+    await user.tab();
+    expect(screen.getByRole('tabpanel')).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await user.tab();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-address-1');
   });
 
   it('lets the keyboard reach cut-off text, alone or inside a button', async () => {
