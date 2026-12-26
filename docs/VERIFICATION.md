@@ -5,6 +5,11 @@ names are given as `file › title`; unit and integration paths are relative to 
 `test/` folder, E2E paths to `e2e/`. Items that need the release secrets or a published release
 are marked **pending (release)**.
 
+> **Reading this later.** This is a dated record, not the current state; its evidence is left as it
+> was. Known differences since: the Uniqueizer edition, the AI text rewrite, the per-file uniqueize
+> transforms and the Experimental settings section were removed, so their tests are gone; the
+> moderate `css-what` advisories were cleared on 2026-12-24; "2.0.6" was released as 2.1.0-beta.1.
+
 ## Summary
 
 | #   | Item                     | Result                                                                                                       |

@@ -13,3 +13,5 @@ playwright-report/
 .env.*
 # Generated from the i18n catalogs by apps/desktop/scripts/installer-nsis.cjs
 apps/desktop/build/installer.generated.nsh
+# Personal Claude Code settings; .claude/settings.json is shared
+.claude/settings.local.json

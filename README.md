@@ -5,7 +5,7 @@ Cross-platform desktop app (Electron + TypeScript + React) with two tools:
 - **Capture** — save a web page (static or interactive) as a self-contained offline folder.
 - **Uniqueize** — make distinct copies of whole sites: folders or `.zip` archives with an `index.html`.
 
-Everything runs locally. The interface is in 11 languages (English, Ukrainian, Russian, German, French, Spanish, Portuguese, Italian, Polish, Dutch, Turkish), chosen in Settings → General; the non-English text is AI-written and not yet reviewed by native speakers. The full specification is in [`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`](project-analysis/MASTER_DEVELOPMENT_PROMPT.md); gap-filling choices are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Everything runs locally. The interface is in 11 languages (English, Ukrainian, Russian, German, French, Spanish, Portuguese, Italian, Polish, Dutch, Turkish), chosen in Settings → General; the non-English text is AI-written and not yet reviewed by native speakers. The original 2.0 specification is in [`project-analysis/`](project-analysis/README.md), with a note on which parts still apply; every later choice is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 | Document                                       | Contents                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------- |
@@ -99,7 +99,7 @@ only `.md` files start no run; a newer push to a branch cancels its older run; e
 **Release workflow.** Run **Actions → Release** on `main` with `patch`, `minor`, `major` or an exact
 version: it bumps `apps/desktop/package.json`, commits and tags `vX.Y.Z`. (Pushing a matching tag by
 hand works too.) `.github/workflows/release.yml` then runs the full CI on the tagged commit, builds Scrapper
-on every OS, checks each package's fuses and starts it, and only when all six builds pass puts them
+on every OS, checks each package's fuses and starts it, and only when the builds on all three OSes pass puts them
 in one **draft** GitHub release. Review the draft and publish it; installed apps then update from it
 (from `latest*.yml`). Steps: [`docs/RELEASING.md`](docs/RELEASING.md).
 
@@ -125,8 +125,8 @@ mandatory. `BUILD_VERSION` and `BUILD_OUTPUT` override the version and output fo
 `verify:update`).
 
 **Auto-update** (REL-4) runs only in installed release builds: a check at start-up and every 6 hours,
-a background download, a dot on the sidebar while an update is available, and an "Update ready —
-Restart to install" toast; Settings → About also offers Restart to install.
+a background download with its progress in the sidebar, then a "Restart to install" card there and a
+one-time toast; Settings → About also offers Restart to install.
 
 **Proxies**: Settings → Proxies keeps a list of saved proxies (HTTP, HTTPS or SOCKS5, with an
 optional username and password). Add one by its fields or by pasting a proxy string such as
@@ -222,7 +222,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 9 — History, settings, presets, filters, preview (History: debounced search, Type/Status/Date filters, shift-click and Space selection, row actions, re-run, delete with the files to the trash, Load more; Retry failed assets on partial captures, which recomputes the summary and status; re-run with a missing folder opens the form pre-filled; Settings: General, Network with proxy Test connection, Filters editor with live selector validation and Reset to defaults per list, Capture and Uniqueize defaults, Presets with rename, edit drawer and default, Experimental with Send test request, About with update check, logs, licences and settings export plus an import that is previewed before it is applied; all edits auto-save after 400 ms and never save invalid values; offline preview window with blocked-request counter, page picker, open in browser and reveal); E2E journeys 7–10, retry through the app; I-18 green
 - [x] Phase 10 — Packaging and release (electron-builder for NSIS / dmg + zip / deb + AppImage with fuses read back after packaging, signing and notarisation from CI secrets, legacy 1.x uninstall prompt on Windows; electron-updater with start-up and 6-hourly checks, background download, sidebar dot and Restart to install; tag-triggered draft release workflow; packaged-app smoke test; update 2.0.0 → 2.0.1 verified locally against a generic feed; "Interrupted" status for jobs cut off by a crash); E2E journeys 11–12
 - [x] Phase 11 — Hardening (performance pass: lazy core behind an IPC gate, deferred engine host, bundled main dependencies, minified renderer — warm start-up ≈ 0.74 s, cold ≈ 0.95 s, kitchen-sink-200 in 5.5 s, uniqueize 0.47 s / 6.3 s, no long tasks, 378 MB peak; coverage thresholds in CI; security checklist verified in E2E (web preferences, bridges, enforced CSP, popups in place, isolated partitions, denied permissions) with the audit clean of high and critical issues; axe sweep of every screen, dialog and tab in both themes, reduced motion, keyboard fixes; docs: ARCHITECTURE, RELEASING, VERIFICATION). Remaining release-gate items need the signing secrets: the signed draft release and the N→N+1 install (see `docs/RELEASING.md`)
-- [x] 2.0.6 — Site uniqueizer (folders and .zip archives with index.html, several per job; markup rules, folder and media renames with link rewriting, index-original.html backup; safe archive and folder reading; Advanced settings in presets; AI text rewrite removed); acceptance checks 1–8 green, E2E journey 6
+- [x] 2.0.6 (released as 2.1.0-beta.1) — Site uniqueizer (folders and .zip archives with index.html, several per job; markup rules, folder and media renames with link rewriting, index-original.html backup; safe archive and folder reading; Advanced settings in presets; AI text rewrite removed); acceptance checks 1–8 green, E2E journey 6
 - [x] 2.2.0 — Localization (11 languages from one shared catalog in main and every window, live switching, English fallback, CLDR plurals, `Intl` formatting, translated errors by key, logical CSS for right-to-left, Windows installer in the same languages; `pnpm i18n:check` in CI; language switch and restart persistence in E2E)
 
 ## Screenshot baselines

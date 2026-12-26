@@ -1,8 +1,10 @@
 # Architecture
 
 Scrapper 2.0 is an Electron app in a pnpm monorepo. This page describes the process model, the
-modules and how data flows through a job. The normative description is PART 6 of the
-specification; choices it leaves open are in [`DECISIONS.md`](DECISIONS.md).
+modules and how data flows through a job. It describes the current code. The original design is
+PART 6 of the specification, which later work has changed in places
+([what still applies](../project-analysis/README.md)); the reasons are in
+[`DECISIONS.md`](DECISIONS.md).
 
 ## Packages
 
@@ -10,8 +12,11 @@ specification; choices it leaves open are in [`DECISIONS.md`](DECISIONS.md).
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/contracts` | Zod schemas shared by every process: settings, jobs, presets, filters, error codes, events and the IPC map (`ipc.ts`: channel → input and output schema).                                                                                                         |
 | `packages/engine`    | UI-free capture and uniqueize engine. It imports neither `electron` nor `react`; the ESLint `no-restricted-imports` rule and `test/unit/architecture.test.ts` enforce this. It runs in Node (the engine host, Vitest) and takes everything it needs as arguments. |
+| `packages/i18n`      | The language list, the JSON catalogs and the i18next setup shared by main and every window; `english.ts` gives English text without i18next. See [`I18N.md`](I18N.md).                                                                                            |
 | `apps/desktop`       | The Electron app: main process, engine host, preloads and React renderers.                                                                                                                                                                                        |
 | `e2e`                | Playwright `_electron` journeys, axe sweeps, screenshot baselines, the security probe and the app performance spec.                                                                                                                                               |
+
+Dependencies go one way: `i18n` ← `contracts` ← `engine` ← `apps/desktop`.
 
 ## Process model
 
@@ -47,7 +52,7 @@ specification; choices it leaves open are in [`DECISIONS.md`](DECISIONS.md).
   are sent to it as messages; it streams progress, logs and asset events back (batched, at most 200
   per message) and finishes with a result. It is started 3 s after launch, or earlier when the
   first job is queued. If it crashes, running jobs fail with `ENGINE_CRASHED` and it is restarted
-  for the next job.
+  at once, at most 5 times a minute; after that, the next job starts it.
 - **Main window renderer** (`src/renderer/app`). React 19 with TanStack Query and Zustand. It is
   sandboxed, with context isolation and no Node. The preload (`src/preload/app.ts`) exposes only
   `window.api` (`invoke`, `on`, `pathForFile`, `platform`).
@@ -69,7 +74,7 @@ App windows deny navigation away from the bundle and new windows (external links
 `app.openExternal`). The IPC router validates every input with the contract's Zod schema and
 checks the sender: app channels accept only the main window's renderer, capture and preview
 channels only their own toolbar (by `webContents` id). `app.openPath` accepts only folders and
-files that a job recorded. Secrets (saved proxies' passwords) are encrypted with
+files that a job recorded or that were picked in this session. Secrets (saved proxies' passwords) are encrypted with
 `safeStorage`, replaced by flags in `settings.get`, redacted from logs and left out of exports.
 Packaged builds set the Electron fuses (`electronFuses` in `electron-builder.config.cjs`; read back
 by `pnpm verify:fuses`).
@@ -112,22 +117,39 @@ history, settings, presets, shell, and the capture and preview toolbars), `compo
 design system on Radix and Tailwind 4), `lib/` (queries, store, shortcuts, theme) and `styles/`
 (design tokens, checked for WCAG contrast by `test/renderer/tokens.test.ts`).
 
+### Database migrations
+
+`pnpm --filter @scrapper/desktop db:generate` writes a SQL migration from `db/schema.ts` into
+`db/migrations/`. The files are bundled into main and applied at start-up in file-name order, all
+pending ones in one transaction; `__migrations` records the names already applied. Contents are not
+compared, so a released migration must never change: installed apps would not run it again. Foreign
+keys are on while migrations run, and SQLite ignores `PRAGMA foreign_keys` inside a transaction, so
+a migration that rebuilds `jobs` (any change to a `CHECK` or an enum) would cascade-delete its
+outputs, assets and logs unless the migrator is changed first.
+
 ## Data flow of a job
 
 1. **Create.** The renderer calls `jobs.createScrape` or `jobs.createUniqueize`. The router
    validates the input; `JobService` normalises it (URL, title, a snapshot of the enabled
-   filters and the network settings), stores the job as `queued` and emits `jobs.changed`.
+   filters, the proxy's name and address without credentials), stores the job as `queued` and emits
+   `job.updated`. The network settings are read when the job starts; if its proxy was deleted by
+   then, the job fails rather than connect directly.
 2. **Queue.** At most `maxConcurrentJobs` jobs run at once. Interactive captures wait in
    `awaiting_capture` without taking a slot: the capture window collects snapshots, and Finish
    submits them as documents.
-3. **Run.** The job is sent to the engine host. The engine writes into a temporary folder inside
-   the output directory. Every path comes from `safeJoin`, so URL-derived names cannot escape it.
+3. **Run.** The job is sent to the engine host. A capture creates its job folder in the output
+   directory once the first page is fetched and downloads into `.scrapper-tmp` inside it. Uniqueize
+   writes each copy under a temporary name next to its target. Every path comes from `safeJoin` or
+   `entryPath`, so names from URLs and archives cannot escape the target.
 4. **Events.** Progress (monotonic, at most 10 per second), logs and asset rows flow back to main,
-   which persists them (logs capped per job) and forwards them to the renderer as events.
-   TanStack Query caches are updated from the events.
-5. **Finish.** On success the temporary folder is renamed to the job folder and the result
-   (status, summary, outputs) is stored. Cancelling or failing removes the temporary folder. After
-   the job, a toast, an OS notification or opening the folder follows the after-job setting.
+   which persists logs (capped per job) and assets. The renderer gets `job.updated`, `job.progress`
+   and `job.log`: jobs and logs update the TanStack Query cache, progress goes to the Zustand store.
+   Assets have no event; an open Assets tab polls every second while the job runs.
+5. **Finish.** The result (status, summary, outputs) is stored. Cancelling a capture removes its job
+   folder; a failed one keeps it if at least one page was saved. A uniqueized copy is moved into
+   place when complete; when it replaces a folder, the old one is set aside first and put back if
+   the move fails. After the job, a toast, an OS notification or opening the folder follows the
+   after-job setting.
 6. **Recover.** At start-up, jobs a crash left unfinished (queued, awaiting capture or running) are
-   marked failed with
-   code `INTERRUPTED` and their temporary folders are removed.
+   marked failed with code `INTERRUPTED`, and their temporary folders in the app's data folder are
+   removed. A partly written job folder in the output directory stays.

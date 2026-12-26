@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pnpm lint)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm i18n:check)",
+      "Bash(pnpm test)",
+      "Bash(pnpm test:coverage)",
+      "Bash(pnpm vitest run *)",
+      "Bash(pnpm build)",
+      "Bash(pnpm e2e)",
+      "Bash(pnpm exec prettier --check *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "PowerShell(pnpm lint)",
+      "PowerShell(pnpm typecheck)",
+      "PowerShell(pnpm i18n:check)",
+      "PowerShell(pnpm test)",
+      "PowerShell(pnpm test:coverage)",
+      "PowerShell(pnpm vitest run *)",
+      "PowerShell(pnpm build)",
+      "PowerShell(pnpm e2e)",
+      "PowerShell(pnpm exec prettier --check *)",
+      "PowerShell(git status *)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "PowerShell(git show *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git tag v*)",
+      "Bash(git tag -a *)",
+      "Bash(git tag -s *)",
+      "Bash(git tag -m *)",
+      "Bash(gh workflow run *)",
+      "Bash(gh release create *)",
+      "Bash(gh release edit *)",
+      "Bash(gh release upload *)",
+      "Bash(pnpm test:update-golden *)",
+      "Bash(UPDATE_GOLDEN=*)",
+      "Bash(* --update-snapshots*)",
+      "PowerShell(git push *)",
+      "PowerShell(git tag v*)",
+      "PowerShell(git tag -a *)",
+      "PowerShell(git tag -s *)",
+      "PowerShell(git tag -m *)",
+      "PowerShell(gh workflow run *)",
+      "PowerShell(gh release create *)",
+      "PowerShell(gh release edit *)",
+      "PowerShell(gh release upload *)",
+      "PowerShell(pnpm test:update-golden *)",
+      "PowerShell(* --update-snapshots*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(/pnpm-lock.yaml)",
+      "Edit(/packages/engine/test/golden/**)",
+      "Edit(/apps/desktop/build/installer.generated.nsh)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push * +*)",
+      "Bash(git push * --delete v*)",
+      "Bash(git push --delete * v*)",
+      "Bash(git push * :v*)",
+      "Bash(git push * :refs/tags/*)",
+      "Bash(git tag -f *)",
+      "Bash(git tag --force *)",
+      "Bash(git tag -d *)",
+      "Bash(git tag --delete *)",
+      "Bash(gh release delete *)",
+      "Bash(gh release delete-asset *)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push * --force*)",
+      "PowerShell(git push -f *)",
+      "PowerShell(git push * -f)",
+      "PowerShell(git push * -f *)",
+      "PowerShell(git push * +*)",
+      "PowerShell(git push * --delete v*)",
+      "PowerShell(git push --delete * v*)",
+      "PowerShell(git push * :v*)",
+      "PowerShell(git push * :refs/tags/*)",
+      "PowerShell(git tag -f *)",
+      "PowerShell(git tag --force *)",
+      "PowerShell(git tag -d *)",
+      "PowerShell(git tag --delete *)",
+      "PowerShell(gh release delete *)",
+      "PowerShell(gh release delete-asset *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-migrations.mjs"],
+            "timeout": 20,
+            "statusMessage": "Checking for released migrations"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/commit-gate.mjs"],
+            "timeout": 240,
+            "statusMessage": "Checking for a commit"
+          }
+        ]
+      }
+    ]
+  }
+}

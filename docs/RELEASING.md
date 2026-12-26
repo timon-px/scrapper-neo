@@ -80,7 +80,7 @@ The workflow then:
 2. on each OS, builds and packages: NSIS on Windows (x64 + arm64), dmg + zip on macOS
    (x64 + arm64, hardened runtime; notarised when signed), deb + AppImage on Linux (x64);
 3. reads the Electron fuses back from each packaged app and starts it once;
-4. only when all six builds passed, creates **one draft** GitHub release with every installer and
+4. only when the builds on all three OSes passed, creates **one draft** GitHub release with every installer and
    the update metadata (`latest*.yml`), release notes
    (downloads, unsigned warnings, the 1.x upgrade note for 2.0.0) and the generated changelog.
    Running the workflow again for the same tag replaces the files of the existing draft.
@@ -105,8 +105,8 @@ The full check is manual, because it installs software:
 
 1. Install version N from the previous release.
 2. Publish version N+1 as above.
-3. Start N: within a few seconds the sidebar shows the update dot, and the "Update ready —
-   Restart to install" toast appears once the download is done.
+3. Start N: within a few seconds the sidebar's version row shows "Downloading N%". Once the
+   download is done, a "Restart to install" card appears above Settings, with a one-time toast.
 4. Click **Restart to install**. The app restarts as N+1 (Settings → About shows the new version);
    jobs, settings and presets are kept.
 5. Record the result in `docs/VERIFICATION.md`.
