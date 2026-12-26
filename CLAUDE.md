@@ -12,6 +12,10 @@ How it works, plural categories per language and what is never translated: `docs
 
 `pnpm lint` (zero warnings), `pnpm typecheck`, `pnpm test:coverage`, `pnpm i18n:check`, `pnpm exec prettier --check .`, then `pnpm build` and `pnpm e2e`.
 
+## Releases
+
+Before starting a release, add its user-facing changes to `CHANGELOG.md` (newest first; pre-releases marked). The Release workflow in `docs/RELEASING.md` bumps the version and tags it.
+
 ## Never
 
 - Commit secrets. Signing credentials and tokens come from CI secrets only.

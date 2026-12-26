@@ -14,6 +14,7 @@ Everything runs locally. The interface is in 11 languages (English, Ukrainian, R
 | [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | Final verification with evidence: tests, coverage, performance |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md)       | Every gap-filling decision, dated                              |
 | [`docs/I18N.md`](docs/I18N.md)                 | Languages, catalogs, plurals, adding strings and languages     |
+| [`CHANGELOG.md`](CHANGELOG.md)                 | What changed in each released version                          |
 
 ## Requirements
 
