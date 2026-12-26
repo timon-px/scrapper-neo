@@ -1,38 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="150" y1="8" x2="204" y2="128">
-      <stop offset="0" stop-color="#17304f"/>
-      <stop offset=".45" stop-color="#265f98"/>
-      <stop offset="1" stop-color="#4fb3da"/>
+      <stop offset="0" stop-color="#1f5fa8"/>
+      <stop offset=".5" stop-color="#2a82c4"/>
+      <stop offset="1" stop-color="#3fb0d8"/>
     </linearGradient>
     <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="45" y1="114" x2="190" y2="74">
-      <stop offset="0" stop-color="#1d4170"/>
-      <stop offset="1" stop-color="#122339"/>
+      <stop offset="0" stop-color="#1f559a"/>
+      <stop offset="1" stop-color="#173a6b"/>
     </linearGradient>
     <linearGradient id="bowl" gradientUnits="userSpaceOnUse" x1="107" y1="104" x2="146" y2="210">
-      <stop offset="0" stop-color="#1a4474"/>
-      <stop offset=".35" stop-color="#2e7bb0"/>
-      <stop offset=".7" stop-color="#42abd2"/>
-      <stop offset="1" stop-color="#66d8f7"/>
+      <stop offset="0" stop-color="#1d62a5"/>
+      <stop offset=".333" stop-color="#2480bf"/>
+      <stop offset=".667" stop-color="#2a97cb"/>
+      <stop offset="1" stop-color="#30abd0"/>
     </linearGradient>
     <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="60" y1="106" x2="200" y2="159">
-      <stop offset="0" stop-color="#16304f"/>
-      <stop offset="1" stop-color="#2f6ca4"/>
+      <stop offset="0" stop-color="#173f75"/>
+      <stop offset="1" stop-color="#23619f"/>
     </linearGradient>
     <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="14" y1="116" x2="82" y2="262">
-      <stop offset="0" stop-color="#17294a"/>
-      <stop offset=".5" stop-color="#22497a"/>
-      <stop offset="1" stop-color="#4596c8"/>
+      <stop offset="0" stop-color="#1c4480"/>
+      <stop offset=".5" stop-color="#2c6db3"/>
+      <stop offset="1" stop-color="#3f9fd6"/>
     </linearGradient>
     <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="248" y1="120" x2="120" y2="240">
-      <stop offset="0" stop-color="#1d4170"/>
-      <stop offset="1" stop-color="#122339"/>
+      <stop offset="0" stop-color="#1f559a"/>
+      <stop offset="1" stop-color="#173a6b"/>
     </linearGradient>
   </defs>
-  <path fill="url(#top)" d="M128 8H192A56 56 0 0 1 248 64V83C248 112 218 131 180 131C160 131 146 124 128 116C118.4 111.8 109.2 107.5 99.9 104.5L128 60Z"/>
-  <path fill="url(#arc)" d="M42.5 115A86 86 0 0 1 210.9 101C199 86.5 172 78 148 79C130 79.7 111 89 99.9 104.5C93.6 102.6 87.4 101.2 81 101C67 100.5 49 105 42.5 115Z"/>
-  <path fill="url(#bowl)" d="M45.4 148A86 86 0 0 0 204.1 164C165 160 128 132 82 123C66 121 54 128 45.4 148Z"/>
-  <path fill="url(#band)" d="M45.4 148A86 86 0 0 1 42 124C51 119.5 62 117 76 117C96 117 110 124 128 132C144 139 159 146.4 175 147C189 147.5 207 143 213.5 133A86 86 0 0 1 204.1 164C165 169 128 141 82 130C66 126.2 53 134 45.4 148Z"/>
-  <path fill="url(#left)" d="M8 116A120.92 120.92 0 0 0 40 184C65 211.5 96 230 132 248H64A56 56 0 0 1 8 192Z"/>
-  <path fill="url(#base)" d="M248 116V192A56 56 0 0 1 192 248H128C91 238 61 215 40 184A120.92 120.92 0 0 0 248 116Z"/>
+  <g stroke-width="4" stroke-linejoin="round">
+    <path fill="url(#top)" stroke="url(#top)" d="M144 8H192A56 56 0 0 1 248 64V75C248 95 230 106.7 213.8 118.3C201.9 126.8 193.5 131.5 177.5 131.5C162.1 131.5 148.1 125 131.1 117.2C120.9 112.6 111.1 107.8 100.6 104.8L128 60V24A16 16 0 0 1 144 8Z"/>
+    <path fill="url(#arc)" d="M41 110.8A88 88 0 0 1 211.55 96.37A2 2 0 0 1 208.26 98.44C196.2 86.8 172.5 80 148 81C131.5 81.7 113 91 102.6 107.5C94.95 105.1 87.05 103.5 78.5 103.5C64.4 103.5 53.8 107.15 44.1 112.8A2 2 0 0 1 41 110.8Z"/>
+    <path fill="url(#bowl)" stroke="url(#bowl)" d="M45.4 148A86 86 0 0 0 204.1 164C165 160 128 132 82 123C66 121 54 128 45.4 148Z"/>
+    <path fill="url(#band)" d="M40.2 129.83A2 2 0 0 1 41.04 128.07C53 119.4 62 114.5 78.5 114.5C94.5 114.5 108.7 121.25 125.7 129C142.7 136.75 158.5 144.5 177.5 144.5C191.6 144.5 202.2 140.85 211.9 135.2A2 2 0 0 1 215 137.2A88 88 0 0 1 205.86 165C166 171 127.5 143 81.5 132C67 128.5 54 136 43.8 149.5A88 88 0 0 1 40.2 129.83Z"/>
+    <path fill="url(#left)" stroke="url(#left)" d="M8 116A120.92 120.92 0 0 0 40 184C65 211.5 96 230 132 248H64A56 56 0 0 1 8 192Z"/>
+    <path fill="url(#base)" d="M250 116V192A58 58 0 0 1 192 250H128C91 239.5 61 213.5 41.46 182.63A118.92 118.92 0 0 0 246.02 115.75A2 2 0 0 1 250 116Z"/>
+  </g>
 </svg>

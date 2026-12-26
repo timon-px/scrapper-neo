@@ -1,38 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="150" y1="8" x2="204" y2="128">
-      <stop offset="0" stop-color="#17304f"/>
-      <stop offset=".45" stop-color="#265f98"/>
-      <stop offset="1" stop-color="#4fb3da"/>
+      <stop offset="0" stop-color="#1f5fa8"/>
+      <stop offset=".5" stop-color="#2a82c4"/>
+      <stop offset="1" stop-color="#3fb0d8"/>
     </linearGradient>
     <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="45" y1="114" x2="190" y2="74">
-      <stop offset="0" stop-color="#1d4170"/>
-      <stop offset="1" stop-color="#122339"/>
+      <stop offset="0" stop-color="#1f559a"/>
+      <stop offset="1" stop-color="#1b4680"/>
     </linearGradient>
-    <linearGradient id="bowl" gradientUnits="userSpaceOnUse" x1="107" y1="104" x2="146" y2="210">
-      <stop offset="0" stop-color="#1a4474"/>
-      <stop offset=".35" stop-color="#2e7bb0"/>
-      <stop offset=".7" stop-color="#42abd2"/>
-      <stop offset="1" stop-color="#66d8f7"/>
+    <linearGradient id="bowl" gradientUnits="userSpaceOnUse" x1="107" y1="120" x2="140" y2="206">
+      <stop offset="0" stop-color="#2480bf"/>
+      <stop offset="1" stop-color="#30abd0"/>
     </linearGradient>
-    <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="60" y1="106" x2="200" y2="159">
-      <stop offset="0" stop-color="#16304f"/>
-      <stop offset="1" stop-color="#2f6ca4"/>
-    </linearGradient>
-    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="14" y1="116" x2="82" y2="262">
-      <stop offset="0" stop-color="#17294a"/>
-      <stop offset=".5" stop-color="#22497a"/>
-      <stop offset="1" stop-color="#4596c8"/>
-    </linearGradient>
-    <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="248" y1="120" x2="120" y2="240">
-      <stop offset="0" stop-color="#1d4170"/>
-      <stop offset="1" stop-color="#122339"/>
+    <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="20" y1="240" x2="240" y2="160">
+      <stop offset="0" stop-color="#3a8fd0"/>
+      <stop offset="1" stop-color="#1f559a"/>
     </linearGradient>
   </defs>
-  <path fill="url(#top)" d="M128 8H192A56 56 0 0 1 248 64V83C248 112 218 131 180 131C160 131 146 124 128 116C118.4 111.8 109.2 107.5 99.9 104.5L128 60Z"/>
-  <path fill="url(#arc)" d="M42.5 115A86 86 0 0 1 210.9 101C199 86.5 172 78 148 79C130 79.7 111 89 99.9 104.5C93.6 102.6 87.4 101.2 81 101C67 100.5 49 105 42.5 115Z"/>
-  <path fill="url(#bowl)" d="M45.4 148A86 86 0 0 0 204.1 164C165 160 128 132 82 123C66 121 54 128 45.4 148Z"/>
-  <path fill="url(#band)" d="M45.4 148A86 86 0 0 1 42 124C51 119.5 62 117 76 117C96 117 110 124 128 132C144 139 159 146.4 175 147C189 147.5 207 143 213.5 133A86 86 0 0 1 204.1 164C165 169 128 141 82 130C66 126.2 53 134 45.4 148Z"/>
-  <path fill="url(#left)" d="M8 116A120.92 120.92 0 0 0 40 184C65 211.5 96 230 132 248H64A56 56 0 0 1 8 192Z"/>
-  <path fill="url(#base)" d="M248 116V192A56 56 0 0 1 192 248H128C91 238 61 215 40 184A120.92 120.92 0 0 0 248 116Z"/>
+  <path fill="url(#top)" d="M146 6H192A58 58 0 0 1 250 64V75C250 95 229 104.7 210.3 117.8C199.6 125.3 192 129 177.5 129C162.8 129 149.15 122.65 132.15 114.9C122.8 110.6 113.7 106.3 104 103.2L126 62V26A20 20 0 0 1 146 6Z"/>
+  <path fill="url(#arc)" d="M49.75 99.4A82 82 0 0 1 205.6 97.5A2 2 0 0 1 202.6 99.4C191 88 171 82 148 82C132 82.7 114 88 104 103.2C96 100.7 87.6 99 78.5 99C68.5 99 61 100.6 53.8 103.2A3 3 0 0 1 49.75 99.4Z"/>
+  <path fill="url(#bowl)" stroke="url(#bowl)" stroke-width="6" stroke-linejoin="round" d="M49.3 131.3C58.5 125.3 64.6 122 78.5 122C92.4 122 105.6 128 122.6 135.8C139.6 143.55 156.4 152 177.5 152C187 152 195.4 150.3 203.2 147.6A79 79 0 0 1 49.3 131.3Z"/>
+  <path fill="url(#base)" d="M250 131V192A58 58 0 0 1 192 250H64A58 58 0 0 1 6 192V131A3 3 0 0 1 11.7 130.4A119 119 0 0 0 244.3 130.4A3 3 0 0 1 250 131Z"/>
 </svg>

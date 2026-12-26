@@ -83,7 +83,8 @@ The logo is SVG. `pnpm --filter @scrapper/desktop icons` renders the app icons f
 `apps/desktop/build/icon.svg`: `build/icon.png` (1024 px, Windows .ico), `build/icon-mac.png` (the
 logo on a white tile on Apple's icon grid; electron-builder makes the .icns from it) and the Linux icon
 set `build/icons/` (16 to 512 px; CI checks the installed deb has it).
-The sidebar shows the same logo, `src/renderer/features/shell/logo.svg`, in both themes.
+The sidebar shows the small version of the logo, `src/renderer/features/shell/logo.svg`, in both
+themes; every app icon uses the standard version.
 
 **CI.** `.github/workflows/ci.yml` runs one job per OS (Ubuntu, Windows, macOS): lint,
 typecheck, format, tests with coverage, build, E2E and the packaged smoke test, plus the audit and
