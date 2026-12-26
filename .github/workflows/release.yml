@@ -123,8 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-15 as in ci.yml.
-        os: [windows-latest, macos-15, ubuntu-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
