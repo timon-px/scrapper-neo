@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, vi } from 'vitest';
+import '../../src/renderer/lib/i18n';
 
 // jsdom gaps used by Radix, cmdk and the shell.
 // Always stub: jsdom reports a 1024 px window, which would put the shell in its narrow layout.

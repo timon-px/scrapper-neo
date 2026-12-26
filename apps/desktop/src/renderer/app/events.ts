@@ -12,6 +12,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { notify } from '../components/ui/toast';
 import { ApiError, call, subscribe } from '../lib/api';
+import { errorText, i18n } from '../lib/i18n';
 import { keys } from '../lib/queries';
 import { useUi } from '../lib/store';
 
@@ -28,7 +29,7 @@ export async function openFolder(path: string | undefined): Promise<void> {
     await call('app.openPath', { path });
   } catch (e) {
     // JOB-7: the main process answers NOT_FOUND with "This folder was moved or deleted."
-    notify.error(e instanceof ApiError ? e.message : "The folder couldn't be opened.");
+    notify.error(e instanceof ApiError ? e.message : i18n.t('common.folderNotOpened'));
   }
 }
 
@@ -37,7 +38,7 @@ export async function revealItem(path: string): Promise<void> {
   try {
     await call('app.showItemInFolder', { path });
   } catch (e) {
-    notify.error(e instanceof ApiError ? e.message : "The file couldn't be shown.");
+    notify.error(e instanceof ApiError ? e.message : i18n.t('jobTabs.revealFailed'));
   }
 }
 
@@ -66,7 +67,7 @@ export async function openPreview(jobId: string, ordinal = 0): Promise<void> {
   try {
     await call('preview.open', { jobId, ordinal });
   } catch (e) {
-    notify.error(e instanceof ApiError ? e.message : "The preview couldn't be opened.");
+    notify.error(e instanceof ApiError ? e.message : i18n.t('events.previewFailed'));
   }
 }
 
@@ -96,16 +97,18 @@ export async function installUpdate(): Promise<void> {
   try {
     await call('updates.install');
   } catch (e) {
-    notify.error(e instanceof ApiError ? e.message : "The update couldn't be installed.");
+    notify.error(e instanceof ApiError ? e.message : i18n.t('events.installFailed'));
   }
 }
 
 /** REL-4: "Update ready — Restart to install". */
 export function showUpdateReady(u: UpdateState): void {
-  notify.success('Update ready', {
+  notify.success(i18n.t('events.updateReady'), {
     id: 'update-ready',
-    ...(u.version ? { description: `Version ${u.version} has been downloaded.` } : {}),
-    action: { label: 'Restart to install', onClick: () => void installUpdate() },
+    ...(u.version
+      ? { description: i18n.t('events.updateDownloaded', { version: u.version }) }
+      : {}),
+    action: { label: i18n.t('update.restart'), onClick: () => void installUpdate() },
   });
 }
 
@@ -119,22 +122,22 @@ export function canPreview(job: Pick<JobDTO, 'type' | 'status' | 'outputDir'>): 
 
 /** JOB-6 renderer side: one toast per finished job, unless `afterJob` is `nothing`. */
 export function finishToast(job: JobDTO, deps: EventDeps): void {
-  const what = job.type === 'scrape' ? 'Capture' : 'Uniqueize';
-  const details = { label: 'Details', onClick: () => deps.openJob(job.id) };
+  const what = job.type === 'scrape' ? 'capture' : 'uniqueize';
+  const details = { label: i18n.t('events.details'), onClick: () => deps.openJob(job.id) };
   const folder = hasJobFolder(job)
-    ? { label: 'Open folder', onClick: () => void openJobFolder(job) }
+    ? { label: i18n.t('settings.general.afterJobOpen'), onClick: () => void openJobFolder(job) }
     : undefined;
   const id = `job-${job.id}`;
   switch (job.status) {
     case 'succeeded':
-      notify.success(`${what} finished`, {
+      notify.success(i18n.t(`notifications.${what}Finished`), {
         id,
         description: job.title,
         ...(folder ? { action: folder, secondary: details } : { action: details }),
       });
       return;
     case 'partial':
-      notify.warning(`${what} finished with problems`, {
+      notify.warning(i18n.t(`notifications.${what}Problems`), {
         id,
         description: job.title,
         action: details,
@@ -142,9 +145,9 @@ export function finishToast(job: JobDTO, deps: EventDeps): void {
       });
       return;
     case 'failed':
-      notify.error(`${what} failed`, {
+      notify.error(i18n.t(`notifications.${what}Failed`), {
         id,
-        description: job.error?.message ?? job.title,
+        description: job.error ? errorText(job.error) : job.title,
         action: details,
       });
       return;

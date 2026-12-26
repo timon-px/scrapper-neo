@@ -11,10 +11,12 @@ import { Tabs } from '../../components/ui/tabs';
 import { notify } from '../../components/ui/toast';
 import { canPreview, openFolder, usePreviewOpener } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
-import { formatBytes } from '../../lib/format';
+import { formatBytes, formatNumber, formatTime } from '../../lib/format';
+import { i18n, issueText } from '../../lib/i18n';
 import { useJobAssets, useJobLogs } from '../../lib/queries';
 import { cn } from '../../lib/utils';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 const ACTIVE = new Set(['queued', 'running', 'awaiting_capture']);
 
@@ -22,16 +24,17 @@ type TabId = 'outputs' | 'assets' | 'log';
 
 const reveal = (path: string) =>
   void call('app.showItemInFolder', { path }).catch((e: unknown) =>
-    notify.error(e instanceof ApiError ? e.message : "The file couldn't be shown."),
+    notify.error(e instanceof ApiError ? e.message : i18n.t('jobTabs.revealFailed')),
   );
 
 export function JobTabs({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<TabId>('outputs');
   const isScrape = job.type === 'scrape';
   const tabs = [
     {
       value: 'outputs' as const,
-      label: isScrape ? 'Pages' : 'Sites',
+      label: isScrape ? t('job.tiles.pages') : t('uniqueize.sites'),
       count: outputs.length,
       content: isScrape ? (
         <PagesTable job={job} outputs={outputs} />
@@ -40,11 +43,11 @@ export function JobTabs({ job, outputs }: { job: JobDTO; outputs: JobOutput[] })
       ),
     },
     ...(isScrape
-      ? [{ value: 'assets' as const, label: 'Assets', content: <AssetsTab job={job} /> }]
+      ? [{ value: 'assets' as const, label: t('jobTabs.assets'), content: <AssetsTab job={job} /> }]
       : []),
-    { value: 'log' as const, label: 'Log', content: <LogTab job={job} /> },
+    { value: 'log' as const, label: t('jobTabs.log'), content: <LogTab job={job} /> },
   ];
-  return <Tabs aria-label="Job details" value={tab} onValueChange={setTab} tabs={tabs} />;
+  return <Tabs aria-label={t('jobTabs.label')} value={tab} onValueChange={setTab} tabs={tabs} />;
 }
 
 const OUTPUT_TONE: Record<JobOutput['status'], Tone> = {
@@ -52,11 +55,7 @@ const OUTPUT_TONE: Record<JobOutput['status'], Tone> = {
   failed: 'danger',
   skipped: 'neutral',
 };
-const OUTPUT_LABEL: Record<JobOutput['status'], string> = {
-  ok: 'Saved',
-  failed: 'Failed',
-  skipped: 'Skipped',
-};
+const outputLabel = (status: JobOutput['status']) => i18n.t(`jobTabs.output.${status}`);
 
 const isZip = (p: string) => /\.zip$/i.test(p);
 
@@ -69,21 +68,22 @@ function NoRows({ text }: { text: string }) {
 }
 
 function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const { t } = useTranslation();
   const previews = usePreviewOpener();
   const preview = canPreview(job);
-  if (!outputs.length) return <NoRows text="No pages yet." />;
+  if (!outputs.length) return <NoRows text={t('jobTabs.noPages')} />;
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface">
       <Table className="table-fixed">
         <THead>
           <tr>
             <Th className="w-12">#</Th>
-            <Th className="w-[22%]">File</Th>
-            <Th>Source URL</Th>
-            <Th className="w-28">Status</Th>
-            <Th className="w-24 text-right">Size</Th>
+            <Th className="w-[22%]">{t('jobTabs.file')}</Th>
+            <Th>{t('jobTabs.sourceUrl')}</Th>
+            <Th className="w-36">{t('history.columns.status')}</Th>
+            <Th className="w-24 text-end">{t('job.tiles.size')}</Th>
             <Th className="w-20">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t('history.columns.actions')}</span>
             </Th>
           </tr>
         </THead>
@@ -98,9 +98,9 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                 {o.source}
               </Td>
               <Td>
-                <Badge tone={OUTPUT_TONE[o.status]}>{OUTPUT_LABEL[o.status]}</Badge>
+                <Badge tone={OUTPUT_TONE[o.status]}>{outputLabel(o.status)}</Badge>
               </Td>
-              <Td className="tabular text-right text-muted">
+              <Td className="tabular text-end text-muted">
                 {o.bytes !== undefined ? formatBytes(o.bytes) : '—'}
               </Td>
               <Td>
@@ -108,7 +108,7 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                   <span className="flex items-center">
                     {preview ? (
                       <IconButton
-                        label={`Preview ${baseName(o.path)}`}
+                        label={t('jobTabs.preview', { name: baseName(o.path) })}
                         icon={<Eye />}
                         size="sm"
                         loading={previews.isOpening(job.id, o.ordinal)}
@@ -116,7 +116,7 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                       />
                     ) : null}
                     <IconButton
-                      label={`Reveal ${baseName(o.path)}`}
+                      label={t('jobTabs.reveal', { name: baseName(o.path) })}
                       icon={<FolderSearch />}
                       size="sm"
                       onClick={() => reveal(o.path)}
@@ -134,22 +134,23 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
 
 /** Each site of a uniqueize job and the copy made from it. */
 function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const { t } = useTranslation();
   const previews = usePreviewOpener();
   const inputs = 'sources' in job.input ? job.input.sources : [];
   const bySource = new Map(outputs.map((o) => [o.source, o]));
   const running = ACTIVE.has(job.status);
-  if (!inputs.length) return <NoRows text="No sites." />;
+  if (!inputs.length) return <NoRows text={t('jobTabs.noSites')} />;
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-      <Table className="table-fixed" aria-label="Sites">
+      <Table className="table-fixed" aria-label={t('uniqueize.sites')}>
         <THead>
           <tr>
-            <Th className="w-[34%]">Site</Th>
-            <Th>Unique copy</Th>
-            <Th className="w-24 text-right">Size</Th>
-            <Th className="w-28">Status</Th>
+            <Th className="w-[34%]">{t('jobTabs.site')}</Th>
+            <Th>{t('jobTabs.copy')}</Th>
+            <Th className="w-24 text-end">{t('job.tiles.size')}</Th>
+            <Th className="w-36">{t('history.columns.status')}</Th>
             <Th className="w-24">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t('history.columns.actions')}</span>
             </Th>
           </tr>
         </THead>
@@ -181,29 +182,31 @@ function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                   ) : o?.error ? (
                     // A failed site has no copy: its reason takes the place.
                     <TruncatedText className="block text-danger" data-selectable>
-                      {o.error}
+                      {issueText(o.error)}
                     </TruncatedText>
                   ) : (
                     <span className="text-muted">
-                      {o ? '—' : running ? 'Waiting…' : 'Not processed'}
+                      {o ? '—' : running ? t('jobTabs.waiting') : t('jobTabs.notProcessed')}
                     </span>
                   )}
                 </Td>
-                <Td className="tabular text-right text-muted">
+                <Td className="tabular text-end text-muted">
                   {o?.bytes !== undefined ? formatBytes(o.bytes) : '—'}
                 </Td>
                 <Td>
                   {o ? (
-                    <Badge tone={OUTPUT_TONE[o.status]}>{OUTPUT_LABEL[o.status]}</Badge>
+                    <Badge tone={OUTPUT_TONE[o.status]}>{outputLabel(o.status)}</Badge>
                   ) : (
-                    <Badge tone="neutral">{running ? 'Pending' : 'Skipped'}</Badge>
+                    <Badge tone="neutral">
+                      {running ? t('jobTabs.asset.pending') : t('jobTabs.output.skipped')}
+                    </Badge>
                   )}
                 </Td>
                 <Td className="px-2">
                   {o?.status === 'ok' ? (
                     <span className="flex items-center justify-end">
                       <IconButton
-                        label={`Preview ${copy}`}
+                        label={t('jobTabs.preview', { name: copy })}
                         icon={<Eye />}
                         size="sm"
                         loading={previews.isOpening(job.id, o.ordinal)}
@@ -211,14 +214,14 @@ function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                       />
                       {zip ? (
                         <IconButton
-                          label={`Show ${copy} in its folder`}
+                          label={t('jobTabs.showInFolder', { name: copy })}
                           icon={<FolderSearch />}
                           size="sm"
                           onClick={() => reveal(o.path)}
                         />
                       ) : (
                         <IconButton
-                          label={`Open ${copy}`}
+                          label={t('jobTabs.open', { name: copy })}
                           icon={<FolderOpen />}
                           size="sm"
                           onClick={() => void openFolder(o.path)}
@@ -242,21 +245,18 @@ const ASSET_TONE: Record<AssetStatus, Tone> = {
   skipped: 'neutral',
   pending: 'info',
 };
-const ASSET_LABEL: Record<AssetStatus, string> = {
-  downloaded: 'Downloaded',
-  failed: 'Failed',
-  skipped: 'Kept remote',
-  pending: 'Pending',
-};
-const TYPE_LABEL: Record<AssetType, string> = {
-  stylesheet: 'Stylesheet',
-  script: 'Script',
-  image: 'Image',
-  font: 'Font',
-  video: 'Video',
-  audio: 'Audio',
-  asset: 'Other',
-};
+const assetLabel = (status: AssetStatus) => i18n.t(`jobTabs.asset.${status}`);
+const ASSET_TYPES: readonly AssetType[] = [
+  'stylesheet',
+  'script',
+  'image',
+  'font',
+  'video',
+  'audio',
+  'asset',
+];
+const typeLabel = (type: AssetType) =>
+  ASSET_TYPES.includes(type) ? i18n.t(`jobTabs.types.${type}`) : type;
 const ORDER: Record<AssetStatus, number> = { failed: 0, pending: 1, downloaded: 2, skipped: 3 };
 
 export function sortAssets(items: JobAsset[]): JobAsset[] {
@@ -264,6 +264,7 @@ export function sortAssets(items: JobAsset[]): JobAsset[] {
 }
 
 function AssetsTab({ job }: { job: JobDTO }) {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<'all' | AssetStatus>('all');
   const [type, setType] = useState<'all' | AssetType>('all');
   const [q, setQ] = useState('');
@@ -284,43 +285,43 @@ function AssetsTab({ job }: { job: JobDTO }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input
-          aria-label="Search assets"
-          placeholder="Search URLs"
+          aria-label={t('jobTabs.searchAssets')}
+          placeholder={t('jobTabs.searchUrls')}
           leadingIcon={<Search />}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className="w-64"
         />
         <Select
-          aria-label="Status"
+          aria-label={t('history.status')}
           className="w-40"
           value={status}
           onValueChange={setStatus}
           options={[
-            { value: 'all', label: 'All statuses' },
-            { value: 'failed', label: 'Failed' },
-            { value: 'downloaded', label: 'Downloaded' },
-            { value: 'skipped', label: 'Kept remote' },
-            { value: 'pending', label: 'Pending' },
+            { value: 'all', label: t('jobTabs.allStatuses') },
+            { value: 'failed', label: assetLabel('failed') },
+            { value: 'downloaded', label: assetLabel('downloaded') },
+            { value: 'skipped', label: assetLabel('skipped') },
+            { value: 'pending', label: assetLabel('pending') },
           ]}
         />
         <Select
-          aria-label="Type"
+          aria-label={t('history.type')}
           className="w-40"
           value={type}
           onValueChange={setType}
           options={[
-            { value: 'all', label: 'All types' },
-            ...Object.entries(TYPE_LABEL).map(([value, label]) => ({
-              value: value as AssetType,
-              label,
-            })),
+            { value: 'all', label: t('history.allTypes') },
+            ...ASSET_TYPES.map((value) => ({ value, label: typeLabel(value) })),
           ]}
         />
         {assets.data ? (
-          <span className="tabular ml-auto text-small text-muted">
-            {assets.data.counts.downloaded} downloaded · {assets.data.counts.failed} failed ·{' '}
-            {assets.data.counts.total} total
+          <span className="tabular ms-auto text-small text-muted">
+            {t('jobTabs.counts', {
+              downloaded: formatNumber(assets.data.counts.downloaded),
+              failed: formatNumber(assets.data.counts.failed),
+              total: formatNumber(assets.data.counts.total),
+            })}
           </span>
         ) : null}
       </div>
@@ -333,23 +334,29 @@ function AssetsTab({ job }: { job: JobDTO }) {
       ) : rows.length === 0 ? (
         <EmptyState
           icon={<Search />}
-          title={filtered ? 'No matching assets' : active ? 'No assets yet' : 'No assets'}
-          description={
-            filtered ? 'Try another search or filter.' : 'No assets were found on this page.'
+          title={
+            filtered
+              ? t('jobTabs.noMatch')
+              : active
+                ? t('jobTabs.noAssetsYet')
+                : t('jobTabs.noAssets')
           }
+          description={filtered ? t('jobTabs.noMatchHint') : t('jobTabs.noAssetsHint')}
         />
       ) : (
         <div className="max-h-[560px] overflow-auto rounded-lg border border-border bg-surface">
           <Table className="table-fixed">
             <THead>
               <tr>
-                <Th className="w-32">Status</Th>
-                <Th className="w-28">Type</Th>
+                <Th className="w-44">{t('history.columns.status')}</Th>
+                <Th className="w-28">{t('history.columns.type')}</Th>
                 <Th>URL</Th>
-                <Th className="w-[20%]">Local path</Th>
-                <Th className="w-16 text-right">HTTP</Th>
-                <Th className="hidden w-24 text-right min-[1000px]:table-cell">Size</Th>
-                <Th className="hidden w-[16%] min-[1000px]:table-cell">Error</Th>
+                <Th className="w-[20%]">{t('jobTabs.localPath')}</Th>
+                <Th className="w-16 text-end">HTTP</Th>
+                <Th className="hidden w-24 text-end min-[1000px]:table-cell">
+                  {t('job.tiles.size')}
+                </Th>
+                <Th className="hidden w-[16%] min-[1000px]:table-cell">{t('jobTabs.error')}</Th>
               </tr>
             </THead>
             <TBody>
@@ -357,9 +364,9 @@ function AssetsTab({ job }: { job: JobDTO }) {
                 const row = (
                   <Tr key={a.id} title={a.error}>
                     <Td>
-                      <Badge tone={ASSET_TONE[a.status]}>{ASSET_LABEL[a.status]}</Badge>
+                      <Badge tone={ASSET_TONE[a.status]}>{assetLabel(a.status)}</Badge>
                     </Td>
-                    <Td className="text-muted">{TYPE_LABEL[a.type] ?? a.type}</Td>
+                    <Td className="text-muted">{typeLabel(a.type)}</Td>
                     <Td className="font-mono text-code" title={a.url}>
                       {a.url}
                     </Td>
@@ -368,13 +375,13 @@ function AssetsTab({ job }: { job: JobDTO }) {
                     </Td>
                     <Td
                       className={cn(
-                        'tabular text-right',
+                        'tabular text-end',
                         (a.httpStatus ?? 0) >= 400 && 'text-danger',
                       )}
                     >
                       {a.httpStatus ?? '—'}
                     </Td>
-                    <Td className="tabular hidden text-right text-muted min-[1000px]:table-cell">
+                    <Td className="tabular hidden text-end text-muted min-[1000px]:table-cell">
                       {a.bytes !== undefined ? formatBytes(a.bytes) : '—'}
                     </Td>
                     <Td className="hidden text-danger min-[1000px]:table-cell" title={a.error}>
@@ -400,19 +407,20 @@ const LEVEL_CLASS: Record<string, string> = {
 };
 
 function LogTab({ job }: { job: JobDTO }) {
+  const { t } = useTranslation();
   const logs = useJobLogs(job.id);
   if (logs.isPending) return <Skeleton className="h-48" />;
-  if (!logs.data?.length) return <NoRows text="No log entries." />;
+  if (!logs.data?.length) return <NoRows text={t('jobTabs.noLog')} />;
   return (
     <div
       role="log"
-      aria-label="Job log"
+      aria-label={t('jobTabs.logLabel')}
       data-selectable
       className="max-h-[480px] overflow-auto rounded-lg border border-border bg-surface p-3 font-mono text-code"
     >
       {logs.data.map((l) => (
         <div key={l.id} className="flex gap-3 whitespace-pre-wrap">
-          <span className="tabular shrink-0 text-muted">{new Date(l.ts).toLocaleTimeString()}</span>
+          <span className="tabular shrink-0 text-muted">{formatTime(l.ts)}</span>
           <span className={cn('w-11 shrink-0 uppercase', LEVEL_CLASS[l.level])}>{l.level}</span>
           <span className="min-w-0 break-all text-fg">{l.message}</span>
         </div>

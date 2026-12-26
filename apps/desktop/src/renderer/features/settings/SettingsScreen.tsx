@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Page, PageHeader } from '../../components/ui/misc';
 import { Select } from '../../components/ui/select';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS, settingsLabel } from '../../lib/nav';
@@ -27,6 +28,7 @@ const SECTIONS: Record<string, () => ReactNode> = {
 
 /** PART 9 §6.6 Settings: section nav on the left (a select below 960 px), content on the right. */
 export function SettingsScreen({ section }: { section: string }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -37,15 +39,16 @@ export function SettingsScreen({ section }: { section: string }) {
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const label = settingsLabel(section) ?? section;
+  const key = settingsLabel(section);
+  const label = key ? t(key) : section;
   const render = SECTIONS[section] ?? SECTIONS.general!;
 
   return (
     <Page>
-      <PageHeader title="Settings" />
+      <PageHeader title={t('nav.settings')} />
       <div className="flex gap-8 max-[960px]:flex-col max-[960px]:gap-4">
         <nav
-          aria-label="Settings sections"
+          aria-label={t('settings.sectionsNav')}
           // Stays in view while a long section scrolls.
           className="sticky top-6 flex w-[200px] shrink-0 flex-col gap-5 self-start max-[960px]:hidden min-[1100px]:top-8"
         >
@@ -55,7 +58,7 @@ export function SettingsScreen({ section }: { section: string }) {
                 id={`settings-group-${group}`}
                 className="px-2.5 pb-1 text-caption font-semibold tracking-wider text-muted uppercase"
               >
-                {group}
+                {t(`settings.groups.${group}`)}
               </p>
               <ul aria-labelledby={`settings-group-${group}`} className="flex flex-col gap-0.5">
                 {SETTINGS_SECTIONS.filter((s) => s.group === group).map((s) => (
@@ -69,7 +72,7 @@ export function SettingsScreen({ section }: { section: string }) {
                         s.id === section && 'bg-surface-2 font-medium text-fg',
                       )}
                     >
-                      {s.label}
+                      {t(s.label)}
                     </Link>
                   </li>
                 ))}
@@ -79,7 +82,7 @@ export function SettingsScreen({ section }: { section: string }) {
         </nav>
         <div className="min-[961px]:hidden">
           <Select
-            aria-label="Settings section"
+            aria-label={t('settings.sectionSelect')}
             className="w-60"
             value={section}
             onValueChange={(v) =>
@@ -87,8 +90,8 @@ export function SettingsScreen({ section }: { section: string }) {
             }
             options={SETTINGS_SECTIONS.map((s) => ({
               value: s.id,
-              label: s.label,
-              group: s.group,
+              label: t(s.label),
+              group: t(`settings.groups.${s.group}`),
             }))}
           />
         </div>
@@ -105,7 +108,7 @@ export function SettingsScreen({ section }: { section: string }) {
               )}
             >
               <Check aria-hidden className="size-3.5" />
-              {saved ? 'Saved' : ''}
+              {saved ? t('settings.saved') : ''}
             </span>
           </div>
           <SavedContext.Provider value={markSaved}>

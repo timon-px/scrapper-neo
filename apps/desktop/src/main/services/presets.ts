@@ -2,11 +2,12 @@ import {
   BUILTIN_PRESET_NAME,
   builtinPresetId,
   defaultPresetOptions,
+  type JobType,
+  message,
+  type Preset,
   sameOptions,
   ScrapeOptions,
   UniqueizeOptions,
-  type JobType,
-  type Preset,
 } from '@scrapper/contracts';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db';
@@ -20,7 +21,7 @@ export interface PresetDeps {
 }
 
 export const DUPLICATE_PRESET = 'A preset with this name already exists';
-export const BUILTIN_LOCKED = "The Default preset can't be changed. Duplicate it to make your own.";
+export const BUILTIN_LOCKED = message('errors.builtinPresetLocked');
 
 const JOB_TYPES = ['scrape', 'uniqueize'] as const;
 const optionsSchema = (type: JobType) => (type === 'scrape' ? ScrapeOptions : UniqueizeOptions);
@@ -113,7 +114,7 @@ export class PresetService {
   private validOptions(type: JobType, options: unknown): Preset['options'] {
     const parsed = optionsSchema(type).safeParse(options);
     if (!parsed.success) {
-      fail('VALIDATION_ERROR', 'These options are not valid for this preset type.', {
+      fail('VALIDATION_ERROR', message('errors.presetOptionsInvalid'), {
         issues: zodIssues(parsed.error.issues).map((i) => ({ ...i, path: ['options', ...i.path] })),
       });
     }
@@ -122,7 +123,7 @@ export class PresetService {
 
   private row(id: string): PresetRow {
     const r = this.db.select().from(presets).where(eq(presets.id, id)).get();
-    if (!r) fail('NOT_FOUND', 'This preset no longer exists.');
+    if (!r) fail('NOT_FOUND', message('errors.presetGone'));
     return r;
   }
 
@@ -224,7 +225,7 @@ export class PresetService {
 
   /** Deleting the starting preset makes new jobs start with the built-in one again. */
   delete(id: string): void {
-    if (builtinType(id)) fail('CONFLICT', "The Default preset can't be deleted.");
+    if (builtinType(id)) fail('CONFLICT', message('errors.defaultPresetDelete'));
     this.row(id);
     this.db.delete(presets).where(eq(presets.id, id)).run();
   }

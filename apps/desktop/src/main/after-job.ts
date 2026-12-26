@@ -1,4 +1,5 @@
 import { jobFolderTarget, type JobDTO, type JobOutput, type Settings } from '@scrapper/contracts';
+import { errorText, t } from './i18n';
 
 const FINISHED = new Set(['succeeded', 'partial', 'failed']);
 
@@ -18,12 +19,23 @@ export interface AfterJobDeps {
 
 /** Notification copy for a finished job (JOB-6). */
 export function notificationFor(job: JobDTO): { title: string; body: string } {
-  const what = job.type === 'scrape' ? 'Capture' : 'Uniqueize';
-  if (job.status === 'succeeded') return { title: `${what} finished`, body: job.title };
-  if (job.status === 'partial') {
-    return { title: `${what} finished with problems`, body: job.title };
+  const scrape = job.type === 'scrape';
+  if (job.status === 'succeeded') {
+    return {
+      title: scrape ? t('notifications.captureFinished') : t('notifications.uniqueizeFinished'),
+      body: job.title,
+    };
   }
-  return { title: `${what} failed`, body: job.error?.message ?? job.title };
+  if (job.status === 'partial') {
+    return {
+      title: scrape ? t('notifications.captureProblems') : t('notifications.uniqueizeProblems'),
+      body: job.title,
+    };
+  }
+  return {
+    title: scrape ? t('notifications.captureFailed') : t('notifications.uniqueizeFailed'),
+    body: job.error ? errorText(job.error) : job.title,
+  };
 }
 
 /**

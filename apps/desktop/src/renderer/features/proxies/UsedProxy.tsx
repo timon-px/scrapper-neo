@@ -5,16 +5,21 @@ import {
   type ScrapeInput,
   type UsedProxy,
 } from '@scrapper/contracts';
+import { i18n } from '../../lib/i18n';
 import { useSettings } from '../../lib/queries';
 import { proxyOptionIcon } from '../../components/ui/flag';
 import { Tooltip } from '../../components/ui/tooltip';
 import { cn } from '../../lib/utils';
 import { proxyPlace } from './ProxySelect';
+import { useTranslation } from 'react-i18next';
 
 /** Shown for a capture whose proxy was not recorded (older captures) and is no longer saved. */
 const UNRECORDED: UsedProxy = { name: 'Saved proxy', protocol: 'http', host: '', port: 1 };
-const UNRECORDED_TEXT =
-  'This capture went through a saved proxy that has since been deleted; captures made before 2.0.5 did not record which.';
+
+/** A proxy's name, with the placeholder for an unrecorded one in the interface language. */
+function nameOf(proxy: UsedProxy): string {
+  return proxy === UNRECORDED ? i18n.t('usedProxy.unrecordedName') : proxyLabel(proxy);
+}
 
 /**
  * The proxy of a job: the one it recorded or, for a capture made before captures recorded it,
@@ -30,9 +35,13 @@ export function useJobProxy(job: JobDTO): UsedProxy | undefined {
 
 /** "Through Office · http://host:port · Frankfurt, Germany", or how a direct capture connected. */
 export function usedProxyText(proxy: UsedProxy | undefined): string {
-  if (!proxy) return 'Connected directly, without a proxy';
-  if (proxy === UNRECORDED) return UNRECORDED_TEXT;
-  return [`Through ${proxyLabel(proxy)}`, proxyAddress(proxy), proxyPlace(proxy)]
+  if (!proxy) return i18n.t('usedProxy.direct');
+  if (proxy === UNRECORDED) return i18n.t('usedProxy.unrecorded');
+  return [
+    i18n.t('usedProxy.through', { name: nameOf(proxy) }),
+    proxyAddress(proxy),
+    proxyPlace(proxy),
+  ]
     .filter(Boolean)
     .join(' · ');
 }
@@ -53,6 +62,7 @@ export function UsedProxyTag({
   compact?: boolean;
   className?: string;
 }) {
+  const { t } = useTranslation();
   if (!proxy && !direct) return null;
   return (
     <Tooltip content={usedProxyText(proxy)}>
@@ -62,10 +72,15 @@ export function UsedProxyTag({
       >
         {proxyOptionIcon(proxy ? (proxy.location?.country ?? '') : null)}
         <span className={compact ? 'sr-only' : 'truncate'}>
-          <span className="sr-only">Proxy: </span>
-          {proxy ? proxyLabel(proxy) : 'No proxy'}
+          <span className="sr-only">{t('usedProxy.label')} </span>
+          {proxy ? nameOf(proxy) : t('proxySelect.none')}
         </span>
       </span>
     </Tooltip>
   );
+}
+
+/** "Office · http://host:port · Frankfurt, Germany": a recorded proxy, for the copied summary. */
+export function usedProxyDetails(proxy: UsedProxy): string {
+  return [nameOf(proxy), proxyAddress(proxy), proxyPlace(proxy)].filter(Boolean).join(' · ');
 }

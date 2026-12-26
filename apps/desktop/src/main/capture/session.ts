@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 import {
-  MAX_SNAPSHOTS,
   type CaptureNotice,
   type CaptureSnapshotResult,
   type CaptureState,
   type DocInput,
+  MAX_SNAPSHOTS,
+  message,
+  type Message,
   type SnapshotInfo,
 } from '@scrapper/contracts';
 import { fail } from '../errors';
+import { messageText } from '../i18n';
 import { parseSnapshot, snapshotScript, type RawSnapshot } from './script';
 
 /** The page view as the session sees it (Electron `webContents` in production). */
@@ -143,11 +146,12 @@ export class CaptureSession {
     this.deps.onState(this.state());
   }
 
-  private notice(tone: CaptureNotice['tone'], message: string, captured?: boolean): void {
+  /** A toolbar notice in the app's language (the toolbar shows it as it is). */
+  private notice(tone: CaptureNotice['tone'], text: Message, captured?: boolean): void {
     this.deps.onNotice({
       jobId: this.deps.jobId,
       tone,
-      message,
+      message: messageText(text),
       ...(captured ? { captured } : {}),
     });
   }
@@ -163,39 +167,44 @@ export class CaptureSession {
 
   private async takeSnapshot(): Promise<CaptureSnapshotResult> {
     if (this.entries.length >= MAX_SNAPSHOTS) {
-      const message = `You've reached the limit of ${MAX_SNAPSHOTS} snapshots for one capture.`;
-      this.notice('error', message);
-      fail('LIMIT_EXCEEDED', message);
+      const text = message('captureWindow.notices.limit', { max: MAX_SNAPSHOTS });
+      this.notice('error', text);
+      fail('LIMIT_EXCEEDED', text);
     }
     if (this.failedUrl) {
-      const message = "Couldn't capture this page: it didn't load.";
-      this.notice('error', message);
-      fail('CONFLICT', message);
+      const text = message('captureWindow.notices.notLoaded');
+      this.notice('error', text);
+      fail('CONFLICT', text);
     }
 
     let raw: RawSnapshot;
     try {
       raw = parseSnapshot(await this.deps.page.run(snapshotScript(this.deps.computedStyles)));
     } catch (e) {
-      const reason = e instanceof Error && e.message ? e.message : 'unknown error';
-      const message = `Couldn't capture this page: ${reason}`;
+      const text =
+        e instanceof Error && e.message
+          ? message('captureWindow.notices.failed', { reason: e.message })
+          : message('captureWindow.notices.failedUnknown');
       this.deps.onError?.('Snapshot script failed', e);
-      this.notice('error', message);
-      fail('INTERNAL', message);
+      this.notice('error', text);
+      fail('INTERNAL', text);
     }
 
     const bytes = Buffer.byteLength(raw.html) + Buffer.byteLength(raw.styles ?? '');
     if (bytes > this.deps.maxDocumentBytes) {
-      const message = `This page is too large to capture (${sizeLabel(bytes)}; the limit is ${sizeLabel(this.deps.maxDocumentBytes)}).`;
-      this.notice('error', message);
-      fail('LIMIT_EXCEEDED', message);
+      const text = message('captureWindow.notices.tooLarge', {
+        size: sizeLabel(bytes),
+        limit: sizeLabel(this.deps.maxDocumentBytes),
+      });
+      this.notice('error', text);
+      fail('LIMIT_EXCEEDED', text);
     }
 
     const hash = createHash('sha256').update(raw.html).digest('hex');
     const existing = this.entries.findIndex((e) => e.hash === hash);
     if (existing >= 0) {
       this.captured = 'fresh';
-      this.notice('info', `Identical to snapshot ${existing + 1} — not added`);
+      this.notice('info', message('captureWindow.notices.identical', { number: existing + 1 }));
       this.emit();
       return { snapshot: { ...this.snapshots()[existing]!, duplicateOf: existing + 1 } };
     }
@@ -215,14 +224,14 @@ export class CaptureSession {
       .persist?.(entry.seq, { ...raw, hash })
       .catch((e: unknown) => this.deps.onError?.('Saving the snapshot to disk failed', e));
     const index = this.entries.length - 1;
-    this.notice('success', `Snapshot ${index + 1} captured`, true);
+    this.notice('success', message('captureWindow.notices.captured', { number: index + 1 }), true);
     this.emit();
     return { snapshot: this.snapshots()[index]! };
   }
 
   remove(index: number): SnapshotInfo[] {
     const [entry] = this.entries.splice(index, 1);
-    if (!entry) fail('NOT_FOUND', 'This snapshot no longer exists.');
+    if (!entry) fail('NOT_FOUND', message('errors.snapshotGone'));
     void this.deps
       .unpersist?.(entry.seq)
       .catch((e: unknown) => this.deps.onError?.('Removing the snapshot file failed', e));

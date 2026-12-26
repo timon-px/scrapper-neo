@@ -6,24 +6,28 @@ import type {
   ChannelInput,
   IpcOutputs,
 } from '@scrapper/contracts';
+import { errorText, issueText } from './i18n';
 
-/** An IPC call that returned `{ok:false}`. */
+/** An IPC call that returned `{ok:false}`; `message` is in the current language. */
 export class ApiError extends Error {
   readonly code: AppError['code'];
   readonly details: Record<string, unknown> | undefined;
 
   constructor(error: AppError) {
-    super(error.message);
+    super(errorText(error));
     this.name = 'ApiError';
     this.code = error.code;
     this.details = error.details;
   }
 
-  /** Field-level issues from a VALIDATION_ERROR. */
+  /** Field-level issues from a VALIDATION_ERROR, their messages in the current language. */
   get issues(): Array<{ path: Array<string | number>; message: string }> {
     const issues = this.details?.issues;
     return Array.isArray(issues)
-      ? (issues as Array<{ path: Array<string | number>; message: string }>)
+      ? (issues as Array<{ path: Array<string | number>; message: string }>).map((i) => ({
+          ...i,
+          message: issueText(i.message),
+        }))
       : [];
   }
 }

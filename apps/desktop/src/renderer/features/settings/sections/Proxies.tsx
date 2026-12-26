@@ -42,6 +42,7 @@ import { ImportProxiesDialog } from '../ImportProxiesDialog';
 import { ProxyDialog } from '../ProxyDialog';
 import { ProxyCheckResult, runCheck, type ProxyCheck } from '../ProxyTest';
 import { TruncatedText } from '../../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 /** Settings → Proxies: the saved proxies and the default one. */
 export function ProxiesSection() {
@@ -67,19 +68,20 @@ function ProxyRegion({
   /** The last check failed, so where it exits is unknown. */
   failed: boolean;
 }) {
+  const { t } = useTranslation();
   const cell = 'flex w-16 shrink-0 items-center gap-2 text-small';
   if (checking) {
     return (
       <span className={cn(cell, 'text-muted')}>
         <Spinner className="size-3.5" />
-        <span className="sr-only">Checking where it exits</span>
+        <span className="sr-only">{t('settings.proxies.checkingExit')}</span>
       </span>
     );
   }
   if (!location) {
     const why = failed
-      ? 'Where it exits is unknown: the last check failed.'
-      : 'Where it exits is unknown: test the proxy to find out.';
+      ? t('settings.proxies.exitUnknownFailed')
+      : t('settings.proxies.exitUnknown');
     return (
       <Tooltip content={why}>
         <span className={cn(cell, 'text-muted')}>
@@ -101,7 +103,9 @@ function ProxyRegion({
         <>
           {place}
           {location.ip ? <span className="block font-mono">{location.ip}</span> : null}
-          <span className="block opacity-70">Checked {checked}</span>
+          <span className="block opacity-70">
+            {t('settings.proxies.checked', { when: checked })}
+          </span>
         </>
       }
     >
@@ -113,7 +117,7 @@ function ProxyRegion({
         {/* The tooltip's details, for screen readers (the tooltip opens on hover). */}
         <span className="sr-only">
           {place}
-          {location.ip ? `, exit IP ${location.ip}` : ''}
+          {location.ip ? t('settings.proxies.exitIp', { ip: location.ip }) : ''}
         </span>
       </span>
     </Tooltip>
@@ -122,6 +126,7 @@ function ProxyRegion({
 
 /** Saved proxies: add (fields or a proxy string), edit, test, delete, and the default one. */
 function ProxyList() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const settings = useSettings();
   const [editing, setEditing] = useState<PublicProxy | null>(null);
@@ -200,7 +205,7 @@ function ProxyList() {
       qc.setQueryData(keys.settings, next);
       notify.success(done);
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The default proxy couldn't be changed.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.proxies.defaultFailed'));
       void refresh();
     }
   };
@@ -208,9 +213,9 @@ function ProxyList() {
   const remove = async (p: PublicProxy) => {
     try {
       await call('proxies.delete', { id: p.id });
-      notify.success('Proxy deleted', { description: proxyLabel(p) });
+      notify.success(t('settings.proxies.deleted'), { description: proxyLabel(p) });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The proxy couldn't be deleted.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.proxies.deleteFailed'));
     }
     setDeleting(null);
     void refresh();
@@ -221,15 +226,15 @@ function ProxyList() {
     const ids = bulk.map((p) => p.id);
     try {
       const { deleted } = await call('proxies.deleteMany', { ids });
-      notify.success(deleted === 1 ? '1 proxy deleted' : `${deleted} proxies deleted`);
+      notify.success(t('settings.proxies.deletedMany', { count: deleted }));
       setSelection(new Set());
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The proxies couldn't be deleted.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.proxies.deleteManyFailed'));
     }
     setBulk(null);
     void refresh();
   };
-  const plural = (n: number) => (n === 1 ? '1 proxy' : `${n} proxies`);
+  const plural = (n: number) => t('settings.proxies.count', { count: n });
   const bulkHasDefault = Boolean(bulk?.some((p) => p.id === net?.defaultProxyId));
 
   return (
@@ -237,8 +242,8 @@ function ProxyList() {
       {proxies.length ? (
         <SettingsGroup>
           <Field
-            label="Default proxy"
-            description="New captures start with it, and the text-rewrite service always uses it."
+            label={t('settings.proxies.default')}
+            description={t('settings.proxies.defaultHint')}
             className="w-72"
           >
             <ProxySelect
@@ -246,7 +251,9 @@ function ProxyList() {
               onValueChange={(v) =>
                 void setDefault(
                   v === NO_PROXY ? null : v,
-                  v === NO_PROXY ? 'No default proxy' : 'Default proxy changed',
+                  v === NO_PROXY
+                    ? t('settings.proxies.noDefault')
+                    : t('settings.proxies.defaultChanged'),
                 )
               }
               proxies={proxies}
@@ -261,18 +268,16 @@ function ProxyList() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 id="saved-proxies-title" className="text-body font-semibold text-fg">
-              Saved proxies
+              {t('settings.proxies.saved')}
             </h3>
-            <p className="text-small text-muted">
-              Pick one for each capture on the Capture screen.
-            </p>
+            <p className="text-small text-muted">{t('settings.proxies.savedHint')}</p>
           </div>
           <div className="flex shrink-0 gap-2">
             <Button icon={<ListPlus />} onClick={() => setImporting(true)}>
-              Import list…
+              {t('settings.proxies.importList')}
             </Button>
             <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>
-              Add proxy
+              {t('settings.proxies.add')}
             </Button>
           </div>
         </div>
@@ -280,21 +285,21 @@ function ProxyList() {
           <Skeleton className="h-11" />
         ) : proxies.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border-strong px-4 py-6 text-center text-body text-muted">
-            No proxies yet, so captures go direct. Add one, or import a list or a CSV export.
+            {t('settings.proxies.empty')}
           </p>
         ) : (
           <>
             <Input
-              aria-label="Search saved proxies"
+              aria-label={t('settings.proxies.search')}
               className="w-72"
-              placeholder="Search name, address, country…"
+              placeholder={t('settings.proxies.searchPlaceholder')}
               leadingIcon={<Search />}
               value={query}
               onChange={(e) => search(e.target.value)}
               trailing={
                 query ? (
                   <IconButton
-                    label="Clear search"
+                    label={t('settings.proxies.clearSearch')}
                     icon={<X />}
                     size="sm"
                     onClick={() => search('')}
@@ -304,9 +309,11 @@ function ProxyList() {
             />
             {matching.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-4 py-6 text-center">
-                <p className="text-body text-muted">No proxies match “{query.trim()}”.</p>
+                <p className="text-body text-muted">
+                  {t('settings.proxies.noMatch', { query: query.trim() })}
+                </p>
                 <Button size="sm" onClick={() => search('')}>
-                  Clear search
+                  {t('settings.proxies.clearSearch')}
                 </Button>
               </div>
             ) : (
@@ -315,7 +322,7 @@ function ProxyList() {
                     actions, in the same 40 px row so the list never moves. */}
                 <div className="flex h-10 items-center gap-3 border-b border-border bg-surface-2/60 px-3 text-small text-muted">
                   <Checkbox
-                    aria-label="Select all proxies on this page"
+                    aria-label={t('settings.proxies.selectPage')}
                     checked={
                       pageSelected === 0
                         ? false
@@ -332,8 +339,8 @@ function ProxyList() {
                   />
                   {selected.length ? (
                     <div role="status" className="flex min-w-0 flex-1 items-center gap-1">
-                      <span className="mr-1 font-medium text-fg tabular-nums">
-                        {plural(selected.length)} selected
+                      <span className="me-1 font-medium text-fg tabular-nums">
+                        {t('settings.proxies.selected', { count: selected.length })}
                       </span>
                       {selected.length < matching.length ? (
                         <Button
@@ -346,48 +353,58 @@ function ProxyList() {
                             )
                           }
                         >
-                          Select all {matching.length}
+                          {t('settings.proxies.selectAll', { count: matching.length })}
                         </Button>
                       ) : null}
                       <Button size="sm" variant="ghost" onClick={() => setSelection(new Set())}>
-                        Clear selection
+                        {t('settings.proxies.clearSelection')}
                       </Button>
                       <Button
                         size="sm"
                         variant="danger"
                         icon={<Trash2 />}
-                        className="ml-auto"
+                        className="ms-auto"
                         onClick={() => setBulk(selected)}
                       >
-                        Delete {plural(selected.length)}…
+                        {t('settings.proxies.deleteSelected', { count: selected.length })}
                       </Button>
                     </div>
                   ) : (
                     <span>
                       {query.trim()
-                        ? `${plural(matching.length)} of ${proxies.length} match`
+                        ? t('settings.proxies.matchCount', {
+                            count: matching.length,
+                            total: proxies.length,
+                          })
                         : plural(proxies.length)}
                     </span>
                   )}
                 </div>
-                <ul aria-label="Saved proxies" className="flex flex-col divide-y divide-border">
+                <ul
+                  aria-label={t('settings.proxies.saved')}
+                  className="flex flex-col divide-y divide-border"
+                >
                   {visible.map((p) => {
                     const label = proxyLabel(p);
                     const isDefault = net?.defaultProxyId === p.id;
                     const items: Array<MenuItem | 'separator'> = [
                       isDefault
                         ? {
-                            label: 'Clear default',
-                            onSelect: () => void setDefault(null, 'No default proxy'),
+                            label: t('settings.proxies.clearDefault'),
+                            onSelect: () => void setDefault(null, t('settings.proxies.noDefault')),
                           }
                         : {
-                            label: 'Set as default',
+                            label: t('settings.proxies.setDefault'),
                             icon: <Star />,
-                            onSelect: () => void setDefault(p.id, `${label} is the default`),
+                            onSelect: () =>
+                              void setDefault(
+                                p.id,
+                                t('settings.proxies.isDefault', { name: label }),
+                              ),
                           },
                       'separator',
                       {
-                        label: 'Delete…',
+                        label: t('settings.proxies.deleteMenu'),
                         icon: <Trash2 />,
                         danger: true,
                         onSelect: () => setDeleting(p),
@@ -403,7 +420,7 @@ function ProxyList() {
                         )}
                       >
                         <Checkbox
-                          aria-label={`Select ${label}`}
+                          aria-label={t('settings.proxies.select', { name: label })}
                           checked={isSelected}
                           onCheckedChange={(on) => toggle([p.id], on)}
                         />
@@ -412,7 +429,9 @@ function ProxyList() {
                             <TruncatedText className="text-body font-medium text-fg">
                               {label}
                             </TruncatedText>
-                            {isDefault ? <Badge tone="accent">Default</Badge> : null}
+                            {isDefault ? (
+                              <Badge tone="accent">{t('settings.proxies.defaultBadge')}</Badge>
+                            ) : null}
                           </span>
                           <TruncatedText className="font-mono text-small text-muted">
                             {proxyAddress(p)}
@@ -428,14 +447,14 @@ function ProxyList() {
                         <Button
                           size="sm"
                           icon={<PlugZap />}
-                          aria-label={`Test ${label}`}
+                          aria-label={t('settings.proxies.testName', { name: label })}
                           loading={checking.has(p.id)}
                           onClick={() => void check([p.id])}
                         >
-                          Test
+                          {t('settings.proxies.test')}
                         </Button>
                         <IconButton
-                          label={`Edit ${label}`}
+                          label={t('settings.proxies.edit', { name: label })}
                           icon={<Pencil />}
                           size="sm"
                           onClick={() => setEditing(p)}
@@ -444,7 +463,7 @@ function ProxyList() {
                           items={items}
                           trigger={
                             <IconButton
-                              label={`More actions for ${label}`}
+                              label={t('settings.proxies.more', { name: label })}
                               icon={<MoreHorizontal />}
                               size="sm"
                             />
@@ -458,8 +477,8 @@ function ProxyList() {
             )}
             {matching.length > PAGE_SIZES[0] ? (
               <Pagination
-                label="Saved proxies pages"
-                itemsLabel="proxies"
+                label={t('settings.proxies.pages')}
+                sizeLabel={t('settings.proxies.perPage')}
                 page={current}
                 pageSize={pageSize}
                 total={matching.length}
@@ -471,11 +490,7 @@ function ProxyList() {
                 }}
               />
             ) : null}
-            <p className="text-small text-muted">
-              Test opens https://example.com through the proxy and gives up after 10 seconds, then
-              asks ipinfo.io, through the same proxy, where it exits. New proxies are checked when
-              they are saved.
-            </p>
+            <p className="text-small text-muted">{t('settings.proxies.testNote')}</p>
           </>
         )}
       </section>
@@ -513,17 +528,15 @@ function ProxyList() {
       <Dialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this proxy?"
+        title={t('settings.proxies.deleteTitle')}
         description={
-          deleting
-            ? `${proxyLabel(deleting)}. Captures that used it can't be re-run with it.`
-            : undefined
+          deleting ? t('settings.proxies.deleteHint', { name: proxyLabel(deleting) }) : undefined
         }
         footer={
           <>
-            <Button onClick={() => setDeleting(null)}>Keep proxy</Button>
+            <Button onClick={() => setDeleting(null)}>{t('settings.proxies.keep')}</Button>
             <Button variant="danger" onClick={() => deleting && void remove(deleting)}>
-              Delete
+              {t('common.delete')}
             </Button>
           </>
         }
@@ -531,21 +544,21 @@ function ProxyList() {
       <Dialog
         open={bulk !== null}
         onOpenChange={(o) => !o && setBulk(null)}
-        title={`Delete ${plural(bulk?.length ?? 0)}?`}
+        title={t('settings.proxies.deleteManyTitle', { count: bulk?.length ?? 0 })}
         description={[
           bulk?.length === proxies.length
-            ? 'Every saved proxy will be deleted.'
-            : `${plural(bulk?.length ?? 0)} of ${proxies.length} will be deleted.`,
-          bulkHasDefault ? 'The default proxy is among them, so new captures will go direct.' : '',
-          "Captures that used them can't be re-run with them.",
+            ? t('settings.proxies.deleteAll')
+            : t('settings.proxies.deleteSome', { count: bulk?.length ?? 0, total: proxies.length }),
+          bulkHasDefault ? t('settings.proxies.deleteHasDefault') : '',
+          t('settings.proxies.deleteManyHint'),
         ]
           .filter(Boolean)
           .join(' ')}
         footer={
           <>
-            <Button onClick={() => setBulk(null)}>Keep them</Button>
+            <Button onClick={() => setBulk(null)}>{t('settings.proxies.keepThem')}</Button>
             <Button variant="danger" onClick={() => void removeSelected()}>
-              Delete {plural(bulk?.length ?? 0)}
+              {t('settings.proxies.deleteCount', { count: bulk?.length ?? 0 })}
             </Button>
           </>
         }

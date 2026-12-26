@@ -9,7 +9,7 @@ import {
   type FixtureServer,
 } from '../../../../packages/engine/test/helpers/server';
 import { AppFailure } from '../../src/main/errors';
-import { CRASHED_MESSAGE, INTERRUPTED_MESSAGE, retriedSummary } from '../../src/main/jobs/service';
+import { retriedSummary } from '../../src/main/jobs/service';
 import { Batcher, Throttle } from '../../src/main/jobs/throttle';
 import {
   createHarness,
@@ -242,7 +242,7 @@ describe('JobService with a scripted host', () => {
     await rm(join(dir, 'offer.zip'));
     await expect(h.jobs.rerun(two.id)).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
-      message: '1 of 2 sites were moved or deleted',
+      message: '1 of 2 sites was moved or deleted',
     });
   });
 
@@ -537,6 +537,7 @@ describe('JobService with a scripted host', () => {
     expect(h.jobs.get(b.id).job.error).toEqual({
       code: 'CANCELLED',
       message: 'The job was cancelled.',
+      key: 'errors.cancelled',
     });
     expect(h.jobs.cancel(a.id).status).toBe('running');
     expect(host.cancels).toEqual([a.id]);
@@ -557,7 +558,11 @@ describe('JobService with a scripted host', () => {
     host.crashNow();
     expect(h.jobs.get(a.id).job).toMatchObject({
       status: 'failed',
-      error: { code: 'ENGINE_CRASHED', message: CRASHED_MESSAGE },
+      error: {
+        code: 'ENGINE_CRASHED',
+        message: 'The processing engine stopped unexpectedly. Try running the job again.',
+        key: 'errors.engineCrashed',
+      },
     });
     expect(h.jobs.get(b.id).job.status).toBe('running');
     // A late result for the crashed job is ignored.
@@ -905,7 +910,11 @@ describe('crash recovery (JOB-5, JOB AC 3)', () => {
     for (const id of [running.id, queued.id]) {
       expect(second.jobs.get(id).job).toMatchObject({
         status: 'failed',
-        error: { code: 'INTERRUPTED', message: INTERRUPTED_MESSAGE },
+        error: {
+          code: 'INTERRUPTED',
+          message: 'The app was closed before this job finished',
+          key: 'errors.interrupted',
+        },
       });
     }
     expect(second.jobs.get(done.id).job.status).toBe('cancelled');

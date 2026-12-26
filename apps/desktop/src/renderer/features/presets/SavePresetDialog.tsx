@@ -5,6 +5,7 @@ import { Dialog } from '../../components/ui/dialog';
 import { Field, Input } from '../../components/ui/input';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { useTranslation } from 'react-i18next';
 
 /** PRE: "Save as preset…" captures the current options (not the URL, files or folder). */
 export function SavePresetDialog({
@@ -20,29 +21,30 @@ export function SavePresetDialog({
   options: ScrapeOptions | UniqueizeOptions;
   onSaved: (p: Preset) => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return setError('Enter a name for the preset.');
+    if (!name.trim()) return setError(t('presets.nameEmpty'));
     setSaving(true);
     try {
       const preset = await call('presets.create', { type, name: name.trim(), options });
       onSaved(preset);
-      notify.success('Preset saved', { description: preset.name });
+      notify.success(t('presets.saved'), { description: preset.name });
       setName('');
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "The preset couldn't be saved.");
+      setError(err instanceof ApiError ? err.message : t('presets.saveFailed'));
     } finally {
       setSaving(false);
     }
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Save as preset" size="confirm">
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('presets.saveAs')} size="confirm">
       <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4">
-        <Field label="Name" error={error}>
+        <Field label={t('proxyDialog.name')} error={error}>
           <Input
             value={name}
             maxLength={60}
@@ -53,9 +55,9 @@ export function SavePresetDialog({
           />
         </Field>
         <div className="flex justify-end gap-2">
-          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button type="submit" variant="primary" loading={saving}>
-            Save preset
+            {t('presets.save')}
           </Button>
         </div>
       </form>

@@ -14,8 +14,10 @@ import { Field, Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { issueText } from '../../lib/i18n';
 import { rangeError } from './fields';
 import { ProxyTestButton } from './ProxyTest';
+import { useTranslation } from 'react-i18next';
 
 export const PROTOCOL_OPTIONS: Array<{ value: ProxyProtocol; label: string }> = [
   { value: 'http', label: 'HTTP' },
@@ -79,7 +81,8 @@ type Errors = Partial<Record<'source' | 'host' | 'port' | 'form', string>>;
 function validate(f: Form): Errors {
   const errors: Errors = {};
   const host = ProxyHost.safeParse(f.host);
-  if (!host.success) errors.host = host.error.issues[0]?.message ?? 'Enter the proxy host';
+  if (!host.success)
+    errors.host = issueText(host.error.issues[0]?.message ?? 'Enter the proxy host');
   const port = rangeError(f.port, 1, 65535);
   if (port) errors.port = port;
   return errors;
@@ -99,6 +102,7 @@ export function ProxyDialog({
   proxy: PublicProxy | null;
   onClose: (saved: PublicProxy | null) => void;
 }) {
+  const { t } = useTranslation();
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -144,7 +148,7 @@ export function ProxyDialog({
     const r = parseProxyString(text);
     if (!r.ok) {
       update({ source: text });
-      if (report) setErrors((e) => ({ ...e, source: r.message }));
+      if (report) setErrors((e) => ({ ...e, source: issueText(r.message) }));
       return;
     }
     const p = r.proxy;
@@ -194,7 +198,7 @@ export function ProxyDialog({
                 : {}),
           })
         : await call('proxies.create', d);
-      notify.success(editing ? 'Proxy saved' : 'Proxy added', {
+      notify.success(editing ? t('proxyDialog.saved') : t('proxyDialog.added'), {
         description: saved.name || `${saved.host}:${saved.port}`,
       });
       onClose(saved);
@@ -208,7 +212,7 @@ export function ProxyDialog({
         setErrors({ ...next, ...(Object.keys(next).length ? {} : { form: err.message }) });
       } else {
         setErrors({
-          form: err instanceof ApiError ? err.message : "The proxy couldn't be saved.",
+          form: err instanceof ApiError ? err.message : t('proxyDialog.saveFailed'),
         });
       }
     } finally {
@@ -225,49 +229,50 @@ export function ProxyDialog({
         ...(editing ? { id: proxy.id } : {}),
         draft: draft(),
       });
-      notify.success('Proxy string copied', {
-        description: withPassword ? 'It includes the password.' : 'Without a password.',
+      notify.success(t('proxyDialog.copied'), {
+        description: withPassword
+          ? t('proxyDialog.copiedWithPassword')
+          : t('proxyDialog.copiedWithoutPassword'),
       });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The proxy string couldn't be copied.");
+      notify.error(e instanceof ApiError ? e.message : t('proxyDialog.copyFailed'));
     }
   };
 
   // Always one line of help, so the dialog keeps its height while typing.
   const passwordHint = !form.username ? (
     editing && proxy.hasPassword ? (
-      'Without a username, the saved password is removed when you save.'
+      t('proxyDialog.passwordNoUser')
     ) : (
-      'Used only with a username.'
+      t('proxyDialog.passwordNeedsUser')
     )
   ) : savedPassword ? (
     <>
-      Saved. Leave empty to keep it, or{' '}
+      {t('proxyDialog.passwordSaved')}{' '}
       <Button variant="link" onClick={() => update({ removePassword: true })}>
-        remove it
+        {t('proxyDialog.passwordRemove')}
       </Button>
-      .
     </>
   ) : editing && proxy.hasPassword && !form.password ? (
     <>
-      The saved password is removed when you save.{' '}
+      {t('proxyDialog.passwordRemoved')}{' '}
       <Button variant="link" onClick={() => update({ removePassword: false })}>
-        Keep it
+        {t('proxyDialog.passwordKeep')}
       </Button>
     </>
   ) : (
-    'Stored encrypted and never shown again.'
+    t('proxyDialog.passwordStored')
   );
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose(null)}
-      title={editing ? 'Edit proxy' : 'Add proxy'}
+      title={editing ? t('proxyDialog.editTitle') : t('settings.proxies.add')}
       size="form"
       footer={
         <>
-          <div className="mr-auto flex min-w-0 items-center">
+          <div className="me-auto flex min-w-0 items-center">
             <ProxyTestButton
               disabled={!testable}
               run={() =>
@@ -275,9 +280,9 @@ export function ProxyDialog({
               }
             />
           </div>
-          <Button onClick={() => onClose(null)}>Cancel</Button>
+          <Button onClick={() => onClose(null)}>{t('common.cancel')}</Button>
           <Button type="submit" form="proxy-form" variant="primary" loading={saving}>
-            {editing ? 'Save proxy' : 'Add proxy'}
+            {editing ? t('proxyDialog.save') : t('settings.proxies.add')}
           </Button>
         </>
       }
@@ -294,9 +299,9 @@ export function ProxyDialog({
           </p>
         ) : null}
         <Field
-          label="Proxy string"
+          label={t('proxyDialog.string')}
           error={errors.source}
-          description="Paste a proxy to fill in the fields below, for example socks5://user:pass@host:1080 or host:port:user:pass. Copy includes the password."
+          description={t('proxyDialog.stringHint')}
         >
           <Input
             mono
@@ -306,10 +311,10 @@ export function ProxyDialog({
             value={form.source}
             onChange={(e) => applySource(e.target.value, false)}
             onBlur={(e) => applySource(e.target.value, true)}
-            className="[&_input]:pr-10"
+            className="[&_input]:pe-10"
             trailing={
               <IconButton
-                label="Copy proxy string"
+                label={t('proxyDialog.copy')}
                 icon={<Copy />}
                 size="sm"
                 disabled={!testable}
@@ -318,7 +323,7 @@ export function ProxyDialog({
             }
           />
         </Field>
-        <Field label="Name" description="Optional. Without a name the list shows host:port.">
+        <Field label={t('proxyDialog.name')} description={t('proxyDialog.nameHint')}>
           <Input
             maxLength={60}
             autoComplete="off"
@@ -327,14 +332,14 @@ export function ProxyDialog({
           />
         </Field>
         <div className="grid grid-cols-[140px_1fr_120px] gap-4">
-          <Field label="Protocol">
+          <Field label={t('proxyDialog.protocol')}>
             <Select<ProxyProtocol>
               value={form.protocol}
               onValueChange={(v) => update({ protocol: v })}
               options={PROTOCOL_OPTIONS}
             />
           </Field>
-          <Field label="Host" error={errors.host}>
+          <Field label={t('proxyDialog.host')} error={errors.host}>
             <Input
               mono
               autoComplete="off"
@@ -344,7 +349,7 @@ export function ProxyDialog({
               onChange={(e) => update({ host: e.target.value.trim() }, ['host'])}
             />
           </Field>
-          <Field label="Port" error={errors.port}>
+          <Field label={t('proxyDialog.port')} error={errors.port}>
             <Input
               inputMode="numeric"
               className="tabular"
@@ -355,7 +360,7 @@ export function ProxyDialog({
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Username">
+          <Field label={t('proxyDialog.username')}>
             <Input
               autoComplete="off"
               spellCheck={false}
@@ -363,7 +368,7 @@ export function ProxyDialog({
               onChange={(e) => update({ username: e.target.value })}
             />
           </Field>
-          <Field label="Password" description={passwordHint}>
+          <Field label={t('proxyDialog.password')} description={passwordHint}>
             <Input
               type="password"
               autoComplete="new-password"

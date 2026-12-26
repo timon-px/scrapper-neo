@@ -1,3 +1,4 @@
+import { message } from '@scrapper/contracts';
 import type { FilterList, FilterRule, FilterSnapshot } from '@scrapper/contracts';
 import { defaultFilterRules } from '@scrapper/engine';
 import { and, asc, eq } from 'drizzle-orm';
@@ -74,7 +75,7 @@ export class FilterService {
 
   private getRow(id: string): FilterRuleRow {
     const row = this.db.select().from(filterRules).where(eq(filterRules.id, id)).get();
-    if (!row) fail('NOT_FOUND', 'This rule no longer exists.');
+    if (!row) fail('NOT_FOUND', message('errors.ruleGone'));
     return row;
   }
 
@@ -115,8 +116,7 @@ export class FilterService {
   }): FilterRule {
     const row = this.getRow(input.id);
     if (input.value !== undefined && input.value !== row.value) {
-      if (row.builtin === 1)
-        fail('PERMISSION_DENIED', "Built-in rules can't be edited. Disable it instead.");
+      if (row.builtin === 1) fail('PERMISSION_DENIED', message('errors.builtinRuleEdit'));
       this.checkValue(row.list, input.value, row.id);
     }
     const set: Partial<FilterRuleRow> = {};
@@ -131,8 +131,7 @@ export class FilterService {
 
   delete(id: string): void {
     const row = this.getRow(id);
-    if (row.builtin === 1)
-      fail('PERMISSION_DENIED', "Built-in rules can't be deleted. Disable it instead.");
+    if (row.builtin === 1) fail('PERMISSION_DENIED', message('errors.builtinRuleDelete'));
     this.db.delete(filterRules).where(eq(filterRules.id, id)).run();
   }
 

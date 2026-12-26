@@ -1,4 +1,10 @@
-import { FilterList, JobType, SETTINGS_SECTIONS, type SettingsSection } from '@scrapper/contracts';
+import {
+  FilterList,
+  JobType,
+  message,
+  SETTINGS_SECTIONS,
+  type SettingsSection,
+} from '@scrapper/contracts';
 import { z } from 'zod';
 import { fail, zodIssues } from '../errors';
 import type { FilterService } from './filters';
@@ -71,11 +77,11 @@ export function parseImport(text: string): {
   try {
     json = JSON.parse(text);
   } catch {
-    fail('VALIDATION_ERROR', "This file isn't a Scrapper settings export.");
+    fail('VALIDATION_ERROR', message('errors.notAnExport'));
   }
   const parsed = ExportFile.safeParse(json);
   if (!parsed.success) {
-    fail('VALIDATION_ERROR', "This file isn't a Scrapper settings export.", {
+    fail('VALIDATION_ERROR', message('errors.notAnExport'), {
       issues: zodIssues(parsed.error.issues),
     });
   }

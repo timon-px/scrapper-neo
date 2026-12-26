@@ -389,7 +389,7 @@ describe('Settings (SET)', () => {
     await user.click(within(dialog).getByRole('textbox', { name: 'Proxies' }));
     await user.paste('x.local:1\ny.local:2');
     expect(
-      within(dialog).getByText('Only 1 more proxy fit (up to 200). Remove some lines.'),
+      within(dialog).getByText('Only 1 more proxy fits (up to 200). Remove some lines.'),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Import 2 proxies' })).toBeDisabled();
   });

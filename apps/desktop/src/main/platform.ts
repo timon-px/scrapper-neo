@@ -3,6 +3,7 @@ import type { AppInfo } from '@scrapper/contracts';
 import { app, BrowserWindow, clipboard, dialog, safeStorage, shell } from 'electron';
 import type { Platform } from './ipc/handlers';
 import type { SecretCipher } from './services/settings';
+import { t } from './i18n';
 
 const focused = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 
@@ -14,6 +15,7 @@ export function electronPlatform(logsDir: string): Platform {
       arch: process.arch,
       userDataDir: app.getPath('userData'),
       logsDir,
+      systemLanguages: app.getPreferredSystemLanguages(),
     }),
     openPath: (path) => shell.openPath(path),
     showItemInFolder: (path) => shell.showItemInFolder(path),
@@ -36,15 +38,15 @@ export function electronPlatform(logsDir: string): Platform {
       const opts: Electron.OpenDialogOptions =
         kind === 'folders'
           ? {
-              title: 'Choose site folders',
-              buttonLabel: 'Add folders',
+              title: t('dialogs.chooseSiteFolders'),
+              buttonLabel: t('dialogs.addFolders'),
               properties: ['openDirectory', 'multiSelections'],
             }
           : {
-              title: 'Choose .zip archives',
-              buttonLabel: 'Add archives',
+              title: t('dialogs.chooseArchives'),
+              buttonLabel: t('dialogs.addArchives'),
               properties: ['openFile', 'multiSelections'],
-              filters: [{ name: 'Zip archives', extensions: ['zip'] }],
+              filters: [{ name: t('dialogs.zipArchives'), extensions: ['zip'] }],
             };
       if (defaultPath) opts.defaultPath = defaultPath;
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);

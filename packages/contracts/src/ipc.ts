@@ -200,6 +200,8 @@ export interface AppInfo {
   arch: string;
   userDataDir: string;
   logsDir: string;
+  /** The OS's preferred languages (BCP 47), most preferred first; resolves the `system` language. */
+  systemLanguages: string[];
 }
 
 /** Set when the app started in the blocking error screen (PART 9 §6.9). */

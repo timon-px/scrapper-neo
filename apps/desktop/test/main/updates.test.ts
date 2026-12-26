@@ -1,13 +1,7 @@
 import type { UpdateState } from '@scrapper/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppFailure } from '../../src/main/errors';
-import {
-  NOTHING_TO_INSTALL,
-  UPDATE_INTERVAL_MS,
-  UPDATES_UNAVAILABLE,
-  UpdateService,
-  type Updater,
-} from '../../src/main/updates';
+import { UPDATE_INTERVAL_MS, UpdateService, type Updater } from '../../src/main/updates';
 
 /** A scripted electron-updater. */
 class FakeUpdater implements Updater {
@@ -52,7 +46,7 @@ describe('UpdateService (REL-4)', () => {
     s.start();
     expect(await failure(() => s.check())).toMatchObject({
       code: 'UNSUPPORTED',
-      message: UPDATES_UNAVAILABLE,
+      message: 'Updates are only available in installed release builds.',
     });
     expect((await failure(() => s.install())).code).toBe('UNSUPPORTED');
   });
@@ -142,7 +136,7 @@ describe('UpdateService (REL-4)', () => {
     });
     expect(await failure(() => s.install())).toMatchObject({
       code: 'CONFLICT',
-      message: NOTHING_TO_INSTALL,
+      message: 'No update has been downloaded yet.',
     });
     u.fire('update-downloaded', { version: '2.0.1' });
     s.install();

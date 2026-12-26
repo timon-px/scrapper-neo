@@ -10,6 +10,7 @@ import {
   Square,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StatusPill } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
 import { Kbd } from '../../components/ui/kbd';
@@ -20,6 +21,7 @@ import { notify } from '../../components/ui/toast';
 import { Tooltip } from '../../components/ui/tooltip';
 import { installUpdate } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
+import { formatPercent } from '../../lib/format';
 import { useActiveJobs, useAppInfo } from '../../lib/queries';
 import { SHORTCUTS } from '../../lib/shortcuts';
 import { useUi } from '../../lib/store';
@@ -46,7 +48,7 @@ function NavItem({ to, icon, label, shortcut, collapsed, active }: NavItemProps)
         'relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-body transition-colors duration-[120ms]',
         '[&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:stroke-[1.75]',
         active
-          ? 'bg-accent-soft font-medium text-accent before:absolute before:top-1.5 before:bottom-1.5 before:-left-2 before:w-0.5 before:rounded-full before:bg-accent'
+          ? 'bg-accent-soft font-medium text-accent before:absolute before:top-1.5 before:bottom-1.5 before:-start-2 before:w-0.5 before:rounded-full before:bg-accent'
           : 'text-muted hover:bg-surface-3 hover:text-fg',
         collapsed && 'justify-center px-0',
       )}
@@ -68,6 +70,7 @@ function NavItem({ to, icon, label, shortcut, collapsed, active }: NavItemProps)
 }
 
 function Activity({ collapsed }: { collapsed: boolean }) {
+  const { t } = useTranslation();
   const jobs = useActiveJobs();
   const progress = useUi((s) => s.progress);
   const active = jobs.data ?? [];
@@ -75,25 +78,28 @@ function Activity({ collapsed }: { collapsed: boolean }) {
   if (active.length === 0) return null;
   const ratios = running.map((j) => progress[j.id]?.ratio ?? 0);
   const avg = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : undefined;
-  const label = running.length > 0 ? `${running.length} running` : `${active.length} waiting`;
+  const label =
+    running.length > 0
+      ? t('activity.running', { count: running.length })
+      : t('activity.waiting', { count: active.length });
   const cancel = async (id: string) => {
     try {
       await call('jobs.cancel', { id });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The job couldn't be cancelled.");
+      notify.error(e instanceof ApiError ? e.message : t('activity.cancelFailed'));
     }
   };
   return (
     <Popover
-      label="Active jobs"
+      label={t('activity.title')}
       side={collapsed ? 'right' : 'top'}
       className="w-80"
       trigger={
         <button
           type="button"
-          aria-label={`Activity: ${label}`}
+          aria-label={t('activity.button', { status: label })}
           className={cn(
-            'flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left text-small text-muted hover:bg-surface-3',
+            'flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-start text-small text-muted hover:bg-surface-3',
             collapsed && 'items-center px-0',
           )}
         >
@@ -101,11 +107,13 @@ function Activity({ collapsed }: { collapsed: boolean }) {
             <Spinner className="size-3.5 text-info" />
             {collapsed ? null : <span className="tabular">{label}</span>}
           </span>
-          {collapsed ? null : <Progress value={avg} label="Overall progress" className="h-1" />}
+          {collapsed ? null : (
+            <Progress value={avg} label={t('activity.overall')} className="h-1" />
+          )}
         </button>
       }
     >
-      <p className="px-1 pb-2 text-caption text-muted">Active jobs</p>
+      <p className="px-1 pb-2 text-caption text-muted">{t('activity.title')}</p>
       <ul className="flex flex-col gap-1" aria-live="polite">
         {active.map((job) => (
           <li key={job.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
@@ -124,14 +132,14 @@ function Activity({ collapsed }: { collapsed: boolean }) {
                 {job.status === 'running' ? (
                   <Progress
                     value={progress[job.id]?.ratio ?? 0}
-                    label={`${job.title} progress`}
+                    label={t('activity.jobProgress', { title: job.title })}
                     className="h-1"
                   />
                 ) : null}
               </div>
             </div>
             <IconButton
-              label={`Cancel ${job.title}`}
+              label={t('activity.cancel', { title: job.title })}
               icon={<Square />}
               size="sm"
               onClick={() => void cancel(job.id)}
@@ -145,14 +153,20 @@ function Activity({ collapsed }: { collapsed: boolean }) {
 
 /** REL-4: a downloaded update waits for a restart; it also installs when the app quits. */
 function UpdateReady({ collapsed, version }: { collapsed: boolean; version?: string }) {
-  const target = version ? `version ${version}` : 'the new version';
+  const { t } = useTranslation();
   const button = (
     <button
       type="button"
-      aria-label={collapsed ? `Restart to install ${target}` : undefined}
+      aria-label={
+        collapsed
+          ? version
+            ? t('update.restartVersion', { version })
+            : t('update.restartNew')
+          : undefined
+      }
       onClick={() => void installUpdate()}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-md border border-warning/40 bg-warning-soft text-left',
+        'flex w-full items-center gap-2.5 rounded-md border border-warning/40 bg-warning-soft text-start',
         'transition-colors duration-[120ms] hover:border-warning',
         collapsed ? 'h-8 justify-center' : 'px-2.5 py-2',
       )}
@@ -160,9 +174,9 @@ function UpdateReady({ collapsed, version }: { collapsed: boolean; version?: str
       <CircleArrowUp aria-hidden className="size-5 shrink-0 stroke-[1.75] text-warning" />
       {collapsed ? null : (
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-body font-medium text-fg">Restart to install</span>{' '}
+          <span className="truncate text-body font-medium text-fg">{t('update.restart')}</span>{' '}
           <span className="truncate text-caption text-muted">
-            {version ? `Version ${version} is ready` : 'A new version is ready'}
+            {version ? t('update.versionReady', { version }) : t('update.newVersionReady')}
           </span>
         </span>
       )}
@@ -173,8 +187,10 @@ function UpdateReady({ collapsed, version }: { collapsed: boolean; version?: str
       side={collapsed ? 'right' : 'top'}
       content={
         collapsed
-          ? `Restart to install ${target}. It also installs when you quit.`
-          : 'It also installs when you quit Scrapper.'
+          ? version
+            ? t('update.hintVersion', { version })
+            : t('update.hintNew')
+          : t('update.installsOnQuit')
       }
     >
       {button}
@@ -182,21 +198,41 @@ function UpdateReady({ collapsed, version }: { collapsed: boolean; version?: str
   );
 }
 
+/** The sidebar's download note: what is downloading and how far it got. */
+function useDownloadText() {
+  const { t } = useTranslation();
+  const update = useUi((s) => s.update);
+  const percent =
+    update.status === 'downloading' && update.progress !== undefined
+      ? formatPercent(update.progress)
+      : undefined;
+  const version = update.version;
+  return {
+    tooltip: version
+      ? percent
+        ? t('update.downloadingVersionPercent', { version, percent })
+        : t('update.downloadingVersion', { version })
+      : percent
+        ? t('update.downloadingUpdatePercent', { percent })
+        : t('update.downloadingUpdate'),
+    label: percent ? t('update.downloadingPercent', { percent }) : t('update.downloading'),
+    aria: percent ? t('update.downloadingAriaPercent', { percent }) : t('update.downloadingAria'),
+  };
+}
+
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const info = useAppInfo();
   const update = useUi((s) => s.update);
   const updateReady = update.status === 'ready';
   const downloading = update.status === 'available' || update.status === 'downloading';
-  const percent =
-    update.status === 'downloading' && update.progress !== undefined
-      ? ` ${Math.round(update.progress * 100)}%`
-      : '';
+  const download = useDownloadText();
   const is = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
   return (
     <aside
-      aria-label="Sidebar"
+      aria-label={t('nav.sidebar')}
       className={cn(
         'group/nav flex h-full shrink-0 flex-col bg-surface-2 transition-[width] duration-[240ms] ease-enter',
         collapsed ? 'w-[var(--sidebar-rail)]' : 'w-[var(--sidebar-width)]',
@@ -218,11 +254,11 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         )}
       </div>
 
-      <nav aria-label="Main" className="flex flex-col gap-0.5 px-2 pt-2">
+      <nav aria-label={t('nav.main')} className="flex flex-col gap-0.5 px-2 pt-2">
         <NavItem
           to="/capture"
           icon={<Globe />}
-          label="Capture"
+          label={t('nav.capture')}
           shortcut={SHORTCUTS.capture}
           collapsed={collapsed}
           active={is('/capture')}
@@ -230,7 +266,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <NavItem
           to="/uniqueize"
           icon={<Shuffle />}
-          label="Uniqueize"
+          label={t('nav.uniqueize')}
           shortcut={SHORTCUTS.uniqueize}
           collapsed={collapsed}
           active={is('/uniqueize')}
@@ -238,7 +274,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <NavItem
           to="/history"
           icon={<History />}
-          label="History"
+          label={t('nav.history')}
           shortcut={SHORTCUTS.history}
           collapsed={collapsed}
           active={is('/history') || is('/jobs')}
@@ -251,7 +287,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <NavItem
           to="/settings/general"
           icon={<Settings />}
-          label="Settings"
+          label={t('nav.settings')}
           shortcut={SHORTCUTS.settings}
           collapsed={collapsed}
           active={is('/settings')}
@@ -259,30 +295,26 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <div
           className={cn(
             'flex items-center gap-1 pt-1',
-            collapsed ? 'flex-col' : 'justify-between pl-2.5',
+            collapsed ? 'flex-col' : 'justify-between ps-2.5',
           )}
         >
           <span className="relative inline-flex items-center gap-1.5 text-caption text-muted">
             {collapsed ? null : <span className="tabular">v{info.data?.version ?? ''}</span>}
             {downloading ? (
-              <Tooltip
-                side={collapsed ? 'right' : 'top'}
-                content={`Downloading ${update.version ? `version ${update.version}` : 'an update'}${percent}`}
-              >
+              <Tooltip side={collapsed ? 'right' : 'top'} content={download.tooltip}>
                 <span
                   role="img"
-
-                  aria-label={`Downloading update${percent}`}
+                  aria-label={download.aria}
                   className="inline-flex items-center gap-1 rounded-sm"
                 >
                   <ArrowDownToLine aria-hidden className="size-3.5 text-warning" />
-                  {collapsed ? null : <span className="tabular">Downloading{percent}</span>}
+                  {collapsed ? null : <span className="tabular">{download.label}</span>}
                 </span>
               </Tooltip>
             ) : null}
           </span>
           <IconButton
-            label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            label={collapsed ? t('nav.expand') : t('nav.collapse')}
             hint={
               <Kbd className="border-transparent bg-white/15 text-bg">
                 {SHORTCUTS.toggleSidebar}

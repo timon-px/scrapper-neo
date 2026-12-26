@@ -5,13 +5,15 @@ const electron = vi.hoisted(() => ({
   buildFromTemplate: vi.fn((t: unknown) => ({ template: t })),
 }));
 vi.mock('electron', () => ({
+  app: { getName: () => 'Scrapper' },
   Menu: {
     setApplicationMenu: electron.setApplicationMenu,
     buildFromTemplate: electron.buildFromTemplate,
   },
 }));
 
-const { handleAppKeys, installAppMenu, keyAction, MAC_MENU } = await import('../../src/main/menu');
+const { handleAppKeys, installAppMenu, keyAction, macMenu } = await import('../../src/main/menu');
+const { applyLanguage } = await import('../../src/main/i18n');
 
 const key = (
   key: string,
@@ -35,8 +37,15 @@ describe('application menu', () => {
 
   it('keeps the app, Edit and Window menus on macOS (Cmd+C/V in fields)', () => {
     installAppMenu('darwin');
-    expect(electron.setApplicationMenu).toHaveBeenLastCalledWith({ template: MAC_MENU });
-    expect(MAC_MENU.map((m) => m.role)).toEqual(['appMenu', 'editMenu', 'windowMenu']);
+    expect(electron.setApplicationMenu).toHaveBeenLastCalledWith({ template: macMenu() });
+    expect(macMenu().map((m) => m.role)).toEqual(['appMenu', 'editMenu', 'windowMenu']);
+  });
+
+  it('labels the menu in the app language, not the OS one', async () => {
+    expect(macMenu()[1]!.label).toBe('Edit');
+    await applyLanguage('de', ['en-US']);
+    expect(macMenu()[1]!.label).not.toBe('Edit');
+    await applyLanguage('en', ['en-US']);
   });
 });
 

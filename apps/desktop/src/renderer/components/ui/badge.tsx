@@ -1,4 +1,5 @@
 import type { JobStatus } from '@scrapper/contracts';
+import { useTranslation } from 'react-i18next';
 import type { HTMLAttributes } from 'react';
 import { cn } from '../../lib/utils';
 
@@ -54,22 +55,20 @@ export function Badge({
   );
 }
 
-export const STATUS_META: Record<JobStatus, { label: string; tone: Tone; pulse?: boolean }> = {
-  queued: { label: 'Queued', tone: 'neutral' },
-  awaiting_capture: { label: 'Awaiting capture', tone: 'info' },
-  running: { label: 'Running', tone: 'info', pulse: true },
-  succeeded: { label: 'Succeeded', tone: 'success' },
-  partial: { label: 'Partial', tone: 'warning' },
-  failed: { label: 'Failed', tone: 'danger' },
-  cancelled: { label: 'Cancelled', tone: 'neutral' },
+/** Each status's tone; its label is `status.<status>` in the catalogs. */
+export const STATUS_META: Record<JobStatus, { tone: Tone; pulse?: boolean }> = {
+  queued: { tone: 'neutral' },
+  awaiting_capture: { tone: 'info' },
+  running: { tone: 'info', pulse: true },
+  succeeded: { tone: 'success' },
+  partial: { tone: 'warning' },
+  failed: { tone: 'danger' },
+  cancelled: { tone: 'neutral' },
 };
 
 /** Status pill: the status is carried by text, not colour alone. */
 /** JOB-5: a failed job whose code is INTERRUPTED (the app closed mid-job) reads "Interrupted". */
-const INTERRUPTED_META: { label: string; tone: Tone; pulse?: boolean } = {
-  label: 'Interrupted',
-  tone: 'neutral',
-};
+const INTERRUPTED_META: { tone: Tone; pulse?: boolean } = { tone: 'neutral' };
 
 export function StatusPill({
   status,
@@ -80,11 +79,12 @@ export function StatusPill({
   errorCode?: string | undefined;
   className?: string;
 }) {
-  const meta =
-    status === 'failed' && errorCode === 'INTERRUPTED' ? INTERRUPTED_META : STATUS_META[status];
+  const { t } = useTranslation();
+  const interrupted = status === 'failed' && errorCode === 'INTERRUPTED';
+  const meta = interrupted ? INTERRUPTED_META : STATUS_META[status];
   return (
     <Badge tone={meta.tone} pulse={meta.pulse} className={className}>
-      {meta.label}
+      {interrupted ? t('status.interrupted') : t(`status.${status}`)}
     </Badge>
   );
 }

@@ -61,7 +61,9 @@ describe('auto-update in the renderer (REL-4)', () => {
     await user.keyboard('{Control>}k{/Control}');
     const palette = await screen.findByRole('dialog', { name: 'Command palette' });
     expect(within(palette).queryByRole('option', { name: /Check for updates/ })).toBeNull();
-    await user.click(within(palette).getByRole('option', { name: /Restart to install 2.0.1/ }));
+    await user.click(
+      within(palette).getByRole('option', { name: /Restart to install version 2.0.1/ }),
+    );
     await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain('updates.install'));
   });
 
@@ -72,7 +74,9 @@ describe('auto-update in the renderer (REL-4)', () => {
     expect(await screen.findByText('You have the latest version.')).toBeInTheDocument();
     act(() => api.emit('updates.state', { status: 'ready', version: '2.0.1' }));
     const main = screen.getByRole('main');
-    await user.click(within(main).getByRole('button', { name: 'Restart to install 2.0.1' }));
+    await user.click(
+      within(main).getByRole('button', { name: 'Restart to install version 2.0.1' }),
+    );
     await waitFor(() =>
       expect(api.calls.filter((c) => c.channel === 'updates.install')).toHaveLength(1),
     );

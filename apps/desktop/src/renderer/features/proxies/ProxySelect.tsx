@@ -7,6 +7,7 @@ import { countryName, proxyOptionIcon } from '../../components/ui/flag';
 import { useLayerState } from '../../components/ui/layer';
 import { cn } from '../../lib/utils';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 /** The value of "No proxy" in a proxy picker. */
 export const NO_PROXY = 'none';
@@ -65,13 +66,16 @@ export function ProxySelect({
   onManage,
   ...aria
 }: ProxySelectProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const listId = useId();
   useLayerState(open);
   const selected = proxies.find((p) => p.id === value);
   const shown = proxies.filter((p) => proxyMatches(p, query));
-  const showNone = !query.trim() || 'no proxy direct'.includes(query.trim().toLowerCase());
+  const noneWords =
+    `no proxy direct ${t('proxySelect.none')} ${t('proxySelect.direct')}`.toLowerCase();
+  const showNone = !query.trim() || noneWords.includes(query.trim().toLowerCase());
   const choose = (v: string) => {
     onValueChange(v);
     setOpen(false);
@@ -101,7 +105,7 @@ export function ProxySelect({
         >
           <span className="flex min-w-0 items-center gap-2">
             {proxyOptionIcon(selected ? selected.location?.country : null)}
-            <TruncatedText>{selected ? proxyLabel(selected) : 'No proxy'}</TruncatedText>
+            <TruncatedText>{selected ? proxyLabel(selected) : t('proxySelect.none')}</TruncatedText>
           </span>
           <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden />
         </button>
@@ -117,7 +121,7 @@ export function ProxySelect({
             'data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out',
           )}
         >
-          <C label="Proxies" shouldFilter={false} loop value={value}>
+          <C label={t('importProxies.proxies')} shouldFilter={false} loop value={value}>
             {/* Nothing to search until a proxy is saved. */}
             <div
               className={cn(
@@ -129,8 +133,8 @@ export function ProxySelect({
               <C.Input
                 value={query}
                 onValueChange={setQuery}
-                placeholder="Search name, address, country…"
-                aria-label="Search proxies"
+                placeholder={t('settings.proxies.searchPlaceholder')}
+                aria-label={t('proxySelect.search')}
                 className="h-full min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-subtle focus-visible:shadow-none"
               />
             </div>
@@ -140,8 +144,8 @@ export function ProxySelect({
                   value={NO_PROXY}
                   selected={value === NO_PROXY}
                   icon={proxyOptionIcon(null)}
-                  title="No proxy"
-                  detail="Connect directly"
+                  title={t('proxySelect.none')}
+                  detail={t('proxySelect.direct')}
                   onSelect={choose}
                 />
               ) : null}
@@ -162,8 +166,8 @@ export function ProxySelect({
                   value="manage-proxies"
                   selected={false}
                   icon={<Plus aria-hidden className="size-4 shrink-0 text-muted" />}
-                  title="Add a proxy…"
-                  detail="No proxies saved yet: add them in Settings → Proxies"
+                  title={t('proxySelect.add')}
+                  detail={t('proxySelect.addHint')}
                   code=""
                   onSelect={() => {
                     setOpen(false);
@@ -173,7 +177,7 @@ export function ProxySelect({
               ) : null}
               {!showNone && shown.length === 0 ? (
                 <p className="px-3 py-6 text-center text-body text-muted">
-                  No proxies match “{query.trim()}”
+                  {t('proxySelect.noMatch', { query: query.trim() })}
                 </p>
               ) : null}
             </C.List>
@@ -201,6 +205,7 @@ function Option({
   code?: string;
   onSelect: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <C.Item
       value={value}
@@ -217,14 +222,14 @@ function Option({
       <span className="flex min-w-0 flex-1 flex-col">
         <TruncatedText className={cn(selected && 'font-medium text-accent')} tooltip={title}>
           {title}
-          {selected ? <span className="sr-only"> (selected)</span> : null}
+          {selected ? <span className="sr-only"> {t('proxySelect.selected')}</span> : null}
         </TruncatedText>
         <TruncatedText className="text-small text-muted">{detail}</TruncatedText>
       </span>
       {/* Country code, or a dash when where it exits is unknown; empty for "No proxy". */}
       <span
         className={cn(
-          'w-6 shrink-0 text-right text-small tabular-nums',
+          'w-6 shrink-0 text-end text-small tabular-nums',
           code ? 'font-medium text-muted' : 'text-subtle',
         )}
       >

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, mkdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { EngineError } from '../errors';
+import { EngineError, message } from '../errors';
 
 /** Writes a file atomically: write to a temp file in the same folder, then rename. */
 export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
@@ -13,7 +13,7 @@ export async function writeFileAtomic(path: string, data: string | Uint8Array): 
     await rename(tmp, path);
   } catch (e) {
     await unlink(tmp).catch(() => undefined);
-    throw new EngineError('FS_ERROR', `Couldn't write ${path}.`, {
+    throw new EngineError('FS_ERROR', message('engine.couldntWrite', { path }), {
       cause: e instanceof Error ? e.message : String(e),
     });
   }
@@ -118,7 +118,7 @@ export function isInside(root: string, child: string): boolean {
 export function safeJoin(root: string, ...segments: string[]): string {
   const full = resolve(root, ...segments);
   if (!isInside(root, full)) {
-    throw new EngineError('PERMISSION_DENIED', 'A file name tried to escape the output folder.', {
+    throw new EngineError('PERMISSION_DENIED', message('engine.escape'), {
       root,
       segments,
     });

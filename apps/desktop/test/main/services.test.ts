@@ -7,7 +7,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { presets as presetsTable, settings as settingsTable } from '../../src/main/db/schema';
 import { AppFailure } from '../../src/main/errors';
-import { BUILTIN_LOCKED, DUPLICATE_PRESET, PresetService } from '../../src/main/services/presets';
+import { DUPLICATE_PRESET, PresetService } from '../../src/main/services/presets';
 import {
   LEGACY_PROXY_ID,
   SettingsService,
@@ -272,7 +272,7 @@ describe('PresetService', () => {
     expect(h.presets.get(builtinPresetId('uniqueize')).options).toEqual(DEFAULT_UNIQUEIZE_OPTIONS);
     expect(failure(() => h.presets.update({ id: def!.id, name: 'x' }))).toMatchObject({
       code: 'CONFLICT',
-      message: BUILTIN_LOCKED,
+      message: "The Default preset can't be changed. Duplicate it to make your own.",
     });
     expect(failure(() => h.presets.update({ id: def!.id, options: SCRAPE_OPTIONS })).code).toBe(
       'CONFLICT',

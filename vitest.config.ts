@@ -13,6 +13,13 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'i18n',
+          root: './packages/i18n',
+          include: ['test/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
           name: 'engine',
           root: './packages/engine',
           include: ['test/**/*.test.ts'],

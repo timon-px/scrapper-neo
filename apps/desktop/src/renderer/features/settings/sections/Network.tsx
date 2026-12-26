@@ -5,6 +5,7 @@ import { Switch } from '../../../components/ui/switch';
 import { useSectionDraft } from '../draft';
 import { NumberField, SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
+import { useTranslation } from 'react-i18next';
 
 const MiB = 1024 * 1024;
 
@@ -14,6 +15,7 @@ export function defaultUserAgent(ua = navigator.userAgent): string {
 }
 
 export function NetworkSection() {
+  const { t } = useTranslation();
   const { draft, errors, set } = useSectionDraft('network');
   if (!draft) return <SectionSkeleton />;
 
@@ -23,11 +25,11 @@ export function NetworkSection() {
     <div className="flex flex-col gap-5">
       <SettingsGroup>
         <Field
-          label="User-Agent"
+          label={t('settings.network.userAgent')}
           error={errors.userAgent}
           description={
             <Button variant="link" onClick={() => set('userAgent', defaultUserAgent())}>
-              Reset to default
+              {t('settings.network.resetDefault')}
             </Button>
           }
         >
@@ -41,10 +43,10 @@ export function NetworkSection() {
         </Field>
       </SettingsGroup>
 
-      <SettingsGroup title="Requests">
+      <SettingsGroup title={t('settings.network.requests')}>
         <div className="grid grid-cols-2 gap-4">
           <NumberField
-            label="Request timeout (seconds)"
+            label={t('settings.network.timeout')}
             value={draft.timeoutMs}
             scale={1000}
             min={5}
@@ -53,7 +55,7 @@ export function NetworkSection() {
             onChange={num('timeoutMs')}
           />
           <NumberField
-            label="Connection timeout (seconds)"
+            label={t('settings.network.connectTimeout')}
             value={draft.connectTimeoutMs}
             scale={1000}
             min={1}
@@ -62,7 +64,7 @@ export function NetworkSection() {
             onChange={num('connectTimeoutMs')}
           />
           <NumberField
-            label="Retries"
+            label={t('settings.network.retries')}
             value={draft.retries}
             min={0}
             max={5}
@@ -70,7 +72,7 @@ export function NetworkSection() {
             onChange={num('retries')}
           />
           <NumberField
-            label="Downloads at the same time"
+            label={t('settings.network.downloads')}
             value={draft.maxConcurrentDownloads}
             min={1}
             max={32}
@@ -78,7 +80,7 @@ export function NetworkSection() {
             onChange={num('maxConcurrentDownloads')}
           />
           <NumberField
-            label="Downloads per host"
+            label={t('settings.network.perHost')}
             value={draft.maxPerHost}
             min={1}
             max={16}
@@ -89,15 +91,15 @@ export function NetworkSection() {
         <Switch
           checked={draft.sendReferer}
           onCheckedChange={(v) => set('sendReferer', v)}
-          label="Send Referer"
-          description="Tell servers which page an asset was requested from, like a browser does."
+          label={t('settings.network.sendReferer')}
+          description={t('settings.network.sendRefererHint')}
         />
       </SettingsGroup>
 
-      <SettingsGroup title="Size limits">
+      <SettingsGroup title={t('settings.network.limits')}>
         <div className="grid grid-cols-2 gap-4">
           <NumberField
-            label="Page or stylesheet (MB)"
+            label={t('settings.network.maxDocument')}
             value={draft.maxDocumentBytes}
             scale={MiB}
             min={1}
@@ -106,7 +108,7 @@ export function NetworkSection() {
             onChange={num('maxDocumentBytes')}
           />
           <NumberField
-            label="Other files (MB)"
+            label={t('settings.network.maxAsset')}
             value={draft.maxAssetBytes}
             scale={MiB}
             min={1}

@@ -1,18 +1,60 @@
-import { Menu, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, Menu, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { t } from './i18n';
 
 /**
  * macOS keeps its menu in the system menu bar, outside the window: the app menu (About, Hide,
- * Quit), Edit (its roles make Cmd+C/V/X/Z/A work in text fields) and Window.
+ * Quit), Edit (its roles make Cmd+C/V/X/Z/A work in text fields) and Window. The labels are set
+ * from the app's language (the roles alone would follow the OS language); rebuilt on a change.
  */
-export const MAC_MENU: MenuItemConstructorOptions[] = [
-  { role: 'appMenu' },
-  { role: 'editMenu' },
-  { role: 'windowMenu' },
-];
+export function macMenu(): MenuItemConstructorOptions[] {
+  const name = app.getName();
+  return [
+    {
+      role: 'appMenu',
+      label: name,
+      submenu: [
+        { role: 'about', label: t('menu.about', { app: name }) },
+        { type: 'separator' },
+        { role: 'services', label: t('menu.services') },
+        { type: 'separator' },
+        { role: 'hide', label: t('menu.hide', { app: name }) },
+        { role: 'hideOthers', label: t('menu.hideOthers') },
+        { role: 'unhide', label: t('menu.showAll') },
+        { type: 'separator' },
+        { role: 'quit', label: t('menu.quit', { app: name }) },
+      ],
+    },
+    {
+      role: 'editMenu',
+      label: t('menu.edit'),
+      submenu: [
+        { role: 'undo', label: t('menu.undo') },
+        { role: 'redo', label: t('menu.redo') },
+        { type: 'separator' },
+        { role: 'cut', label: t('menu.cut') },
+        { role: 'copy', label: t('menu.copy') },
+        { role: 'paste', label: t('menu.paste') },
+        { role: 'pasteAndMatchStyle', label: t('menu.pasteAndMatchStyle') },
+        { role: 'delete', label: t('menu.delete') },
+        { role: 'selectAll', label: t('menu.selectAll') },
+      ],
+    },
+    {
+      role: 'windowMenu',
+      label: t('menu.window'),
+      submenu: [
+        { role: 'minimize', label: t('menu.minimize') },
+        { role: 'zoom', label: t('menu.zoom') },
+        { type: 'separator' },
+        { role: 'front', label: t('menu.front') },
+      ],
+    },
+  ];
+}
 
 /** Windows and Linux: no menu bar in the windows (Electron's File/Edit/View/Window/Help). */
 export function installAppMenu(platform: NodeJS.Platform = process.platform): void {
-  Menu.setApplicationMenu(platform === 'darwin' ? Menu.buildFromTemplate(MAC_MENU) : null);
+  Menu.setApplicationMenu(platform === 'darwin' ? Menu.buildFromTemplate(macMenu()) : null);
 }
 
 export type KeyAction = 'zoomIn' | 'zoomOut' | 'zoomReset' | 'devTools' | null;

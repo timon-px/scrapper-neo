@@ -18,7 +18,8 @@ export async function callCapture<C extends CaptureChannel>(
   return result.data;
 }
 
-type ToolbarEvent = 'capture.state' | 'capture.notice' | 'capture.closeRequested';
+type ToolbarEvent =
+  'capture.state' | 'capture.notice' | 'capture.closeRequested' | 'app.languageChanged';
 
 export function subscribeCapture<E extends ToolbarEvent>(
   event: E,
@@ -26,3 +27,8 @@ export function subscribeCapture<E extends ToolbarEvent>(
 ): () => void {
   return window.captureApi.on(event, (payload) => handler(payload as AppEvents[E]));
 }
+
+/** The app's language changes, for the toolbar's own copy of the catalogs. */
+export const subscribeCaptureLanguage = (
+  handler: (payload: AppEvents['app.languageChanged']) => void,
+): (() => void) => subscribeCapture('app.languageChanged', handler);

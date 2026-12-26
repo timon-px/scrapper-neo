@@ -10,6 +10,7 @@ import { keys, useAppInfo } from '../../../lib/queries';
 import { useUi } from '../../../lib/store';
 import { installUpdate } from '../../../app/events';
 import { SettingsGroup } from '../fields';
+import { useTranslation } from 'react-i18next';
 
 /** Licences of the main bundled packages (from their package.json). */
 export const LICENCES: ReadonlyArray<[string, string]> = [
@@ -38,6 +39,7 @@ export const LICENCES: ReadonlyArray<[string, string]> = [
 type ImportPreview = { path: string; presets: number; filters: number; sections: number };
 
 export function AboutSection() {
+  const { t } = useTranslation();
   const info = useAppInfo();
   const updateState = useUi((s) => s.update);
   const qc = useQueryClient();
@@ -52,10 +54,14 @@ export function AboutSection() {
     try {
       const r = await call('updates.check');
       setUpdate(
-        r.available ? `Version ${r.version ?? ''} is available.` : 'You have the latest version.',
+        r.available
+          ? r.version
+            ? t('settings.about.available', { version: r.version })
+            : t('settings.about.availableNew')
+          : t('settings.about.latest'),
       );
     } catch (e) {
-      setUpdate(e instanceof ApiError ? e.message : "Updates couldn't be checked.");
+      setUpdate(e instanceof ApiError ? e.message : t('settings.about.checkFailed'));
     } finally {
       setChecking(false);
     }
@@ -64,9 +70,9 @@ export function AboutSection() {
   const exportSettings = async () => {
     try {
       const r = await call('settings.export');
-      if (r) notify.success('Settings exported', { description: r.path });
+      if (r) notify.success(t('settings.about.exported'), { description: r.path });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The settings couldn't be exported.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.about.exportFailed'));
     }
   };
 
@@ -75,7 +81,7 @@ export function AboutSection() {
       const r = await call('settings.import');
       if (r) setPreview(r);
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "This file couldn't be imported.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.about.importFailed'));
     }
   };
 
@@ -89,25 +95,23 @@ export function AboutSection() {
         qc.invalidateQueries({ queryKey: ['presets'] }),
         qc.invalidateQueries({ queryKey: ['filters'] }),
       ]);
-      notify.success('Settings imported');
+      notify.success(t('settings.about.imported'));
       setPreview(null);
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "This file couldn't be imported.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.about.importFailed'));
     } finally {
       setImporting(false);
     }
   };
-
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
     <div className="flex flex-col gap-5">
       <SettingsGroup>
         {info.data ? (
           <dl className="grid grid-cols-[140px_1fr] gap-y-1.5 text-body">
-            <dt className="text-muted">Version</dt>
+            <dt className="text-muted">{t('settings.about.version')}</dt>
             <dd className="tabular text-fg">{info.data.version}</dd>
-            <dt className="text-muted">Platform</dt>
+            <dt className="text-muted">{t('settings.about.platform')}</dt>
             <dd className="text-fg">
               {info.data.platform} · {info.data.arch}
             </dd>
@@ -118,11 +122,13 @@ export function AboutSection() {
         <div className="flex flex-wrap items-center gap-3">
           {updateState.status === 'ready' ? (
             <Button variant="primary" icon={<RefreshCw />} onClick={() => void installUpdate()}>
-              Restart to install {updateState.version ?? ''}
+              {updateState.version
+                ? t('update.restartVersion', { version: updateState.version })
+                : t('update.restartNew')}
             </Button>
           ) : (
             <Button icon={<RefreshCw />} loading={checking} onClick={() => void check()}>
-              Check for updates
+              {t('palette.checkUpdates')}
             </Button>
           )}
           <span role="status" className="text-body text-muted">
@@ -131,25 +137,25 @@ export function AboutSection() {
         </div>
       </SettingsGroup>
       <SettingsGroup
-        title="Settings file"
-        description="Export settings, filters and presets to JSON (secrets are never included), or import them."
+        title={t('settings.about.settingsFile')}
+        description={t('settings.about.settingsFileHint')}
       >
         <div className="flex flex-wrap gap-2">
           <Button icon={<Download />} onClick={() => void exportSettings()}>
-            Export settings…
+            {t('settings.about.export')}
           </Button>
           <Button icon={<Upload />} onClick={() => void pickImport()}>
-            Import settings…
+            {t('settings.about.import')}
           </Button>
         </div>
       </SettingsGroup>
-      <SettingsGroup title="Support">
+      <SettingsGroup title={t('settings.about.support')}>
         <div className="flex flex-wrap gap-2">
           <Button icon={<FolderOpen />} onClick={() => void call('app.openLogs')}>
-            Open logs folder
+            {t('settings.about.openLogs')}
           </Button>
           <Button icon={<FileText />} onClick={() => setLicences(true)}>
-            Licence notices
+            {t('settings.about.licences')}
           </Button>
         </div>
       </SettingsGroup>
@@ -157,32 +163,35 @@ export function AboutSection() {
       <Dialog
         open={preview !== null}
         onOpenChange={(o) => !o && setPreview(null)}
-        title="Import these settings?"
+        title={t('settings.about.importTitle')}
         description={preview?.path}
         footer={
           <>
-            <Button onClick={() => setPreview(null)}>Cancel</Button>
+            <Button onClick={() => setPreview(null)}>{t('common.cancel')}</Button>
             <Button variant="primary" loading={importing} onClick={() => void applyImport()}>
-              Import
+              {t('settings.about.importButton')}
             </Button>
           </>
         }
       >
         {preview ? (
           <div className="flex flex-col gap-2 text-body">
-            <ul className="list-disc pl-5 text-fg">
-              <li>{plural(preview.sections, 'settings section')}</li>
-              <li>{plural(preview.presets, 'preset')}</li>
-              <li>{plural(preview.filters, 'filter rule')}</li>
+            <ul className="list-disc ps-5 text-fg">
+              <li>{t('settings.about.sections', { count: preview.sections })}</li>
+              <li>{t('settings.about.presets', { count: preview.presets })}</li>
+              <li>{t('settings.about.filters', { count: preview.filters })}</li>
             </ul>
-            <p className="text-muted">
-              Presets with the same name are replaced; filter rules you already have are kept once.
-            </p>
+            <p className="text-muted">{t('settings.about.importNote')}</p>
           </div>
         ) : null}
       </Dialog>
-      <Dialog open={licences} onOpenChange={setLicences} size="notice" title="Licence notices">
-        <p className="mb-3 text-body text-muted">Scrapper is built with open-source software:</p>
+      <Dialog
+        open={licences}
+        onOpenChange={setLicences}
+        size="notice"
+        title={t('settings.about.licences')}
+      >
+        <p className="mb-3 text-body text-muted">{t('settings.about.builtWith')}</p>
         <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto text-body">
           {LICENCES.map(([name, licence]) => (
             <li key={name} className="flex justify-between gap-4">

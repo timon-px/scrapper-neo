@@ -1,5 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAppActions } from '../../app/actions';
 import { useSettings, useUpdateSettings } from '../../lib/queries';
 import { SHORTCUTS, useShortcuts } from '../../lib/shortcuts';
@@ -25,6 +26,7 @@ function useNarrow(): boolean {
 
 /** PART 9 §2: sidebar + content; global shortcuts, palette, shortcut sheet and first-run notice. */
 export function AppShell() {
+  const { t } = useTranslation();
   const settings = useSettings();
   const update = useUpdateSettings();
   const narrow = useNarrow();
@@ -43,24 +45,24 @@ export function AppShell() {
     [
       {
         keys: SHORTCUTS.palette,
-        label: 'Command palette',
+        label: t('shortcuts.palette'),
         run: () => ui.setPaletteOpen(!ui.paletteOpen),
       },
-      { keys: SHORTCUTS.newCapture, label: 'New capture', run: () => a.goCapture() },
-      { keys: SHORTCUTS.newUniqueize, label: 'New uniqueize', run: a.goUniqueize },
+      { keys: SHORTCUTS.newCapture, label: t('shortcuts.newCapture'), run: () => a.goCapture() },
+      { keys: SHORTCUTS.newUniqueize, label: t('shortcuts.newUniqueize'), run: a.goUniqueize },
       {
         keys: SHORTCUTS.openLastFolder,
-        label: 'Open last output folder',
+        label: t('shortcuts.openLastFolder'),
         run: () => void a.openLastOutputFolder(),
       },
-      { keys: SHORTCUTS.settings, label: 'Settings', run: () => a.goSettings() },
-      { keys: SHORTCUTS.capture, label: 'Capture', run: () => a.goCapture() },
-      { keys: SHORTCUTS.uniqueize, label: 'Uniqueize', run: a.goUniqueize },
-      { keys: SHORTCUTS.history, label: 'History', run: a.goHistory },
-      { keys: SHORTCUTS.toggleSidebar, label: 'Toggle sidebar', run: toggleSidebar },
+      { keys: SHORTCUTS.settings, label: t('nav.settings'), run: () => a.goSettings() },
+      { keys: SHORTCUTS.capture, label: t('nav.capture'), run: () => a.goCapture() },
+      { keys: SHORTCUTS.uniqueize, label: t('nav.uniqueize'), run: a.goUniqueize },
+      { keys: SHORTCUTS.history, label: t('nav.history'), run: a.goHistory },
+      { keys: SHORTCUTS.toggleSidebar, label: t('shortcuts.toggleSidebar'), run: toggleSidebar },
       {
         keys: SHORTCUTS.shortcuts,
-        label: 'Keyboard shortcuts',
+        label: t('shortcuts.title'),
         run: () => ui.setShortcutsOpen(true),
       },
     ],
@@ -71,13 +73,13 @@ export function AppShell() {
     <div className="flex h-full bg-surface-2 text-fg">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-1.5 focus:shadow-e2"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-1.5 focus:shadow-e2"
       >
-        Skip to content
+        {t('shell.skipToContent')}
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
       {/* The content is a bordered panel inside the window frame; the strip above it drags. */}
-      <div className="flex min-w-0 flex-1 flex-col pr-2 pb-2">
+      <div className="flex min-w-0 flex-1 flex-col pe-2 pb-2">
         <div aria-hidden className="app-drag h-[var(--titlebar-height)] shrink-0" />
         <main
           id="main"

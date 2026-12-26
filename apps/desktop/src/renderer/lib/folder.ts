@@ -1,7 +1,5 @@
 import { call } from './api';
-
-export const DIR_MISSING = "This folder doesn't exist";
-export const DIR_READONLY = "Scrapper can't write to this folder";
+import { i18n } from './i18n';
 
 /**
  * Checks an output folder; returns the inline error or null. A missing folder is accepted when
@@ -9,8 +7,8 @@ export const DIR_READONLY = "Scrapper can't write to this folder";
  * the job starts.
  */
 export async function folderError(path: string): Promise<string | null> {
-  if (!path.trim()) return DIR_MISSING;
+  if (!path.trim()) return i18n.t('errors.folderDoesntExist');
   const r = await call('validate.directory', { path });
-  if (!r.exists) return r.creatable ? null : DIR_MISSING;
-  return r.writable ? null : DIR_READONLY;
+  if (!r.exists) return r.creatable ? null : i18n.t('errors.folderDoesntExist');
+  return r.writable ? null : i18n.t('errors.cantWriteFolder');
 }

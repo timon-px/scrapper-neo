@@ -80,6 +80,7 @@ function build(extras: Partial<Parameters<typeof registerHandlers>[1]> = {}) {
       platform: 'win32',
       arch: 'x64',
       userDataDir: '/ud',
+      systemLanguages: ['en-US'],
       logsDir: '/ud/logs',
     }),
     openPath: async (p) => {
@@ -165,7 +166,7 @@ describe('router guarantees for every channel', () => {
       const r = await ipc.invoke(event, channel, {});
       expect(r).toEqual({
         ok: false,
-        error: { code: 'PERMISSION_DENIED', message: expect.any(String) },
+        error: { code: 'PERMISSION_DENIED', message: expect.any(String), key: 'errors.notAllowed' },
       });
     }
   });
@@ -205,6 +206,7 @@ describe('router guarantees for every channel', () => {
     expect(e).toEqual({
       code: 'INTERNAL',
       message: 'Something went wrong. Details are in the log.',
+      key: 'errors.internal',
     });
   });
 

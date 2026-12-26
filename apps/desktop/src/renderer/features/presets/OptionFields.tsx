@@ -1,13 +1,14 @@
 import type { ScrapeOptions, UniqueizeOptions } from '@scrapper/contracts';
 import { Field, Input } from '../../components/ui/input';
 import { Switch } from '../../components/ui/switch';
+import { i18n } from '../../lib/i18n';
 import { ChangeFields } from '../uniqueize/ChangeFields';
+import { useTranslation } from 'react-i18next';
 
-const PLACEHOLDER_ERROR = 'Enter a placeholder of 1 to 200 characters';
 export const DEFAULT_PLACEHOLDER = '{offer}';
 
 export const placeholderError = (v: string): string | undefined =>
-  v.length < 1 || v.length > 200 ? PLACEHOLDER_ERROR : undefined;
+  v.length < 1 || v.length > 200 ? i18n.t('validation.placeholder') : undefined;
 
 /** Capture options of a preset. `disabled` shows them read-only (the built-in preset). */
 export function ScrapeOptionFields({
@@ -19,6 +20,7 @@ export function ScrapeOptionFields({
   onChange: (next: ScrapeOptions) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const error = placeholderError(options.linkPlaceholder);
   const set = <K extends keyof ScrapeOptions>(key: K, value: ScrapeOptions[K]) =>
     onChange({ ...options, [key]: value });
@@ -28,8 +30,8 @@ export function ScrapeOptionFields({
         checked={options.stripTrackers}
         disabled={disabled}
         onCheckedChange={(v) => set('stripTrackers', v)}
-        label="Strip trackers and SEO meta"
-        description="Removes analytics, ad and social scripts and non-functional meta tags."
+        label={t('options.stripTrackers')}
+        description={t('options.stripTrackersHint')}
       />
       <div className="flex flex-col gap-2">
         <Switch
@@ -43,10 +45,10 @@ export function ScrapeOptionFields({
               ...(!v && error ? { linkPlaceholder: DEFAULT_PLACEHOLDER } : {}),
             })
           }
-          label="Replace links with placeholder"
+          label={t('options.replaceLinks')}
         />
         {options.replaceLinks ? (
-          <Field label="Link placeholder" hideLabel error={disabled ? null : error}>
+          <Field label={t('options.linkPlaceholder')} hideLabel error={disabled ? null : error}>
             <Input
               mono
               className="max-w-60"
@@ -61,8 +63,8 @@ export function ScrapeOptionFields({
         checked={options.computedStyles}
         disabled={disabled}
         onCheckedChange={(v) => set('computedStyles', v)}
-        label="Capture computed styles"
-        description="Interactive captures only: inline every CSS rule the browser applied."
+        label={t('options.computedStyles')}
+        description={t('options.computedStylesHint')}
       />
     </div>
   );

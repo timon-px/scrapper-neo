@@ -8,10 +8,12 @@ import { LayerContext } from '../../components/ui/layer';
 import { DropdownMenu, Popover } from '../../components/ui/menu';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { ApiError } from '../../lib/api';
-import { callPreview, subscribePreview } from '../../lib/preview-api';
+import { useToolbarLanguage } from '../../lib/i18n';
+import { callPreview, subscribePreview, subscribePreviewLanguage } from '../../lib/preview-api';
 import { useApplyTheme, useResolvedTheme } from '../../lib/theme';
 import { createOverlayHost } from '../capture-window/CaptureToolbar';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 /** The preview window's top strip (PART 9 §6.7). */
 export function PreviewToolbarApp() {
@@ -24,6 +26,8 @@ export function PreviewToolbarApp() {
     [],
   );
   useEffect(() => () => host.dispose(), [host]);
+  const ready = useToolbarLanguage(subscribePreviewLanguage);
+  if (!ready) return null;
   return (
     <LayerContext.Provider value={host}>
       <TooltipProvider>
@@ -34,6 +38,7 @@ export function PreviewToolbarApp() {
 }
 
 export function PreviewToolbar() {
+  const { t } = useTranslation();
   const [state, setState] = useState<PreviewState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -49,7 +54,7 @@ export function PreviewToolbar() {
   const run = (p: Promise<unknown>) =>
     void p.then(
       () => setError(null),
-      (e: unknown) => setError(e instanceof ApiError ? e.message : 'Something went wrong.'),
+      (e: unknown) => setError(e instanceof ApiError ? e.message : t('preview.failed')),
     );
 
   const n = state?.blocked.length ?? 0;
@@ -58,24 +63,24 @@ export function PreviewToolbar() {
 
   return (
     <main className="flex h-10 items-center gap-2 border-b border-border bg-surface px-2 text-body">
-      <h1 className="sr-only">Offline preview</h1>
+      <h1 className="sr-only">{t('preview.title')}</h1>
       <Badge tone="info" className="shrink-0">
         <WifiOff aria-hidden className="size-3" />
-        Offline preview
+        {t('preview.title')}
       </Badge>
       <Popover
-        label="Blocked remote requests"
+        label={t('preview.blockedLabel')}
         className="w-[440px]"
         onOpenChange={() => setCopied(false)}
         trigger={
           <Button size="sm" variant="ghost" icon={<ShieldOff />}>
-            <span className="tabular">Remote requests blocked: {n}</span>
+            <span className="tabular">{t('preview.blockedCount', { count: n })}</span>
           </Button>
         }
       >
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-body font-medium text-fg">Remote requests blocked</h2>
+            <h2 className="text-body font-medium text-fg">{t('preview.blocked')}</h2>
             <Button
               size="sm"
               variant="ghost"
@@ -83,14 +88,14 @@ export function PreviewToolbar() {
               disabled={n === 0}
               onClick={() => run(callPreview('preview.copyBlocked').then(() => setCopied(true)))}
             >
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? t('preview.copied') : t('preview.copy')}
             </Button>
           </div>
           {n === 0 ? (
-            <p className="text-small text-muted">This page has made no remote requests.</p>
+            <p className="text-small text-muted">{t('preview.noRequests')}</p>
           ) : (
             <ul
-              aria-label="Blocked URLs"
+              aria-label={t('preview.blockedUrls')}
               className="flex max-h-64 flex-col gap-1 overflow-y-auto font-mono text-code text-muted"
             >
               {state!.blocked.map((u) => (
@@ -100,9 +105,7 @@ export function PreviewToolbar() {
               ))}
             </ul>
           )}
-          <p className="text-small text-muted">
-            The preview is offline: requests to the web are cancelled.
-          </p>
+          <p className="text-small text-muted">{t('preview.offlineHint')}</p>
         </div>
       </Popover>
 
@@ -113,7 +116,7 @@ export function PreviewToolbar() {
           trigger={
             <Button
               size="sm"
-              aria-label={`Page: ${current?.name ?? ''}`}
+              aria-label={t('preview.page', { name: current?.name ?? '' })}
               className="max-w-56 min-w-0 justify-between"
             >
               <span className="truncate font-mono text-code">{current?.name}</span>
@@ -135,7 +138,7 @@ export function PreviewToolbar() {
 
       <TruncatedText
         as="div"
-        className="min-w-0 flex-1 text-right text-small text-danger"
+        className="min-w-0 flex-1 text-end text-small text-danger"
         role="status"
         side="bottom"
       >
@@ -147,10 +150,10 @@ export function PreviewToolbar() {
         icon={<ExternalLink />}
         onClick={() => run(callPreview('preview.openInBrowser'))}
       >
-        <span className="max-[720px]:sr-only">Open in default browser</span>
+        <span className="max-[720px]:sr-only">{t('preview.openInBrowser')}</span>
       </Button>
       <IconButton
-        label="Reveal file"
+        label={t('preview.reveal')}
         icon={<FolderSearch />}
         size="sm"
         onClick={() => run(callPreview('preview.reveal'))}

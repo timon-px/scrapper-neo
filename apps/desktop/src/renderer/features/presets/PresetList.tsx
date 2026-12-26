@@ -1,5 +1,4 @@
 import {
-  BUILTIN_PRESET_NAME,
   DEFAULT_UNIQUEIZE_OPTIONS,
   sameOptions,
   type JobType,
@@ -20,30 +19,41 @@ import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { Skeleton } from '../../components/ui/misc';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { i18n } from '../../lib/i18n';
 import { keys, usePresets } from '../../lib/queries';
 import { uniqueizeOptionsError } from '../uniqueize/ChangeFields';
 import { placeholderError, ScrapeOptionFields, UniqueizeOptionFields } from './OptionFields';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
-const JOB_NOUN: Record<JobType, string> = { scrape: 'captures', uniqueize: 'uniqueize jobs' };
+/** A preset's name: the built-in one's in the interface language. */
+export function presetName(p: Pick<Preset, 'builtIn' | 'name'>): string {
+  return p.builtIn ? i18n.t('presets.builtinName') : p.name;
+}
 
 /** One line on what a preset does, so presets can be told apart without opening them. */
 export function presetSummary(p: Pick<Preset, 'type' | 'options'>): string {
   if (p.type === 'scrape') {
     const o = p.options as ScrapeOptions;
     return [
-      o.stripTrackers ? 'Strips trackers' : 'Keeps trackers',
-      o.replaceLinks ? `Links → ${o.linkPlaceholder}` : 'Keeps links',
-      ...(o.computedStyles ? ['Computed styles'] : []),
+      o.stripTrackers
+        ? i18n.t('presets.summary.stripsTrackers')
+        : i18n.t('presets.summary.keepsTrackers'),
+      o.replaceLinks
+        ? i18n.t('presets.summary.links', { placeholder: o.linkPlaceholder })
+        : i18n.t('presets.summary.keepsLinks'),
+      ...(o.computedStyles ? [i18n.t('presets.summary.computedStyles')] : []),
     ].join(' · ');
   }
   const o = p.options as UniqueizeOptions;
   return (
     [
-      ...(o.transforms.colorJitter ? ['Colour shift'] : []),
-      ...(o.transforms.homoglyphs ? ['Look-alike characters'] : []),
-      ...(sameOptions(o.advanced, DEFAULT_UNIQUEIZE_OPTIONS.advanced) ? [] : ['Custom advanced']),
-    ].join(' · ') || 'No optional changes'
+      ...(o.transforms.colorJitter ? [i18n.t('presets.summary.colourShift')] : []),
+      ...(o.transforms.homoglyphs ? [i18n.t('presets.summary.homoglyphs')] : []),
+      ...(sameOptions(o.advanced, DEFAULT_UNIQUEIZE_OPTIONS.advanced)
+        ? []
+        : [i18n.t('presets.summary.customAdvanced')]),
+    ].join(' · ') || i18n.t('presets.summary.none')
   );
 }
 
@@ -59,6 +69,7 @@ type Editing =
  * them can be the one new jobs start with.
  */
 export function PresetList({ type }: { type: JobType }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const presets = usePresets(type);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -68,7 +79,7 @@ export function PresetList({ type }: { type: JobType }) {
 
   const duplicate = (p: Preset) => {
     const taken = new Set(presets.data?.map((x) => x.name.toLowerCase()));
-    const base = p.builtIn ? 'My preset' : `${p.name} copy`;
+    const base = p.builtIn ? t('presets.myPreset') : t('presets.copyName', { name: p.name });
     let name = base.slice(0, 60);
     for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`.slice(0, 60);
     setEditing({ kind: 'create', type, name, options: structuredClone(p.options) });
@@ -77,9 +88,9 @@ export function PresetList({ type }: { type: JobType }) {
   const startWith = async (p: Preset) => {
     try {
       await call('presets.update', { id: p.id, isStart: true });
-      notify.success(`New ${JOB_NOUN[type]} start with “${p.name}”`);
+      notify.success(t(`presets.${type}.startWith`, { name: presetName(p) }));
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The preset couldn't be chosen.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.jobs.presetNotChosen'));
     }
     void refresh();
   };
@@ -87,26 +98,26 @@ export function PresetList({ type }: { type: JobType }) {
   const remove = async (p: Preset) => {
     try {
       await call('presets.delete', { id: p.id });
-      notify.success('Preset deleted', {
-        description: p.isStart ? `New ${JOB_NOUN[type]} start with “Default” again.` : p.name,
+      notify.success(t('presets.deleted'), {
+        description: p.isStart ? t(`presets.${type}.startWithDefaultAgain`) : p.name,
       });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The preset couldn't be deleted.");
+      notify.error(e instanceof ApiError ? e.message : t('presets.deleteFailed'));
     }
     setDeleting(null);
     void refresh();
   };
 
-  const title = type === 'scrape' ? 'Capture presets' : 'Uniqueize presets';
+  const title = t(`presets.${type}.title`);
   return (
     <section aria-labelledby={`${type}-presets-title`} className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id={`${type}-presets-title`} className="text-body font-semibold text-fg">
-            Presets
+            {t('presets.heading')}
           </h3>
           <p className="text-small text-muted">
-            “{BUILTIN_PRESET_NAME}” is built in and can’t be changed; duplicate it to make your own.
+            {t('presets.builtinNote', { name: t('presets.builtinName') })}
           </p>
         </div>
         <Button
@@ -115,7 +126,7 @@ export function PresetList({ type }: { type: JobType }) {
           onClick={() => builtin && duplicate(builtin)}
           className="shrink-0"
         >
-          New preset
+          {t('presets.new')}
         </Button>
       </div>
       {presets.isPending ? (
@@ -131,18 +142,18 @@ export function PresetList({ type }: { type: JobType }) {
                 ? []
                 : [
                     {
-                      label: `Use for new ${JOB_NOUN[type]}`,
+                      label: t(`presets.${type}.useForNew`),
                       icon: <Star />,
                       onSelect: () => void startWith(p),
                     },
                   ]),
-              { label: 'Duplicate…', icon: <Copy />, onSelect: () => duplicate(p) },
+              { label: t('presets.duplicateMenu'), icon: <Copy />, onSelect: () => duplicate(p) },
               ...(p.builtIn
                 ? []
                 : [
                     'separator' as const,
                     {
-                      label: 'Delete…',
+                      label: t('settings.proxies.deleteMenu'),
                       icon: <Trash2 />,
                       danger: true,
                       onSelect: () => setDeleting(p),
@@ -157,10 +168,10 @@ export function PresetList({ type }: { type: JobType }) {
                       <Lock aria-hidden className="size-3.5 shrink-0 text-muted" />
                     ) : null}
                     <TruncatedText className="text-body font-medium text-fg">
-                      {p.name}
+                      {presetName(p)}
                     </TruncatedText>
-                    {p.builtIn ? <Badge>Built-in</Badge> : null}
-                    {p.isStart ? <Badge tone="accent">New {JOB_NOUN[type]}</Badge> : null}
+                    {p.builtIn ? <Badge>{t('settings.filters.builtin')}</Badge> : null}
+                    {p.isStart ? <Badge tone="accent">{t(`presets.${type}.newJobs`)}</Badge> : null}
                   </span>
                   <TruncatedText className="text-small text-muted">
                     {presetSummary(p)}
@@ -168,14 +179,14 @@ export function PresetList({ type }: { type: JobType }) {
                 </div>
                 {p.builtIn ? (
                   <IconButton
-                    label={`View ${p.name}`}
+                    label={t('presets.view', { name: presetName(p) })}
                     icon={<Eye />}
                     size="sm"
                     onClick={() => setEditing({ kind: 'view', preset: p })}
                   />
                 ) : (
                   <IconButton
-                    label={`Edit ${p.name}`}
+                    label={t('presets.edit', { name: presetName(p) })}
                     icon={<Pencil />}
                     size="sm"
                     onClick={() => setEditing({ kind: 'edit', preset: p })}
@@ -185,7 +196,7 @@ export function PresetList({ type }: { type: JobType }) {
                   items={items}
                   trigger={
                     <IconButton
-                      label={`More actions for ${p.name}`}
+                      label={t('settings.proxies.more', { name: presetName(p) })}
                       icon={<MoreHorizontal />}
                       size="sm"
                     />
@@ -207,17 +218,17 @@ export function PresetList({ type }: { type: JobType }) {
       <Dialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this preset?"
+        title={t('presets.deleteTitle')}
         description={
           deleting?.isStart
-            ? `${deleting.name}. New ${JOB_NOUN[type]} will start with “Default”.`
+            ? t(`presets.${type}.deleteStartHint`, { name: deleting.name })
             : deleting?.name
         }
         footer={
           <>
-            <Button onClick={() => setDeleting(null)}>Keep preset</Button>
+            <Button onClick={() => setDeleting(null)}>{t('presets.keep')}</Button>
             <Button variant="danger" onClick={() => deleting && void remove(deleting)}>
-              Delete
+              {t('common.delete')}
             </Button>
           </>
         }
@@ -236,6 +247,7 @@ function PresetEditor({
   onClose: (changed: boolean) => void;
   onDuplicate: (p: Preset) => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [options, setOptions] = useState<Preset['options'] | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -265,7 +277,7 @@ function PresetEditor({
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!editing || readOnly || !options || !type) return;
-    if (!name.trim()) return setNameError('Enter a name for the preset.');
+    if (!name.trim()) return setNameError(t('presets.nameEmpty'));
     if (invalid) return;
     setSaving(true);
     try {
@@ -273,7 +285,7 @@ function PresetEditor({
         editing.kind === 'create'
           ? await call('presets.create', { type, name: name.trim(), options })
           : await call('presets.update', { id: editing.preset.id, name: name.trim(), options });
-      notify.success(editing.kind === 'create' ? 'Preset created' : 'Preset saved', {
+      notify.success(editing.kind === 'create' ? t('presets.created') : t('presets.saved'), {
         description: saved.name,
       });
       onClose(true);
@@ -281,7 +293,7 @@ function PresetEditor({
       if (err instanceof ApiError && err.issues.some((i) => i.path[0] === 'name')) {
         setNameError(err.message);
       } else {
-        setError(err instanceof ApiError ? err.message : "The preset couldn't be saved.");
+        setError(err instanceof ApiError ? err.message : t('presets.saveFailed'));
       }
     } finally {
       setSaving(false);
@@ -289,37 +301,35 @@ function PresetEditor({
   };
 
   const title = !editing
-    ? 'Preset'
+    ? t('settings.jobs.preset')
     : editing.kind === 'view'
-      ? `“${editing.preset.name}” preset`
+      ? t('presets.viewTitle', { name: presetName(editing.preset) })
       : editing.kind === 'edit'
-        ? `Edit “${editing.preset.name}”`
-        : 'New preset';
+        ? t('presets.editTitle', { name: editing.preset.name })
+        : t('presets.new');
   return (
     <Drawer
       open={editing !== null}
       onOpenChange={(o) => !o && onClose(false)}
       title={title}
-      {...(readOnly
-        ? { description: 'Built in and read-only. Duplicate it to make a preset you can change.' }
-        : {})}
+      {...(readOnly ? { description: t('presets.readOnly') } : {})}
       footer={
         readOnly ? (
           <>
-            <Button onClick={() => onClose(false)}>Close</Button>
+            <Button onClick={() => onClose(false)}>{t('common.close')}</Button>
             <Button
               variant="primary"
               icon={<Copy />}
               onClick={() => editing?.kind === 'view' && onDuplicate(editing.preset)}
             >
-              Duplicate
+              {t('presets.duplicate')}
             </Button>
           </>
         ) : (
           <>
-            <Button onClick={() => onClose(false)}>Cancel</Button>
+            <Button onClick={() => onClose(false)}>{t('common.cancel')}</Button>
             <Button type="submit" form="preset-editor" variant="primary" loading={saving}>
-              {editing?.kind === 'create' ? 'Create preset' : 'Save preset'}
+              {editing?.kind === 'create' ? t('presets.create') : t('presets.save')}
             </Button>
           </>
         )
@@ -328,7 +338,7 @@ function PresetEditor({
       <form id="preset-editor" onSubmit={(e) => void save(e)} className="flex flex-col gap-6">
         {error ? <p className="text-small text-danger">{error}</p> : null}
         {readOnly ? null : (
-          <Field label="Name" error={nameError}>
+          <Field label={t('proxyDialog.name')} error={nameError}>
             <Input
               value={name}
               maxLength={60}

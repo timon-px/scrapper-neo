@@ -2,7 +2,7 @@ import { mkdir, open, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ASSET_FOLDERS } from '@scrapper/contracts';
 import { fileTypeFromBuffer } from 'file-type';
-import { EngineError, isCancelled } from '../errors';
+import { EngineError, isCancelled, message } from '../errors';
 import { safeJoin } from '../fs/atomic';
 import { fileNameFromUrl, type NameAllocator } from '../fs/names';
 import type { NetClient } from '../net/client';
@@ -49,7 +49,7 @@ export async function downloadAssets(entries: AssetEntry[], ctx: DownloadContext
       ctx.onDone(entry);
     }),
   );
-  if (ctx.signal?.aborted) throw new EngineError('CANCELLED', 'The job was cancelled.');
+  if (ctx.signal?.aborted) throw new EngineError('CANCELLED', message('errors.cancelled'));
   const rejected = results.find((r) => r.status === 'rejected');
   if (rejected) throw (rejected as PromiseRejectedResult).reason;
 }

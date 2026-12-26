@@ -2,6 +2,7 @@ import { Command as C } from 'cmdk';
 import { Search } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
 import { overlayClass } from './dialog';
 import { Kbd } from './kbd';
@@ -24,14 +25,16 @@ export function CommandDialog({
   onOpenChange,
   entries,
   groups,
-  placeholder = 'Type a command or search…',
+  placeholder,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entries: readonly CommandEntry[];
-  groups: readonly string[];
+  /** Group ids in order, with their headings. */
+  groups: ReadonlyArray<{ id: string; heading: string }>;
   placeholder?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
@@ -42,27 +45,27 @@ export function CommandDialog({
             'rounded-lg border border-border bg-surface shadow-e3 data-[state=open]:animate-dialog-in',
           )}
         >
-          <D.Title className="sr-only">Command palette</D.Title>
-          <D.Description className="sr-only">
-            Search for actions, screens and recent jobs.
-          </D.Description>
-          <C label="Command palette" loop>
+          <D.Title className="sr-only">{t('shortcuts.palette')}</D.Title>
+          <D.Description className="sr-only">{t('palette.description')}</D.Description>
+          <C label={t('shortcuts.palette')} loop>
             <div className="flex h-12 items-center gap-2 border-b border-border px-4">
               <Search className="size-4 text-subtle" aria-hidden />
               <C.Input
-                placeholder={placeholder}
+                placeholder={placeholder ?? t('palette.placeholder')}
                 className="h-full flex-1 bg-transparent text-body text-fg outline-none placeholder:text-subtle focus-visible:shadow-none"
               />
             </div>
             <C.List className="max-h-[360px] overflow-y-auto p-1">
-              <C.Empty className="px-3 py-6 text-center text-body text-muted">No results</C.Empty>
-              {groups.map((group) => {
+              <C.Empty className="px-3 py-6 text-center text-body text-muted">
+                {t('palette.empty')}
+              </C.Empty>
+              {groups.map(({ id: group, heading }) => {
                 const items = entries.filter((e) => e.group === group);
                 if (items.length === 0) return null;
                 return (
                   <C.Group
                     key={group}
-                    heading={group}
+                    heading={heading}
                     className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-muted"
                   >
                     {items.map((e) => (

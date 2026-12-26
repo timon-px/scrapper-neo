@@ -14,29 +14,11 @@ import { Tabs } from '../../../components/ui/tabs';
 import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
 import { TruncatedText } from '../../../components/ui/truncated-text';
+import { i18n } from '../../../lib/i18n';
+import { useTranslation } from 'react-i18next';
 
-export const INVALID_SELECTOR = 'Not a valid CSS selector';
-
-const LISTS: ReadonlyArray<{ value: FilterList; label: string; noun: string; help: string }> = [
-  {
-    value: 'element_selector',
-    label: 'Element selectors',
-    noun: 'selector',
-    help: 'Elements matching these CSS selectors are removed.',
-  },
-  {
-    value: 'src_keyword',
-    label: 'Script source keywords',
-    noun: 'keyword',
-    help: 'Scripts and frames whose address contains one of these are removed.',
-  },
-  {
-    value: 'inline_keyword',
-    label: 'Inline script keywords',
-    noun: 'keyword',
-    help: 'Inline scripts containing one of these (any letter case) are removed.',
-  },
-];
+/** The filter lists; each one's texts are `settings.filters.<list>.*` in the catalogs. */
+const LISTS: readonly FilterList[] = ['element_selector', 'src_keyword', 'inline_keyword'];
 
 /** FLT-EDIT: selectors are tried on an empty document first (main checks again). */
 export function selectorError(value: string): string | null {
@@ -44,31 +26,36 @@ export function selectorError(value: string): string | null {
     document.createDocumentFragment().querySelector(value);
     return null;
   } catch {
-    return INVALID_SELECTOR;
+    return i18n.t('validation.invalidSelector');
   }
 }
 
 const filtersKey = (list: FilterList) => ['filters', list] as const;
 
 export function FiltersSection() {
+  const { t } = useTranslation();
   const [list, setList] = useState<FilterList>('element_selector');
   return (
     <Tabs
-      aria-label="Filter lists"
+      aria-label={t('settings.filters.lists')}
       value={list}
       onValueChange={setList}
       tabs={LISTS.map((l) => ({
-        value: l.value,
-        label: l.label,
-        content: <RuleList list={l.value} />,
+        value: l,
+        label: t(`settings.filters.${l}.label`),
+        content: <RuleList list={l} />,
       }))}
     />
   );
 }
 
 function RuleList({ list }: { list: FilterList }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
-  const info = LISTS.find((l) => l.value === list)!;
+  const info = {
+    label: t(`settings.filters.${list}.label`),
+    help: t(`settings.filters.${list}.help`),
+  };
   const rules = useQuery({
     queryKey: filtersKey(list),
     queryFn: () => call('filters.list', { list }),
@@ -85,7 +72,7 @@ function RuleList({ list }: { list: FilterList }) {
     try {
       await call('filters.update', { id: rule.id, enabled });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The rule couldn't be changed.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.filters.changeFailed'));
     }
     void refresh();
   };
@@ -93,9 +80,9 @@ function RuleList({ list }: { list: FilterList }) {
   const remove = async (rule: FilterRule) => {
     try {
       await call('filters.delete', { id: rule.id });
-      notify.success('Rule deleted');
+      notify.success(t('settings.filters.deleted'));
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The rule couldn't be deleted.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.filters.deleteFailed'));
     }
     setDeleting(null);
     void refresh();
@@ -104,9 +91,9 @@ function RuleList({ list }: { list: FilterList }) {
   const reset = async () => {
     try {
       await call('filters.resetDefaults', { list });
-      notify.success(`${info.label} reset to defaults`);
+      notify.success(t(`settings.filters.${list}.resetDone`));
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The list couldn't be reset.");
+      notify.error(e instanceof ApiError ? e.message : t('settings.filters.resetFailed'));
     }
     setResetting(false);
     void refresh();
@@ -118,10 +105,10 @@ function RuleList({ list }: { list: FilterList }) {
         <p className="text-small text-muted">{info.help}</p>
         <div className="flex shrink-0 gap-2">
           <Button size="sm" icon={<RotateCcw />} variant="ghost" onClick={() => setResetting(true)}>
-            Reset to defaults
+            {t('settings.filters.reset')}
           </Button>
           <Button size="sm" icon={<Plus />} onClick={() => setEditing('new')}>
-            Add rule
+            {t('settings.filters.add')}
           </Button>
         </div>
       </div>
@@ -141,7 +128,7 @@ function RuleList({ list }: { list: FilterList }) {
               <ToggleSwitch
                 checked={r.enabled}
                 onCheckedChange={(v) => void toggle(r, v)}
-                aria-label={`Enabled: ${r.value}`}
+                aria-label={t('settings.filters.enabled', { value: r.value })}
               />
               <div className="min-w-0 flex-1">
                 <TruncatedText
@@ -158,17 +145,17 @@ function RuleList({ list }: { list: FilterList }) {
                 ) : null}
               </div>
               {r.builtin ? (
-                <Badge tone="neutral">Built-in</Badge>
+                <Badge tone="neutral">{t('settings.filters.builtin')}</Badge>
               ) : (
                 <span className="flex shrink-0 items-center">
                   <IconButton
-                    label={`Edit ${r.value}`}
+                    label={t('settings.filters.edit', { value: r.value })}
                     icon={<Pencil />}
                     size="sm"
                     onClick={() => setEditing(r)}
                   />
                   <IconButton
-                    label={`Delete ${r.value}`}
+                    label={t('settings.filters.delete', { value: r.value })}
                     icon={<Trash2 />}
                     size="sm"
                     onClick={() => setDeleting(r)}
@@ -182,7 +169,6 @@ function RuleList({ list }: { list: FilterList }) {
 
       <RuleDrawer
         list={list}
-        noun={info.noun}
         rule={editing}
         onClose={(changed) => {
           setEditing(null);
@@ -192,13 +178,13 @@ function RuleList({ list }: { list: FilterList }) {
       <Dialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this rule?"
+        title={t('settings.filters.deleteTitle')}
         description={deleting?.value}
         footer={
           <>
-            <Button onClick={() => setDeleting(null)}>Keep rule</Button>
+            <Button onClick={() => setDeleting(null)}>{t('settings.filters.keep')}</Button>
             <Button variant="danger" onClick={() => deleting && void remove(deleting)}>
-              Delete
+              {t('common.delete')}
             </Button>
           </>
         }
@@ -206,13 +192,13 @@ function RuleList({ list }: { list: FilterList }) {
       <Dialog
         open={resetting}
         onOpenChange={setResetting}
-        title={`Reset ${info.label.toLowerCase()} to defaults?`}
-        description="Your custom rules in this list are deleted and every built-in rule is turned back on."
+        title={t(`settings.filters.${list}.resetTitle`)}
+        description={t('settings.filters.resetHint')}
         footer={
           <>
-            <Button onClick={() => setResetting(false)}>Cancel</Button>
+            <Button onClick={() => setResetting(false)}>{t('common.cancel')}</Button>
             <Button variant="danger" onClick={() => void reset()}>
-              Reset
+              {t('settings.filters.resetButton')}
             </Button>
           </>
         }
@@ -223,15 +209,14 @@ function RuleList({ list }: { list: FilterList }) {
 
 function RuleDrawer({
   list,
-  noun,
   rule,
   onClose,
 }: {
   list: FilterList;
-  noun: string;
   rule: FilterRule | 'new' | null;
   onClose: (changed: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const open = rule !== null;
   const existing = rule && rule !== 'new' ? rule : null;
   const [value, setValue] = useState('');
@@ -247,7 +232,7 @@ function RuleDrawer({
   }
 
   const check = (v: string): string | null => {
-    if (!v.trim()) return `Enter a ${noun}`;
+    if (!v.trim()) return t(`settings.filters.${list}.empty`);
     return list === 'element_selector' ? selectorError(v.trim()) : null;
   };
 
@@ -270,10 +255,10 @@ function RuleDrawer({
           ...(note.trim() ? { note: note.trim() } : {}),
         });
       }
-      notify.success(existing ? 'Rule saved' : 'Rule added');
+      notify.success(existing ? t('settings.filters.saved') : t('settings.filters.added'));
       onClose(true);
     } catch (err2) {
-      setError(err2 instanceof ApiError ? err2.message : "The rule couldn't be saved.");
+      setError(err2 instanceof ApiError ? err2.message : t('settings.filters.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -283,18 +268,25 @@ function RuleDrawer({
     <Drawer
       open={open}
       onOpenChange={(o) => !o && onClose(false)}
-      title={existing ? 'Edit rule' : 'Add rule'}
+      title={existing ? t('settings.filters.editTitle') : t('settings.filters.add')}
       footer={
         <>
-          <Button onClick={() => onClose(false)}>Cancel</Button>
+          <Button onClick={() => onClose(false)}>{t('common.cancel')}</Button>
           <Button type="submit" form="filter-rule" variant="primary" loading={saving}>
-            {existing ? 'Save' : 'Add rule'}
+            {existing ? t('common.save') : t('settings.filters.add')}
           </Button>
         </>
       }
     >
       <form id="filter-rule" onSubmit={(e) => void save(e)} className="flex flex-col gap-4">
-        <Field label={list === 'element_selector' ? 'CSS selector' : 'Keyword'} error={error}>
+        <Field
+          label={
+            list === 'element_selector'
+              ? t('settings.filters.selector')
+              : t('settings.filters.keyword')
+          }
+          error={error}
+        >
           <Input
             mono
             spellCheck={false}
@@ -306,7 +298,7 @@ function RuleDrawer({
             }}
           />
         </Field>
-        <Field label="Note" description="Optional: why this rule exists.">
+        <Field label={t('settings.filters.note')} description={t('settings.filters.noteHint')}>
           <Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </form>

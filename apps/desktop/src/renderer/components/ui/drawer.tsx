@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Dialog as D } from 'radix-ui';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
@@ -16,6 +17,7 @@ export interface DrawerProps {
 
 /** Right-side drawer, 480 px, sliding in from the right (preset and filter rule editing). */
 export function Drawer({ open, onOpenChange, title, description, children, footer }: DrawerProps) {
+  const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   /**
@@ -56,7 +58,7 @@ export function Drawer({ open, onOpenChange, title, description, children, foote
               </D.Description>
             </div>
             <D.Close asChild>
-              <IconButton label="Close" icon={<X />} size="sm" />
+              <IconButton label={t('common.close')} icon={<X />} size="sm" />
             </D.Close>
           </div>
           <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">

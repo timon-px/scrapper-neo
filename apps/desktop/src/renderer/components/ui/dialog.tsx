@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Dialog as D } from 'radix-ui';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
@@ -42,6 +43,7 @@ export function Dialog({
   className,
   initialFocus,
 }: DialogProps) {
+  const { t } = useTranslation();
   useLayerState(open);
   const contentRef = useRef<HTMLDivElement>(null);
   const prevent = (e: Event) => e.preventDefault();
@@ -105,7 +107,7 @@ export function Dialog({
           {!blocking ? (
             <D.Close asChild>
               <IconButton
-                label="Close"
+                label={t('common.close')}
                 icon={<X />}
                 size="sm"
                 className="absolute top-4 right-4"

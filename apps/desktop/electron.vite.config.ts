@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
 const outDir = (part: string) => resolve(__dirname, 'out', part);
-const workspacePackages = ['@scrapper/contracts', '@scrapper/engine'];
-const bundledMainDeps = ['zod', 'drizzle-orm', 'ulid'];
+const workspacePackages = ['@scrapper/contracts', '@scrapper/engine', '@scrapper/i18n'];
+const bundledMainDeps = ['zod', 'drizzle-orm', 'ulid', 'i18next'];
 
 export default defineConfig({
   main: {

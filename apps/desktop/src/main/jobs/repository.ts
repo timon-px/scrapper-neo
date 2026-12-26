@@ -13,6 +13,7 @@ import {
   type JobStatus,
   type JobType,
   type LogLevel,
+  type MessageParams,
 } from '@scrapper/contracts';
 import {
   and,
@@ -121,7 +122,16 @@ export class JobRepository {
       ...(proxy?.success ? { proxy: proxy.data } : {}),
       ...(summary?.success ? { summary: summary.data } : {}),
       ...(r.errorCode
-        ? { error: { code: r.errorCode as AppError['code'], message: r.errorMessage ?? '' } }
+        ? {
+            error: {
+              code: r.errorCode as AppError['code'],
+              message: r.errorMessage ?? '',
+              ...(r.errorKey ? { key: r.errorKey } : {}),
+              ...(r.errorParamsJson
+                ? { params: parseJson(r.errorParamsJson, {}, this.warn) as MessageParams }
+                : {}),
+            },
+          }
         : {}),
       ...(r.parentJobId ? { parentJobId: r.parentJobId } : {}),
       createdAt: r.createdAt,

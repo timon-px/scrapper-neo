@@ -86,6 +86,7 @@ export function installFakeApi(
           platform: 'win32',
           arch: 'x64',
           userDataDir: 'C:\\ud',
+          systemLanguages: ['en-US'],
           logsDir: 'C:\\ud\\logs',
         };
       case 'settings.get':

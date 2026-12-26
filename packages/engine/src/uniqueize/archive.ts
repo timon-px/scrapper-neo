@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import type { SiteProblem } from '@scrapper/contracts';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 import yazl from 'yazl';
-import { EngineError } from '../errors';
+import { EngineError, message } from '../errors';
 import {
   INDEX_FILE,
   MAX_ARCHIVE_BYTES,
@@ -188,7 +188,7 @@ export async function readZip(path: string, signal?: AbortSignal): Promise<SiteE
   try {
     if (zip.entryCount > MAX_SITE_FILES * 2) fail('too-many-files');
     await eachEntry(zip, async (entry) => {
-      if (signal?.aborted) throw new EngineError('CANCELLED', 'The job was cancelled.');
+      if (signal?.aborted) throw new EngineError('CANCELLED', message('errors.cancelled'));
       checkEntryName(entry.fileName, seen);
       if (entry.fileName.endsWith('/')) {
         entries.set(entry.fileName, null);
@@ -239,7 +239,7 @@ export async function extractZip(path: string, dest: string, signal?: AbortSigna
     if (zip.entryCount > MAX_SITE_FILES * 2) fail('too-many-files');
     await mkdir(dest, { recursive: true });
     await eachEntry(zip, async (entry) => {
-      if (signal?.aborted) throw new EngineError('CANCELLED', 'The preview was cancelled.');
+      if (signal?.aborted) throw new EngineError('CANCELLED', message('engine.previewCancelled'));
       checkEntryName(entry.fileName, seen);
       const target = entryPath(dest, entry.fileName);
       if (entry.fileName.endsWith('/')) {
@@ -290,7 +290,7 @@ export async function writeZip(path: string, entries: SiteEntries): Promise<numb
     await rename(tmp, path);
   } catch (e) {
     await rm(tmp, { force: true }).catch(() => undefined);
-    throw new EngineError('FS_ERROR', `Couldn't write ${path}.`, {
+    throw new EngineError('FS_ERROR', message('engine.couldntWrite', { path }), {
       cause: e instanceof Error ? e.message : String(e),
     });
   }
@@ -318,7 +318,7 @@ async function walkFolder(
   }
   if (!s.isDirectory()) fail('unsupported');
   const walk = async (dir: string, rel: string): Promise<void> => {
-    if (signal?.aborted) throw new EngineError('CANCELLED', 'The job was cancelled.');
+    if (signal?.aborted) throw new EngineError('CANCELLED', message('errors.cancelled'));
     let names: string[];
     try {
       names = (await readdir(dir)).sort();
@@ -446,7 +446,7 @@ export async function writeFolder(target: string, entries: SiteEntries): Promise
   } catch (e) {
     await rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
     if (e instanceof ArchiveProcessingError) throw e;
-    throw new EngineError('FS_ERROR', `Couldn't write ${target}.`, {
+    throw new EngineError('FS_ERROR', message('engine.couldntWrite', { path: target }), {
       cause: e instanceof Error ? e.message : String(e),
     });
   }

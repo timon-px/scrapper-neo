@@ -31,21 +31,11 @@ import { keys, usePresets, useSettings } from '../../lib/queries';
 import { useShortcuts } from '../../lib/shortcuts';
 import { currentPreset, PresetPicker } from '../presets/PresetPicker';
 import { SavePresetDialog } from '../presets/SavePresetDialog';
+import { i18n } from '../../lib/i18n';
 import { RecentCaptures } from './RecentCaptures';
+import { useTranslation } from 'react-i18next';
 
 type Mode = 'static' | 'interactive';
-
-/** The Proxy select's value for a direct capture. */
-
-/** SCR-IN-1 copy; other cases come from `validate.url`. */
-const URL_EMPTY = 'Enter a web address';
-const URL_ERROR = 'Enter a web address that starts with http:// or https://';
-export const RERUN_DIR_GONE = 'The original output folder no longer exists — choose a new one';
-
-const MODE_HELP: Record<Mode, string> = {
-  static: 'Download the page as the server sends it.',
-  interactive: 'Open a browser window, click through the page, and capture each state.',
-};
 
 function isTextTarget(t: EventTarget | null): boolean {
   return (
@@ -63,6 +53,7 @@ export function CaptureScreen({
   /** HIS-3: a job whose output folder is gone; its input pre-fills the form. */
   rerunJobId?: string;
 }) {
+  const { t } = useTranslation();
   const settings = useSettings();
   const presets = usePresets('scrape');
   const navigate = useNavigate();
@@ -128,11 +119,11 @@ export function CaptureScreen({
         ) {
           setProxyId(input.proxyId);
         }
-        setDirError(RERUN_DIR_GONE);
+        setDirError(i18n.t('errors.outputFolderGone'));
         setParentJobId(job.id);
         dirRef.current?.focus();
       })
-      .catch(() => notify.error("The job couldn't be loaded."));
+      .catch(() => notify.error(i18n.t('uniqueize.jobNotLoaded')));
     return () => {
       alive = false;
     };
@@ -143,7 +134,7 @@ export function CaptureScreen({
     const v = value.trim();
     if (!v) {
       setNormalized(null);
-      setUrlError(onBlur ? null : URL_EMPTY);
+      setUrlError(onBlur ? null : t('validation.urlEmpty'));
       return null;
     }
     try {
@@ -153,7 +144,7 @@ export function CaptureScreen({
       return r.normalized;
     } catch (e) {
       setNormalized(null);
-      setUrlError(e instanceof ApiError ? e.message : URL_ERROR);
+      setUrlError(e instanceof ApiError ? e.message : t('validation.urlScheme'));
       return null;
     }
   };
@@ -214,15 +205,15 @@ export function CaptureScreen({
         notify.error(err.message);
         return;
       }
-      notify.error("The capture couldn't be started.");
+      notify.error(t('capture.notStarted'));
     }
   };
 
-  useShortcuts([{ keys: 'Mod+Enter', label: 'Start capture', run: () => void submit() }]);
+  useShortcuts([{ keys: 'Mod+Enter', label: t('capture.start'), run: () => void submit() }]);
 
   const browse = async () => {
     const picked = await call('dialog.pickDirectory', {
-      title: 'Choose where to save the capture',
+      title: t('capture.chooseFolder'),
       ...(outputDir ? { defaultPath: outputDir } : {}),
     });
     if (picked) {
@@ -239,7 +230,7 @@ export function CaptureScreen({
         void checkUrl(text, true);
       }
     } catch {
-      notify.error("The clipboard couldn't be read.");
+      notify.error(t('importProxies.clipboardFailed'));
     }
     urlRef.current?.focus();
   };
@@ -255,14 +246,14 @@ export function CaptureScreen({
 
   return (
     <Page>
-      <PageHeader title="Capture" subtitle="Save a web page with all its assets for offline use" />
+      <PageHeader title={t('nav.capture')} subtitle={t('capture.subtitle')} />
       <div className="flex flex-col gap-4">
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Card padding="lg" className="@container flex flex-col gap-5">
             <Field
-              label="Page address"
+              label={t('capture.address')}
               error={urlError}
-              description={normalized ? `Will capture ${normalized}` : undefined}
+              description={normalized ? t('capture.willCapture', { url: normalized }) : undefined}
             >
               <Input
                 ref={urlRef}
@@ -283,14 +274,14 @@ export function CaptureScreen({
                 trailing={
                   <>
                     <IconButton
-                      label="Paste"
+                      label={t('capture.paste')}
                       icon={<ClipboardPaste />}
                       size="sm"
                       onClick={() => void paste()}
                     />
                     {url ? (
                       <IconButton
-                        label="Clear"
+                        label={t('capture.clear')}
                         icon={<X />}
                         size="sm"
                         onClick={() => {
@@ -308,26 +299,26 @@ export function CaptureScreen({
 
             <div className="flex flex-col gap-1.5">
               <Segmented<Mode>
-                aria-label="Capture mode"
+                aria-label={t('capture.mode')}
                 value={mode}
                 onValueChange={setMode}
                 className="self-start"
                 options={[
-                  { value: 'static', label: 'Static', icon: <Globe aria-hidden /> },
+                  { value: 'static', label: t('capture.static'), icon: <Globe aria-hidden /> },
                   {
                     value: 'interactive',
-                    label: 'Interactive',
+                    label: t('capture.interactive'),
                     icon: <MousePointerClick aria-hidden />,
                   },
                 ]}
               />
-              <p className="text-small text-muted">{MODE_HELP[mode]}</p>
+              <p className="text-small text-muted">{t(`capture.modeHelp.${mode}`)}</p>
             </div>
 
             {initialised ? (
               // Save to and Proxy share a row; they stack when the card is narrow.
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(200px,248px)] items-start gap-4 @max-[34rem]:grid-cols-1">
-                <Field label="Save to" error={dirError}>
+                <Field label={t('uniqueize.saveTo')} error={dirError}>
                   <Input
                     ref={dirRef}
                     mono
@@ -344,7 +335,7 @@ export function CaptureScreen({
                         icon={<FolderOpen />}
                         onClick={() => void browse()}
                       >
-                        Browse
+                        {t('common.browse')}
                       </Button>
                     }
                   />
@@ -352,7 +343,7 @@ export function CaptureScreen({
                 {/* Always shown: with no saved proxies it reads "No proxy" and its list
                     and the button lead to Settings → Proxies. */}
                 <div className="flex min-w-0 items-end gap-1">
-                  <Field label="Proxy" className="min-w-0 flex-1">
+                  <Field label={t('capture.proxy')} className="min-w-0 flex-1">
                     <ProxySelect
                       value={selectedProxy}
                       onValueChange={setProxyId}
@@ -360,7 +351,11 @@ export function CaptureScreen({
                       onManage={manageProxies}
                     />
                   </Field>
-                  <IconButton label="Manage proxies" icon={<Settings2 />} onClick={manageProxies} />
+                  <IconButton
+                    label={t('capture.manageProxies')}
+                    icon={<Settings2 />}
+                    onClick={manageProxies}
+                  />
                 </div>
               </div>
             ) : (
@@ -370,7 +365,7 @@ export function CaptureScreen({
 
           <Card padding="lg">
             <CardHeader
-              title="Options"
+              title={t('capture.options')}
               actions={
                 <PresetPicker
                   type="scrape"
@@ -387,17 +382,17 @@ export function CaptureScreen({
                 <Switch
                   checked={options.stripTrackers}
                   onCheckedChange={(v) => setOption('stripTrackers', v)}
-                  label="Strip trackers and SEO meta"
-                  description="Removes analytics, ad and social scripts and non-functional meta tags. Manage the lists in Settings → Filters."
+                  label={t('options.stripTrackers')}
+                  description={t('capture.stripTrackersHint')}
                 />
                 <div className="flex flex-col gap-2">
                   <Switch
                     checked={options.replaceLinks}
                     onCheckedChange={(v) => setOption('replaceLinks', v)}
-                    label="Replace links with placeholder"
+                    label={t('options.replaceLinks')}
                   />
                   {options.replaceLinks ? (
-                    <Field label="Placeholder" hideLabel>
+                    <Field label={t('capture.placeholder')} hideLabel>
                       <Input
                         mono
                         className="max-w-60"
@@ -411,8 +406,8 @@ export function CaptureScreen({
                   <Switch
                     checked={options.computedStyles}
                     onCheckedChange={(v) => setOption('computedStyles', v)}
-                    label="Capture computed styles"
-                    description="Inline every CSS rule the browser applied, including styles injected by scripts."
+                    label={t('options.computedStyles')}
+                    description={t('capture.computedStylesHint')}
                   />
                 ) : null}
               </div>
@@ -433,7 +428,7 @@ export function CaptureScreen({
               shortcut="Mod+Enter"
               icon={mode === 'interactive' ? <MousePointerClick /> : <Globe />}
             >
-              {mode === 'interactive' ? 'Open capture browser' : 'Start capture'}
+              {mode === 'interactive' ? t('capture.openBrowser') : t('capture.start')}
             </Button>
           </div>
         </form>

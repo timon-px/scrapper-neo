@@ -1,4 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { formatNumber } from '../../lib/format';
 import { cn } from '../../lib/utils';
 import { IconButton } from './icon-button';
 import { Select } from './select';
@@ -39,7 +41,7 @@ export function Pagination({
   onPageChange,
   onPageSizeChange,
   label,
-  itemsLabel,
+  sizeLabel,
 }: {
   page: number;
   pageSize: PageSize;
@@ -48,9 +50,10 @@ export function Pagination({
   onPageSizeChange: (size: PageSize) => void;
   /** The navigation landmark's name, e.g. "Saved proxies pages". */
   label: string;
-  /** The plural noun for the size picker, e.g. "proxies" → "Proxies per page". */
-  itemsLabel: string;
+  /** The size picker's name, e.g. "Proxies per page". */
+  sizeLabel: string;
 }) {
+  const { t } = useTranslation();
   const count = pageCount(total, pageSize);
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
@@ -58,20 +61,27 @@ export function Pagination({
     <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3 text-small text-muted">
         <span aria-live="polite" className="tabular-nums">
-          {first}–{last} of {total}
+          {t('pagination.range', {
+            first: formatNumber(first),
+            last: formatNumber(last),
+            total: formatNumber(total),
+          })}
         </span>
         <Select
-          aria-label={`${itemsLabel[0]!.toUpperCase()}${itemsLabel.slice(1)} per page`}
+          aria-label={sizeLabel}
           className="h-7 w-[132px]"
           value={String(pageSize)}
           onValueChange={(v) => onPageSizeChange(Number(v) as PageSize)}
-          options={PAGE_SIZES.map((s) => ({ value: String(s), label: `${s} per page` }))}
+          options={PAGE_SIZES.map((s) => ({
+            value: String(s),
+            label: t('pagination.perPage', { count: s }),
+          }))}
         />
       </div>
       <div className="flex items-center gap-1">
         <IconButton
-          label="Previous page"
-          icon={<ChevronLeft />}
+          label={t('pagination.previous')}
+          icon={<ChevronLeft className="rtl:-scale-x-100" />}
           size="sm"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
@@ -85,7 +95,7 @@ export function Pagination({
             <button
               key={p}
               type="button"
-              aria-label={`Page ${p}`}
+              aria-label={t('pagination.page', { page: p })}
               aria-current={p === page ? 'page' : undefined}
               onClick={() => onPageChange(p)}
               className={cn(
@@ -100,8 +110,8 @@ export function Pagination({
           ),
         )}
         <IconButton
-          label="Next page"
-          icon={<ChevronRight />}
+          label={t('pagination.next')}
+          icon={<ChevronRight className="rtl:-scale-x-100" />}
           size="sm"
           disabled={page >= count}
           onClick={() => onPageChange(page + 1)}

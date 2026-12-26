@@ -1,4 +1,6 @@
 import { Check } from 'lucide-react';
+import type { ParseKeys } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { cn } from '../../lib/utils';
 
@@ -55,12 +57,12 @@ export function Progress({ value, tone = 'accent', label, className }: ProgressP
 }
 
 export const SCRAPE_STAGES = [
-  { id: 'fetching', label: 'Fetch' },
-  { id: 'discovering', label: 'Discover' },
-  { id: 'downloading', label: 'Download' },
-  { id: 'rewriting', label: 'Rewrite' },
-  { id: 'saving', label: 'Save' },
-] as const;
+  { id: 'fetching', label: 'stages.fetch' },
+  { id: 'discovering', label: 'stages.discover' },
+  { id: 'downloading', label: 'stages.download' },
+  { id: 'rewriting', label: 'stages.rewrite' },
+  { id: 'saving', label: 'stages.save' },
+] as const satisfies ReadonlyArray<{ id: string; label: ParseKeys }>;
 
 /** Fetch · Discover · Download · Rewrite · Save, with done, active and pending states. */
 export function StageStepper({
@@ -70,12 +72,17 @@ export function StageStepper({
 }: {
   /** The active stage id; 'done' marks every stage done. */
   stage: string;
-  stages?: ReadonlyArray<{ id: string; label: string }>;
+  /** Each stage's label is a catalog key. */
+  stages?: ReadonlyArray<{ id: string; label: ParseKeys }>;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const index = stage === 'done' ? stages.length : stages.findIndex((s) => s.id === stage);
   return (
-    <ol className={cn('flex items-center gap-1.5 text-small', className)} aria-label="Stages">
+    <ol
+      className={cn('flex items-center gap-1.5 text-small', className)}
+      aria-label={t('stages.label')}
+    >
       {stages.map((s, i) => {
         const state = i < index ? 'done' : i === index ? 'active' : 'pending';
         return (
@@ -94,13 +101,14 @@ export function StageStepper({
               {state === 'active' ? (
                 <span aria-hidden className="size-1.5 rounded-full bg-accent" />
               ) : null}
-              {s.label}
+              {t(s.label)}
               <span className="sr-only">
+                {' '}
                 {state === 'done'
-                  ? ' (done)'
+                  ? t('stages.done')
                   : state === 'active'
-                    ? ' (in progress)'
-                    : ' (pending)'}
+                    ? t('stages.active')
+                    : t('stages.pending')}
               </span>
             </span>
           </li>

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Field, Input } from '../../components/ui/input';
+import { i18n } from '../../lib/i18n';
 import { cn } from '../../lib/utils';
 
 /** A titled group inside a settings section. */
@@ -35,10 +36,11 @@ export function SettingsGroup({
 
 /** The inline error for a whole number outside its range. */
 export function rangeError(text: string, min: number, max: number): string | null {
-  const t = text.trim();
-  if (!/^\d+$/.test(t)) return `Enter a whole number from ${min} to ${max}`;
-  const n = Number(t);
-  return n < min || n > max ? `Enter a whole number from ${min} to ${max}` : null;
+  const value = text.trim();
+  const error = () => i18n.t('validation.wholeNumber', { min, max });
+  if (!/^\d+$/.test(value)) return error();
+  const n = Number(value);
+  return n < min || n > max ? error() : null;
 }
 
 /**

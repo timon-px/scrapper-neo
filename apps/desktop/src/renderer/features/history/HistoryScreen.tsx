@@ -35,10 +35,12 @@ import { TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
 import { Tooltip } from '../../components/ui/tooltip';
 import { ApiError, call } from '../../lib/api';
-import { formatDuration, formatNumber, formatRelative } from '../../lib/format';
+import { formatDateTime, formatDuration, formatNumber, formatRelative } from '../../lib/format';
+import { i18n } from '../../lib/i18n';
 import { keys } from '../../lib/queries';
 import { cn } from '../../lib/utils';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 export const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 250;
@@ -54,22 +56,19 @@ export interface HistoryFilters {
 
 const EMPTY_FILTERS: HistoryFilters = { q: '', type: null, status: [], date: 'any' };
 
-const STATUS_OPTIONS: Array<{ value: JobStatus; label: string }> = [
-  { value: 'succeeded', label: 'Succeeded' },
-  { value: 'partial', label: 'Partial' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'cancelled', label: 'Cancelled' },
-  { value: 'running', label: 'Running' },
-  { value: 'queued', label: 'Queued' },
-  { value: 'awaiting_capture', label: 'Awaiting capture' },
+/** The status filter's choices; labels are `status.*`. */
+const STATUS_OPTIONS: readonly JobStatus[] = [
+  'succeeded',
+  'partial',
+  'failed',
+  'cancelled',
+  'running',
+  'queued',
+  'awaiting_capture',
 ];
 
-const DATE_LABEL: Record<DateRange, string> = {
-  any: 'Any time',
-  today: 'Today',
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-};
+const DATE_RANGES: readonly DateRange[] = ['any', 'today', '7d', '30d'];
+const dateLabel = (d: DateRange) => i18n.t(`history.dates.${d}`);
 
 const ACTIVE = new Set<JobStatus>(['queued', 'running', 'awaiting_capture']);
 
@@ -84,8 +83,10 @@ export function dateFrom(range: DateRange, now = new Date()): number | undefined
 }
 
 export function typeLabel(job: Pick<JobDTO, 'type' | 'mode'>): string {
-  if (job.type === 'uniqueize') return 'Uniqueize';
-  return job.mode === 'interactive' ? 'Capture/Interactive' : 'Capture/Static';
+  if (job.type === 'uniqueize') return i18n.t('nav.uniqueize');
+  return job.mode === 'interactive'
+    ? i18n.t('history.types.interactive')
+    : i18n.t('history.types.static');
 }
 
 /** "3 pages · 142 assets · 2 failed" or "12 sites" (PART 9 §6.5). */
@@ -95,15 +96,18 @@ export function resultText(job: JobDTO): string {
   if (job.type === 'uniqueize') {
     const n = s.files ?? 0;
     const failed = s.filesFailed ?? 0;
-    return `${formatNumber(n)} site${n === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}`;
+    return [
+      i18n.t('history.sites', { count: n, value: formatNumber(n) }),
+      ...(failed ? [i18n.t('history.failed', { count: failed, value: formatNumber(failed) })] : []),
+    ].join(' · ');
   }
   const pages = s.pages ?? 0;
   const assets = s.assetsDownloaded ?? 0;
   const failed = s.assetsFailed ?? 0;
   return [
-    `${pages} page${pages === 1 ? '' : 's'}`,
-    `${formatNumber(assets)} asset${assets === 1 ? '' : 's'}`,
-    ...(failed ? [`${failed} failed`] : []),
+    i18n.t('capture.pages', { count: pages, value: formatNumber(pages) }),
+    i18n.t('capture.assets', { count: assets, value: formatNumber(assets) }),
+    ...(failed ? [i18n.t('history.failed', { count: failed, value: formatNumber(failed) })] : []),
   ].join(' · ');
 }
 
@@ -136,6 +140,7 @@ function useHistory(filters: HistoryFilters) {
 
 /** PART 9 §6.5 History. */
 export function HistoryScreen() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
@@ -146,11 +151,11 @@ export function HistoryScreen() {
 
   // Debounced search.
   useEffect(() => {
-    const t = setTimeout(
+    const timer = setTimeout(
       () => setFilters((f) => (f.q === search ? f : { ...f, q: search })),
       SEARCH_DEBOUNCE_MS,
     );
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [search]);
 
   const query = useHistory(filters);
@@ -199,7 +204,7 @@ export function HistoryScreen() {
         );
         return;
       }
-      notify.error(e instanceof ApiError ? e.message : "The job couldn't be started again.");
+      notify.error(e instanceof ApiError ? e.message : t('history.rerunFailed'));
     }
   };
 
@@ -210,38 +215,38 @@ export function HistoryScreen() {
 
   const typeItems: MenuItem[] = [
     {
-      label: 'All types',
+      label: t('history.allTypes'),
       checked: filters.type === null,
       radio: true,
       onSelect: () => setFilters((f) => ({ ...f, type: null })),
     },
     {
-      label: 'Capture',
+      label: t('nav.capture'),
       checked: filters.type === 'scrape',
       radio: true,
       onSelect: () => setFilters((f) => ({ ...f, type: 'scrape' as const })),
     },
     {
-      label: 'Uniqueize',
+      label: t('nav.uniqueize'),
       checked: filters.type === 'uniqueize',
       radio: true,
       onSelect: () => setFilters((f) => ({ ...f, type: 'uniqueize' })),
     },
   ];
-  const statusItems: MenuItem[] = STATUS_OPTIONS.map((o) => ({
-    label: o.label,
-    checked: filters.status.includes(o.value),
+  const statusItems: MenuItem[] = STATUS_OPTIONS.map((value) => ({
+    label: t(`status.${value}`),
+    checked: filters.status.includes(value),
     keepOpen: true,
     onSelect: () =>
       setFilters((f) => ({
         ...f,
-        status: f.status.includes(o.value)
-          ? f.status.filter((s) => s !== o.value)
-          : [...f.status, o.value],
+        status: f.status.includes(value)
+          ? f.status.filter((s) => s !== value)
+          : [...f.status, value],
       })),
   }));
-  const dateItems: MenuItem[] = (Object.keys(DATE_LABEL) as DateRange[]).map((d) => ({
-    label: DATE_LABEL[d],
+  const dateItems: MenuItem[] = DATE_RANGES.map((d) => ({
+    label: dateLabel(d),
     checked: filters.date === d,
     radio: true,
     onSelect: () => setFilters((f) => ({ ...f, date: d })),
@@ -249,30 +254,38 @@ export function HistoryScreen() {
 
   const statusChip =
     filters.status.length === 0
-      ? 'Status'
-      : filters.status.length === 1
-        ? `Status: ${STATUS_OPTIONS.find((o) => o.value === filters.status[0])!.label}`
-        : `Status: ${filters.status.length}`;
+      ? t('history.status')
+      : t('history.chip', {
+          name: t('history.status'),
+          value:
+            filters.status.length === 1
+              ? t(`status.${filters.status[0]!}`)
+              : formatNumber(filters.status.length),
+        });
 
   return (
     <Page>
       <PageHeader
-        title="History"
-        subtitle={total === undefined ? ' ' : `${formatNumber(total)} job${total === 1 ? '' : 's'}`}
+        title={t('nav.history')}
+        subtitle={
+          total === undefined
+            ? ' '
+            : t('history.jobs', { count: total, value: formatNumber(total) })
+        }
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input
-          aria-label="Search"
+          aria-label={t('history.search')}
           className="w-72"
-          placeholder="Search URL or file name"
+          placeholder={t('history.searchPlaceholder')}
           leadingIcon={<Search />}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           trailing={
             search ? (
               <IconButton
-                label="Clear search"
+                label={t('history.clearSearch')}
                 icon={<X />}
                 size="sm"
                 onClick={() => setSearch('')}
@@ -282,94 +295,108 @@ export function HistoryScreen() {
         />
         <FilterChip
           label={
-            filters.type ? `Type: ${filters.type === 'scrape' ? 'Capture' : 'Uniqueize'}` : 'Type'
+            filters.type
+              ? t('history.chip', {
+                  name: t('history.type'),
+                  value: filters.type === 'scrape' ? t('nav.capture') : t('nav.uniqueize'),
+                })
+              : t('history.type')
           }
           active={filters.type !== null}
           items={typeItems}
         />
         <FilterChip label={statusChip} active={filters.status.length > 0} items={statusItems} />
         <FilterChip
-          label={filters.date === 'any' ? 'Date' : DATE_LABEL[filters.date]}
+          label={filters.date === 'any' ? t('history.date') : dateLabel(filters.date)}
           active={filters.date !== 'any'}
           items={dateItems}
         />
         {filtered ? (
           <Button size="sm" variant="ghost" onClick={clearFilters}>
-            Clear filters
+            {t('history.clearFilters')}
           </Button>
         ) : null}
         {visibleSelected.length > 0 ? (
-          <div className="ml-auto flex items-center gap-2" role="group" aria-label="Selection">
-            <span className="tabular text-small text-muted">{visibleSelected.length} selected</span>
+          <div
+            className="ms-auto flex items-center gap-2"
+            role="group"
+            aria-label={t('history.selection')}
+          >
+            <span className="tabular text-small text-muted">
+              {t('history.selected', { count: visibleSelected.length })}
+            </span>
             <Button
               size="sm"
               icon={<Trash2 />}
               className="text-danger"
               onClick={() => setDeleteIds(visibleSelected.map((j) => j.id))}
             >
-              Delete…
+              {t('history.deleteMore')}
             </Button>
           </div>
         ) : null}
       </div>
 
       {query.isPending ? (
-        <div className="flex flex-col gap-1" aria-busy="true" aria-label="Loading history">
+        <div className="flex flex-col gap-1" aria-busy="true" aria-label={t('history.loading')}>
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-11" />
           ))}
         </div>
       ) : query.isError && jobs.length === 0 ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
-          <p className="text-body text-danger">The history couldn't be loaded.</p>
+          <p className="text-body text-danger">{t('history.loadFailed')}</p>
           <Button size="sm" icon={<RotateCcw />} onClick={() => void query.refetch()}>
-            Retry
+            {t('history.retry')}
           </Button>
         </div>
       ) : jobs.length === 0 ? (
         filtered ? (
           <EmptyState
             icon={<SearchX />}
-            title="No jobs match these filters"
-            description="Try another search or remove a filter."
-            action={<Button onClick={clearFilters}>Clear filters</Button>}
+            title={t('history.noMatch')}
+            description={t('history.noMatchHint')}
+            action={<Button onClick={clearFilters}>{t('history.clearFilters')}</Button>}
           />
         ) : (
           <EmptyState
             icon={<HistoryIcon />}
-            title="No jobs yet"
-            description={'Your captures and uniqueize jobs will appear here.'}
+            title={t('history.empty')}
+            description={t('history.emptyHint')}
             action={
               <div className="flex gap-2">
                 <Button variant="primary" onClick={() => void navigate({ to: '/capture' })}>
-                  New capture
+                  {t('history.newCapture')}
                 </Button>
-                <Button onClick={() => void navigate({ to: '/uniqueize' })}>Uniqueize sites</Button>
+                <Button onClick={() => void navigate({ to: '/uniqueize' })}>
+                  {t('palette.uniqueizeSites')}
+                </Button>
               </div>
             }
           />
         )
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-          <Table aria-label="Jobs" className="table-fixed">
+          {/* min-width keeps the Title column readable beside an expanded sidebar; the wrapper scrolls. */}
+          <Table aria-label={t('history.table')} className="min-w-[46rem] table-fixed">
             <THead>
               <Tr>
                 <Th className="w-10">
                   <Checkbox
-                    aria-label="Select all"
+                    aria-label={t('history.selectAll')}
                     checked={allSelected ? true : visibleSelected.length ? 'indeterminate' : false}
                     onCheckedChange={(v) =>
                       setSelected(v ? new Set(jobs.map((j) => j.id)) : new Set())
                     }
                   />
                 </Th>
-                <Th className="w-32">Status</Th>
-                <Th>Title</Th>
-                <Th className="w-40 max-[1000px]:hidden">Type</Th>
-                <Th className="w-52">Result</Th>
-                <Th className="w-28">Started</Th>
+                <Th className="w-32">{t('history.columns.status')}</Th>
+                <Th>{t('history.columns.title')}</Th>
+                <Th className="w-40 max-[1000px]:hidden">{t('history.columns.type')}</Th>
+                <Th className="w-52">{t('history.columns.result')}</Th>
+                <Th className="w-28">{t('history.columns.started')}</Th>
                 <Th className="w-28">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t('history.columns.actions')}</span>
                 </Th>
               </Tr>
             </THead>
@@ -395,7 +422,7 @@ export function HistoryScreen() {
                 loading={query.isFetchingNextPage}
                 onClick={() => void query.fetchNextPage()}
               >
-                Load more
+                {t('history.loadMore')}
               </Button>
             </div>
           ) : null}
@@ -456,12 +483,21 @@ function HistoryRow({
   onRerun: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useTranslation();
   const active = ACTIVE.has(job.status);
   const more: Array<MenuItem | 'separator'> = [
-    ...(canPreview(job) ? [{ label: 'Preview', onSelect: () => void openPreview(job.id) }] : []),
-    { label: 'Open details', onSelect: onOpen },
+    ...(canPreview(job)
+      ? [{ label: t('capture.preview'), onSelect: () => void openPreview(job.id) }]
+      : []),
+    { label: t('history.openDetails'), onSelect: onOpen },
     'separator',
-    { label: 'Delete…', icon: <Trash2 />, danger: true, disabled: active, onSelect: onDelete },
+    {
+      label: t('history.deleteMore'),
+      icon: <Trash2 />,
+      danger: true,
+      disabled: active,
+      onSelect: onDelete,
+    },
   ];
   const started = job.startedAt ?? job.createdAt;
   const proxy = useJobProxy(job);
@@ -491,7 +527,7 @@ function HistoryRow({
     >
       <Td onClick={(e) => e.stopPropagation()}>
         <Checkbox
-          aria-label={`Select ${job.title}`}
+          aria-label={t('history.select', { title: job.title })}
           checked={selected}
           onCheckedChange={(v) => onToggle(null, v)}
         />
@@ -518,12 +554,12 @@ function HistoryRow({
       <Td className="tabular text-muted">{resultText(job)}</Td>
       {/* Started, with how long the job took below it (the Title column gets the room). */}
       <Td className="tabular text-muted">
-        <Tooltip content={new Date(started).toLocaleString()}>
+        <Tooltip content={formatDateTime(started)}>
           <span className="block truncate">{formatRelative(started)}</span>
         </Tooltip>
         {job.summary ? (
           <span className="block truncate text-small text-muted">
-            <span className="sr-only">Took </span>
+            <span className="sr-only">{t('history.took')} </span>
             {formatDuration(job.summary.durationMs)}
           </span>
         ) : null}
@@ -532,7 +568,7 @@ function HistoryRow({
         <span className="flex items-center justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
           {hasJobFolder(job) ? (
             <IconButton
-              label={`Open folder of ${job.title}`}
+              label={t('history.openFolderOf', { title: job.title })}
               icon={<FolderOpen />}
               size="sm"
               onClick={() => void openJobFolder(job)}
@@ -540,7 +576,7 @@ function HistoryRow({
           ) : null}
           {!active ? (
             <IconButton
-              label={`Re-run ${job.title}`}
+              label={t('history.rerun', { title: job.title })}
               icon={<RotateCcw />}
               size="sm"
               onClick={onRerun}
@@ -550,7 +586,7 @@ function HistoryRow({
             items={more}
             trigger={
               <IconButton
-                label={`More actions for ${job.title}`}
+                label={t('history.moreActions', { title: job.title })}
                 icon={<MoreHorizontal />}
                 size="sm"
               />
@@ -571,6 +607,7 @@ function DeleteJobsDialog({
   jobs: JobDTO[];
   onDone: (deleted: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [withFiles, setWithFiles] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -585,18 +622,19 @@ function DeleteJobsDialog({
       for (const id of ids) qc.removeQueries({ queryKey: keys.job(id) });
       void qc.invalidateQueries({ queryKey: keys.jobs });
       if (r.skipped.length) {
-        notify.warning(`${r.deleted} deleted, ${r.skipped.length} still running`, {
-          description: 'Running jobs cannot be deleted.',
-        });
+        notify.warning(
+          t('history.deletedSkipped', { count: r.skipped.length, deleted: r.deleted }),
+          { description: t('history.runningNotDeleted') },
+        );
       } else {
-        notify.success(r.deleted === 1 ? 'Job deleted' : `${r.deleted} jobs deleted`, {
-          ...(withFiles ? { description: 'The output files were moved to the trash.' } : {}),
+        notify.success(t('history.deleted', { count: r.deleted }), {
+          ...(withFiles ? { description: t('history.filesTrashed') } : {}),
         });
       }
       setWithFiles(false);
       onDone(true);
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The jobs couldn't be deleted.");
+      notify.error(e instanceof ApiError ? e.message : t('history.deleteFailed'));
     } finally {
       setBusy(false);
     }
@@ -609,26 +647,20 @@ function DeleteJobsDialog({
         if (!open) onDone(false);
       }}
       size="confirm"
-      title={n === 1 ? 'Delete this job from history?' : `Delete ${n} jobs from history?`}
+      title={t('history.deleteTitle', { count: n })}
       description={
-        running
-          ? `${running} running job${running === 1 ? ' is' : 's are'} skipped.`
-          : 'The records are removed from the history.'
+        running ? t('history.runningSkipped', { count: running }) : t('history.deleteHint')
       }
       footer={
         <>
-          <Button onClick={() => onDone(false)}>Keep</Button>
+          <Button onClick={() => onDone(false)}>{t('history.keep')}</Button>
           <Button variant="danger" loading={busy} onClick={() => void remove()}>
-            Delete
+            {t('common.delete')}
           </Button>
         </>
       }
     >
-      <Switch
-        checked={withFiles}
-        onCheckedChange={setWithFiles}
-        label="Also move output files to the trash"
-      />
+      <Switch checked={withFiles} onCheckedChange={setWithFiles} label={t('history.withFiles')} />
     </Dialog>
   );
 }

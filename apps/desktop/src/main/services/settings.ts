@@ -1,21 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import {
-  MAX_SAVED_PROXIES,
   GeneralSettings,
+  MAX_SAVED_PROXIES,
+  message,
   NetworkSettings,
   ProxyFields,
+  type ProxyInput,
+  type ProxyLocation,
+  type PublicProxy,
   SavedProxy,
   ScrapeSettings,
+  type Settings,
   SETTINGS_SECTIONS,
+  type SettingsSection,
   StoredSettings,
   toPublicSettings,
   UiSettings,
   UniqueizeSettings,
-  type ProxyInput,
-  type ProxyLocation,
-  type PublicProxy,
-  type Settings,
-  type SettingsSection,
   type UsedProxy,
 } from '@scrapper/contracts';
 import type { EngineNetSettings } from '@scrapper/engine';
@@ -122,7 +123,7 @@ const publicProxy = ({ passwordEnc, ...p }: SavedProxy): PublicProxy => ({
   hasPassword: Boolean(passwordEnc),
 });
 
-const MISSING_PROXY = 'This proxy no longer exists. Choose another one.';
+const MISSING_PROXY = message('errors.proxyGone');
 
 export class SettingsService {
   private current: StoredSettings;
@@ -221,7 +222,7 @@ export class SettingsService {
     );
     const parsed = SECTION_SCHEMAS[section].safeParse(merged);
     if (!parsed.success) {
-      fail('VALIDATION_ERROR', 'Some settings are not valid.', {
+      fail('VALIDATION_ERROR', message('errors.settingsInvalid'), {
         issues: zodIssues(parsed.error.issues),
       });
     }
@@ -249,10 +250,7 @@ export class SettingsService {
 
   private encrypt(value: string): string {
     if (!this.deps.cipher.isAvailable()) {
-      fail(
-        'UNSUPPORTED',
-        "Secure storage isn't available on this system, so the secret can't be saved.",
-      );
+      fail('UNSUPPORTED', message('errors.noSecureStorage'));
     }
     return this.deps.cipher.encrypt(value);
   }
@@ -286,7 +284,7 @@ export class SettingsService {
   private validProxy(value: unknown): SavedProxy {
     const parsed = SavedProxy.safeParse(value);
     if (!parsed.success) {
-      fail('VALIDATION_ERROR', 'Some proxy fields are not valid.', {
+      fail('VALIDATION_ERROR', message('errors.proxyFieldsInvalid'), {
         issues: zodIssues(parsed.error.issues),
       });
     }
@@ -309,8 +307,8 @@ export class SettingsService {
       fail(
         'VALIDATION_ERROR',
         room > 0
-          ? `You can save up to ${MAX_SAVED_PROXIES} proxies: ${room} more fit.`
-          : `You can save up to ${MAX_SAVED_PROXIES} proxies.`,
+          ? message('errors.proxyLimitRoom', { max: MAX_SAVED_PROXIES, room })
+          : message('errors.proxyLimit', { max: MAX_SAVED_PROXIES }),
       );
     }
     // Validate everything before encrypting anything.
@@ -450,12 +448,12 @@ export class SettingsService {
     draft?: ProxyInput | undefined;
   }): EngineNetSettings {
     if (!opts.draft) {
-      if (!opts.id) fail('VALIDATION_ERROR', 'Choose a proxy to test.');
+      if (!opts.id) fail('VALIDATION_ERROR', message('errors.chooseProxyToTest'));
       return this.engineNetSettings(opts.id);
     }
     const draft = ProxyFields.safeParse(opts.draft);
     if (!draft.success) {
-      fail('VALIDATION_ERROR', 'Some proxy fields are not valid.', {
+      fail('VALIDATION_ERROR', message('errors.proxyFieldsInvalid'), {
         issues: zodIssues(draft.error.issues),
       });
     }

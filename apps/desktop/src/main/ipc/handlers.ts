@@ -1,10 +1,11 @@
 import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import {
-  formatProxyString,
-  ProxyLocation,
   type AppInfo,
   type CaptureState,
+  formatProxyString,
+  message,
+  ProxyLocation,
   type StartupError,
 } from '@scrapper/contracts';
 import {
@@ -101,15 +102,14 @@ async function engineCall<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-const NOT_YET = 'This feature is not available yet.';
+const NOT_YET = message('errors.notYet');
 
 export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRouter {
   /** The file the last import preview read; only that file can be applied. */
   let previewedImport: string | null = null;
   const guardedPath = async (path: string) => {
-    if (!s.guard.isAllowed(path)) fail('PERMISSION_DENIED', "Scrapper can't open this location.");
-    if (!(await s.platform.pathExists(path)))
-      fail('NOT_FOUND', 'This folder was moved or deleted.');
+    if (!s.guard.isAllowed(path)) fail('PERMISSION_DENIED', message('errors.cantOpenLocation'));
+    if (!(await s.platform.pathExists(path))) fail('NOT_FOUND', message('errors.folderGone'));
   };
 
   return (
@@ -120,12 +120,12 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('app.openLogs', () => s.platform.openLogs())
       .handle('app.restart', () => s.platform.restart())
       .handle('app.resetDatabase', () =>
-        fail('UNSUPPORTED', 'The database can only be reset from the start-up error screen.'),
+        fail('UNSUPPORTED', message('errors.resetOnlyFromStartup')),
       )
       .handle('app.openPath', async ({ path }) => {
         await guardedPath(path);
         const error = await s.platform.openPath(path);
-        if (error) fail('FS_ERROR', "This item couldn't be opened.", { reason: error });
+        if (error) fail('FS_ERROR', message('errors.cantOpenItem'), { reason: error });
       })
       .handle('app.showItemInFolder', async ({ path }) => {
         await guardedPath(path);
@@ -136,10 +136,10 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         try {
           parsed = new URL(url);
         } catch {
-          fail('VALIDATION_ERROR', 'This is not a valid web address.');
+          fail('VALIDATION_ERROR', message('errors.invalidAddress'));
         }
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-          fail('VALIDATION_ERROR', 'Only http and https links can be opened.');
+          fail('VALIDATION_ERROR', message('errors.onlyHttp'));
         }
         await s.platform.openExternal(parsed.href);
       })
@@ -195,7 +195,7 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
       .handle('settings.import', async (input) => {
         const apply = input?.path;
         if (apply && apply !== previewedImport) {
-          fail('VALIDATION_ERROR', 'Choose the file to import again.');
+          fail('VALIDATION_ERROR', message('errors.chooseImportFileAgain'));
         }
         const path = apply ?? (await s.platform.pickOpenJson());
         if (!path) return null;
@@ -203,7 +203,7 @@ export function registerHandlers(router: IpcRouter, s: HandlerServices): IpcRout
         try {
           text = await readFile(path, 'utf8');
         } catch {
-          fail('FS_ERROR', "This file couldn't be read.");
+          fail('FS_ERROR', message('errors.cantReadFile'));
         }
         const data = parseImport(text);
         const sections = Object.keys(data.settings).length;
@@ -419,7 +419,7 @@ export function registerFatalHandlers(router: IpcRouter, s: FatalServices): IpcR
     .handle('app.openLogs', () => s.platform.openLogs())
     .handle('app.restart', () => s.platform.restart())
     .handle('app.resetDatabase', async () => {
-      if (!s.resetDatabase) fail('UNSUPPORTED', 'The database is not the cause of this error.');
+      if (!s.resetDatabase) fail('UNSUPPORTED', message('errors.databaseNotCause'));
       await s.resetDatabase();
     });
 }

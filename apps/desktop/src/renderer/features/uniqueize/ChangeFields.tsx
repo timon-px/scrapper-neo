@@ -11,36 +11,21 @@ import { Button } from '../../components/ui/button';
 import { Field, Input } from '../../components/ui/input';
 import { Segmented } from '../../components/ui/segmented';
 import { Switch } from '../../components/ui/switch';
+import { i18n } from '../../lib/i18n';
 import { cn } from '../../lib/utils';
+import { Trans, useTranslation } from 'react-i18next';
 
 /** What every run does, whatever the options (UNIQUEIZER_INTEGRATION_PROMPT §4–§5). */
-const ALWAYS: ReadonlyArray<{ icon: ReactNode; title: string; text: ReactNode }> = [
-  {
-    icon: <Shapes />,
-    title: 'Marks each page',
-    text: (
-      <>
-        Every <code className="font-mono text-code">index.html</code> gets random data attributes,
-        container classes and 1–3 small inline scripts.
-      </>
-    ),
-  },
-  {
-    icon: <FolderTree />,
-    title: 'Renames folders and media',
-    text: 'Folders and images, video, audio and fonts get a random suffix. Links in HTML and CSS are updated to match.',
-  },
-  {
-    icon: <FileCode2 />,
-    title: 'Keeps the original',
-    text: (
-      <>
-        The unchanged page is saved next to it as{' '}
-        <code className="font-mono text-code whitespace-nowrap">index-original.html</code>.
-      </>
-    ),
-  },
-];
+const ALWAYS = [
+  { id: 'marks', icon: <Shapes /> },
+  { id: 'renames', icon: <FolderTree /> },
+  { id: 'original', icon: <FileCode2 /> },
+] as const;
+
+/** File names in the step texts stay code: `<code>` in the catalogs. */
+const CODE = {
+  code: <code className="font-mono text-code whitespace-nowrap" />,
+};
 
 const parseList = (text: string): string[] =>
   text
@@ -62,15 +47,17 @@ export function advancedErrors(
 ): Partial<Record<keyof UniqueizeAdvanced, string>> {
   const errors: Partial<Record<keyof UniqueizeAdvanced, string>> = {};
   for (const key of Object.keys(LIST_LIMITS) as Array<keyof typeof LIST_LIMITS>) {
-    if (a[key].length > LIST_LIMITS[key]) errors[key] = `Enter at most ${LIST_LIMITS[key]} items`;
-    else if (a[key].some((v) => v.length > 200))
-      errors[key] = 'Each item can be 200 characters at most';
+    if (a[key].length > LIST_LIMITS[key])
+      errors[key] = i18n.t('changes.tooManyItems', { count: LIST_LIMITS[key] });
+    else if (a[key].some((v) => v.length > 200)) errors[key] = i18n.t('changes.itemTooLong');
   }
   const never = a.renameFileExtensions
     .map((e) => e.toLowerCase().replace(/^\.+/, ''))
     .filter((e) => (NEVER_RENAMED_EXTENSIONS as readonly string[]).includes(e));
   if (never.length && !errors.renameFileExtensions) {
-    errors.renameFileExtensions = `Pages, styles and scripts are never renamed. Remove ${[...new Set(never)].join(', ')}.`;
+    errors.renameFileExtensions = i18n.t('changes.neverRenamed', {
+      extensions: [...new Set(never)].join(', '),
+    });
   }
   return errors;
 }
@@ -131,18 +118,17 @@ function PercentField({
   onChange: (next: number) => void;
   disabled: boolean;
 }) {
+  const { t } = useTranslation();
   const shown = String(Math.round(value * 100));
   const [text, setText] = useState(shown);
   const parsed = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : NaN;
   const error =
-    Number.isInteger(parsed) && parsed <= 100 ? undefined : 'Enter a whole number from 0 to 100';
+    Number.isInteger(parsed) && parsed <= 100
+      ? undefined
+      : t('validation.wholeNumber', { min: 0, max: 100 });
   if (!error && parsed !== Math.round(value * 100)) setText(shown);
   return (
-    <Field
-      label="Extra attribute chance"
-      description="How often other elements, apart from divs, also get a random data attribute."
-      error={error}
-    >
+    <Field label={t('changes.attrChance')} description={t('changes.attrChanceHint')} error={error}>
       <Input
         inputMode="numeric"
         className="max-w-28"
@@ -157,7 +143,7 @@ function PercentField({
         onBlur={() => {
           if (error) setText(shown);
         }}
-        trailing={<span className="pr-2 text-body text-muted">%</span>}
+        trailing={<span className="pe-2 text-body text-muted">%</span>}
       />
     </Field>
   );
@@ -172,6 +158,7 @@ function Advanced({
   onChange: (next: UniqueizeAdvanced) => void;
   disabled: boolean;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const regionId = useId();
   const errors = advancedErrors(advanced);
@@ -180,7 +167,10 @@ function Advanced({
   const set = <K extends keyof UniqueizeAdvanced>(key: K, value: UniqueizeAdvanced[K]) =>
     onChange({ ...advanced, [key]: value });
   return (
-    <section className="flex flex-col gap-4 border-t border-border pt-4" aria-label="Advanced">
+    <section
+      className="flex flex-col gap-4 border-t border-border pt-4"
+      aria-label={t('changes.advanced')}
+    >
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -192,13 +182,13 @@ function Advanced({
           <ChevronRight
             aria-hidden
             className={cn(
-              'size-4 text-muted transition-transform duration-[120ms]',
-              (open || invalid) && 'rotate-90',
+              'size-4 text-muted transition-transform duration-[120ms] rtl:-scale-x-100',
+              (open || invalid) && 'rotate-90 rtl:-rotate-90',
             )}
           />
-          Advanced
+          {t('changes.advanced')}
           <span className="text-small font-normal text-muted">
-            {isDefault ? '· Defaults' : '· Changed'}
+            · {isDefault ? t('changes.defaults') : t('changes.changed')}
           </span>
         </button>
         {!isDefault && !disabled && (open || invalid) ? (
@@ -207,15 +197,15 @@ function Advanced({
             variant="ghost"
             onClick={() => onChange(structuredClone(DEFAULT_UNIQUEIZE_OPTIONS.advanced))}
           >
-            Reset to defaults
+            {t('settings.filters.reset')}
           </Button>
         ) : null}
       </div>
       {open || invalid ? (
         <div id={regionId} className="grid grid-cols-1 gap-x-8 gap-y-5 min-[1000px]:grid-cols-2">
           <ListField
-            label="Excluded folders"
-            description="Copied exactly as they are: nothing inside is renamed or changed. Paths start at the site's top folder."
+            label={t('changes.excluded')}
+            description={t('changes.excludedHint')}
             placeholder="send"
             mono
             value={advanced.excludedFolders}
@@ -229,8 +219,8 @@ function Advanced({
             disabled={disabled}
           />
           <ListField
-            label="File types to rename"
-            description="Leave empty to rename folders only. Pages, styles and scripts are never renamed."
+            label={t('changes.renameTypes')}
+            description={t('changes.renameTypesHint')}
             placeholder="png, jpg, woff2"
             mono
             value={advanced.renameFileExtensions}
@@ -239,8 +229,8 @@ function Advanced({
             disabled={disabled}
           />
           <ListField
-            label="Never rename"
-            description="Exact file names, in any folder."
+            label={t('changes.keepNames')}
+            description={t('changes.keepNamesHint')}
             placeholder="favicon.ico"
             mono
             value={advanced.keepFilenames}
@@ -279,6 +269,7 @@ export function ChangeFields({
   /** Read-only (the built-in preset). */
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   const setTransform = (key: keyof UniqueizeOptions['transforms'], value: boolean) =>
     onChange({ ...options, transforms: { ...options.transforms, [key]: value } });
   return (
@@ -289,10 +280,10 @@ export function ChangeFields({
           columns === 2 && 'min-[1000px]:grid-cols-2',
         )}
       >
-        <Group title="Every run">
+        <Group title={t('changes.everyRun')}>
           <ul className="flex flex-col gap-3">
             {ALWAYS.map((item) => (
-              <li key={item.title} className="flex gap-3">
+              <li key={item.id} className="flex gap-3">
                 <span
                   aria-hidden
                   className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted [&_svg]:size-3.5"
@@ -300,35 +291,36 @@ export function ChangeFields({
                   {item.icon}
                 </span>
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-body font-medium text-fg">{item.title}</span>
-                  <span className="text-small text-muted">{item.text}</span>
+                  <span className="text-body font-medium text-fg">
+                    {t(`changes.always.${item.id}.title`)}
+                  </span>
+                  <span className="text-small text-muted">
+                    <Trans i18nKey={`changes.always.${item.id}.text`} components={CODE} />
+                  </span>
                 </div>
               </li>
             ))}
           </ul>
         </Group>
-        <Group title="Optional">
+        <Group title={t('changes.optional')}>
           <Switch
             checked={options.transforms.colorJitter}
             disabled={disabled}
             onCheckedChange={(v) => setTransform('colorJitter', v)}
-            label="Colour micro-shift"
-            description="Nudges colours in inline styles by 1–2 shades, invisible to the eye."
+            label={t('changes.colour')}
+            description={t('changes.colourHint')}
           />
           <Switch
             checked={options.transforms.homoglyphs}
             disabled={disabled}
             onCheckedChange={(v) => setTransform('homoglyphs', v)}
-            label="Look-alike characters (Latin ↔ Cyrillic)"
+            label={t('changes.homoglyphs')}
             description={
               // The icon carries the warning colour; the text stays at body contrast (4.37:1 for
               // --warning on the window background is below AA).
               <span className="inline-flex gap-1.5 text-fg">
                 <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
-                <span>
-                  Text looks the same but uses mixed alphabets. Screen readers, search engines and
-                  copy-paste are affected. Running it twice restores the original text.
-                </span>
+                <span>{t('changes.homoglyphsHint')}</span>
               </span>
             }
           />
@@ -355,18 +347,19 @@ export function CollisionField({
   onChange: (v: Collision) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-body font-medium text-fg">If the result already exists</span>
+      <span className="text-body font-medium text-fg">{t('changes.collision')}</span>
       <Segmented<Collision>
-        aria-label="If the result already exists"
+        aria-label={t('changes.collision')}
         className="self-start"
         disabled={disabled}
         value={value}
         onValueChange={onChange}
         options={[
-          { value: 'overwrite', label: 'Replace it' },
-          { value: 'suffix', label: 'Add a number' },
+          { value: 'overwrite', label: t('changes.replace') },
+          { value: 'suffix', label: t('changes.addNumber') },
         ]}
       />
     </div>

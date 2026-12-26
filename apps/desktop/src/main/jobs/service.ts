@@ -1,8 +1,10 @@
 import { lstat } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import {
-  canTransition,
+  appError,
+  type AppError,
   type AppEvents,
+  canTransition,
   type DocInput,
   type FilterSnapshot,
   type JobDTO,
@@ -12,6 +14,7 @@ import {
   type JobStatus,
   type JobSummary,
   type LogLevel,
+  message,
   type ScrapeInput,
   type UniqueizeInput,
   usedProxyLog,
@@ -40,9 +43,8 @@ export const PROGRESS_INTERVAL_MS = 100; // ≤ 10 events per second per job
 export const LOG_INTERVAL_MS = 250; // ≤ 4 batches per second per job
 export const ASSET_PERSIST_MS = 250;
 
-export const INTERRUPTED_MESSAGE = 'The app was closed before this job finished';
-export const CRASHED_MESSAGE =
-  'The processing engine stopped unexpectedly. Try running the job again.';
+export const INTERRUPTED_MESSAGE = message('errors.interrupted');
+export const CRASHED_MESSAGE = message('errors.engineCrashed');
 
 type Emit = <E extends keyof AppEvents>(event: E, payload: AppEvents[E]) => void;
 
@@ -118,7 +120,7 @@ export class JobService {
 
   private row(id: string) {
     const row = this.deps.repo.getRow(id);
-    if (!row) fail('NOT_FOUND', 'This job no longer exists.');
+    if (!row) fail('NOT_FOUND', message('errors.jobGone'));
     return row;
   }
 
@@ -135,7 +137,7 @@ export class JobService {
     }
     await this.assertWritable(input.outputDir);
     if (input.mode === 'interactive' && !this.deps.capture) {
-      fail('UNSUPPORTED', 'Interactive capture is not available in this version.');
+      fail('UNSUPPORTED', message('errors.interactiveUnavailable'));
     }
     this.deps.settings.assertProxy(input.proxyId);
     const filters = this.deps.filters.snapshot();
@@ -170,8 +172,8 @@ export class JobService {
           fail(
             'FS_ERROR',
             check.exists
-              ? `Scrapper can't write next to the sites in ${dir}`
-              : `The folder ${dir} no longer exists`,
+              ? message('errors.cantWriteNextToSites', { dir })
+              : message('errors.folderMissing', { dir }),
             {
               issues: [{ path: ['outputDir'], message: check.exists ? 'Not writable' : 'Missing' }],
             },
@@ -182,7 +184,7 @@ export class JobService {
       // Results go next to the sites, never inside one (they would end up in its next result).
       const out = resolve(input.outputDir);
       if (input.sources.some((s) => isInsidePath(resolve(s), out))) {
-        fail('VALIDATION_ERROR', 'Choose a folder outside the site folders', {
+        fail('VALIDATION_ERROR', message('errors.outsideSiteFolders'), {
           issues: [{ path: ['outputDir'], message: 'Inside a site folder' }],
         });
       }
@@ -210,7 +212,7 @@ export class JobService {
     if (!check.exists || !check.writable) {
       fail(
         'FS_ERROR',
-        check.exists ? "Scrapper can't write to this folder" : "This folder doesn't exist",
+        check.exists ? message('errors.cantWriteFolder') : message('errors.folderDoesntExist'),
         {
           issues: [{ path: ['outputDir'], message: check.exists ? 'Not writable' : 'Missing' }],
         },
@@ -265,6 +267,8 @@ export class JobService {
       summaryJson: string;
       errorCode: string | null;
       errorMessage: string | null;
+      errorKey: string | null;
+      errorParamsJson: string | null;
       outputDir: string;
       title: string;
     }> = {},
@@ -272,15 +276,13 @@ export class JobService {
     const row = this.row(id);
     if (!canTransition(row.status, to)) {
       this.deps.engineLog?.('error', id, `Invalid job transition ${row.status} → ${to}`);
-      fail('CONFLICT', 'This job has already finished.');
+      fail('CONFLICT', message('errors.jobFinished'));
     }
     const at = this.now();
     const set = {
       status: to,
       ...extra,
-      ...(to === 'running'
-        ? { startedAt: at, finishedAt: null, errorCode: null, errorMessage: null }
-        : {}),
+      ...(to === 'running' ? { startedAt: at, finishedAt: null, ...errorColumns(null) } : {}),
       ...(FINISHED_STATUSES.includes(to) ? { finishedAt: at } : {}),
     };
     const dto = this.deps.repo.toDTO(this.deps.repo.update(id, set)!);
@@ -483,8 +485,7 @@ export class JobService {
     try {
       this.transition(m.jobId, m.status, {
         summaryJson: JSON.stringify(m.summary),
-        errorCode: m.error?.code ?? null,
-        errorMessage: m.error?.message ?? null,
+        ...errorColumns(m.error ?? null),
         ...(m.outputDir ? { outputDir: m.outputDir } : {}),
         ...(finalHost ? { title: finalHost } : {}),
       });
@@ -553,8 +554,7 @@ export class JobService {
       try {
         this.transition(id, 'failed', {
           summaryJson: JSON.stringify({ durationMs: 0, warnings: [] }),
-          errorCode: 'ENGINE_CRASHED',
-          errorMessage: CRASHED_MESSAGE,
+          ...errorColumns(appError('ENGINE_CRASHED', CRASHED_MESSAGE)),
         });
       } catch {
         /* already finished */
@@ -584,14 +584,14 @@ export class JobService {
         return this.deps.repo.toDTO(row);
       }
       default:
-        fail('CONFLICT', 'This job has already finished.');
+        fail('CONFLICT', message('errors.jobFinished'));
     }
   }
 
   /** Interactive capture finished: the snapshots become the documents and the job is queued (CAP). */
   submitCapture(id: string, documents: DocInput[]): JobDTO {
     const row = this.row(id);
-    if (row.status !== 'awaiting_capture') fail('CONFLICT', 'This capture is no longer open.');
+    if (row.status !== 'awaiting_capture') fail('CONFLICT', message('errors.captureClosed'));
     this.documents.set(id, documents);
     this.enqueue(id);
     return this.dto(id);
@@ -619,8 +619,8 @@ export class JobService {
         fail(
           'VALIDATION_ERROR',
           missing === sources.length
-            ? 'The sites were moved or deleted'
-            : `${missing} of ${sources.length} sites were moved or deleted`,
+            ? message('errors.sitesGone')
+            : message('errors.someSitesGone', { count: missing, total: sources.length }),
           { issues: [{ path: ['sources'], message: 'Missing' }], input: job.input },
         );
       }
@@ -628,7 +628,7 @@ export class JobService {
     // A deleted folder is created again (in createScrape/createUniqueize) when its parent allows.
     const dir = job.input.outputDir;
     if (!input.nextToSources && !(await exists(dir)) && !(await checkDirectory(dir)).creatable) {
-      fail('VALIDATION_ERROR', 'The original output folder no longer exists — choose a new one', {
+      fail('VALIDATION_ERROR', message('errors.outputFolderGone'), {
         issues: [{ path: ['outputDir'], message: 'Missing' }],
         input: job.input,
       });
@@ -654,18 +654,18 @@ export class JobService {
   async retryFailedAssets(id: string): Promise<JobDTO> {
     const job = this.dto(id);
     if (job.type !== 'scrape' || job.status !== 'partial' || !job.outputDir) {
-      fail('CONFLICT', 'Only a partly successful capture can retry its failed assets.');
+      fail('CONFLICT', message('errors.retryOnlyPartial'));
     }
     const assets = this.deps.repo.allAssets(id);
     if (!assets.some((a) => a.status === 'failed')) {
-      fail('CONFLICT', 'This capture has no failed assets.');
+      fail('CONFLICT', message('errors.noFailedAssets'));
     }
     const exists = this.deps.pathExists ?? (async (p: string) => (await checkDirectory(p)).exists);
     if (!(await exists(job.outputDir))) {
-      fail('FS_ERROR', 'The capture folder no longer exists.');
+      fail('FS_ERROR', message('errors.captureFolderGone'));
     }
     if (this.running.size >= this.deps.settings.getStored().general.maxConcurrentJobs) {
-      fail('CONFLICT', 'Wait for a running job to finish, then retry.');
+      fail('CONFLICT', message('errors.waitForRunning'));
     }
     const pages = this.deps.repo
       .outputs(id)
@@ -696,7 +696,7 @@ export class JobService {
       (job.status !== 'succeeded' && job.status !== 'partial') ||
       !job.outputDir
     ) {
-      fail('CONFLICT', 'Only a finished capture can be uniqueized.');
+      fail('CONFLICT', message('errors.uniqueizeOnlyFinished'));
     }
     return { sources: [job.outputDir], outputDir: dirname(job.outputDir), title: job.title };
   }
@@ -740,8 +740,7 @@ export class JobService {
     for (const row of stale) {
       this.deps.repo.update(row.id, {
         status: 'failed',
-        errorCode: 'INTERRUPTED',
-        errorMessage: INTERRUPTED_MESSAGE,
+        ...errorColumns(appError('INTERRUPTED', INTERRUPTED_MESSAGE)),
         finishedAt: this.now(),
       });
       await this.deps.removeTempDir?.(row.id).catch(() => undefined);
@@ -796,7 +795,17 @@ export function retriedSummary(
 }
 
 function cancelledError() {
-  return { errorCode: 'CANCELLED', errorMessage: 'The job was cancelled.' };
+  return errorColumns(appError('CANCELLED', message('errors.cancelled')));
+}
+
+/** The jobs-table columns of an error: English text, plus its translation key and values. */
+function errorColumns(e: AppError | null) {
+  return {
+    errorCode: e?.code ?? null,
+    errorMessage: e?.message ?? null,
+    errorKey: e?.key ?? null,
+    errorParamsJson: e?.params ? JSON.stringify(e.params) : null,
+  };
 }
 
 function safeHost(url: string): string | undefined {

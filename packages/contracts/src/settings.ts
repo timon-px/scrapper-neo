@@ -1,3 +1,4 @@
+import { LANGUAGE_CODES } from '@scrapper/i18n/languages';
 import { z } from 'zod';
 import { MAX_SAVED_PROXIES, SavedProxy, type PublicProxy } from './proxy';
 
@@ -11,6 +12,8 @@ export const GeneralSettings = z.object({
   historyLimit: z.number().int().min(50).max(5000).default(500),
   maxConcurrentJobs: z.number().int().min(1).max(4).default(2),
   theme: z.enum(['system', 'light', 'dark']).default('system'),
+  /** Interface language: `system` follows the OS (English when it is not supported). */
+  language: z.enum(['system', ...LANGUAGE_CODES]).default('system'),
   confirmResponsibleUse: z.boolean().default(false),
 });
 

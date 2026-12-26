@@ -1,3 +1,4 @@
+import type { Language } from '@scrapper/i18n/languages';
 import type { JobDTO, JobLog, JobProgress } from './jobs';
 import type { Settings } from './settings';
 
@@ -69,5 +70,7 @@ export interface AppEvents {
   'settings.changed': Settings;
   /** Ask the app window to show a job (OS notification click). */
   'app.openJob': { id: string };
+  /** Capture and preview toolbars: the interface language changed. */
+  'app.languageChanged': { language: Language };
 }
 export type AppEventName = keyof AppEvents;

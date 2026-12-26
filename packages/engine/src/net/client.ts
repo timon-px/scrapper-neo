@@ -5,7 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { fetch, type Dispatcher, type Response } from 'undici';
-import { EngineError, throwIfAborted } from '../errors';
+import { EngineError, message, throwIfAborted } from '../errors';
 import { Limiter } from './limits';
 import { createDispatcher } from './proxy';
 import {
@@ -55,14 +55,14 @@ export interface RetryEvent {
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new EngineError('CANCELLED', 'The job was cancelled.'));
+    if (signal?.aborted) return reject(new EngineError('CANCELLED', message('errors.cancelled')));
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new EngineError('CANCELLED', 'The job was cancelled.'));
+      reject(new EngineError('CANCELLED', message('errors.cancelled')));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
   });
@@ -73,10 +73,14 @@ function formatMiB(bytes: number): string {
 }
 
 function limitError(max: number, url: string): EngineError {
-  return new EngineError('LIMIT_EXCEEDED', `The file is larger than the ${formatMiB(max)} limit.`, {
-    limit: max,
-    url,
-  });
+  return new EngineError(
+    'LIMIT_EXCEEDED',
+    message('engine.fileTooLarge', { limit: formatMiB(max) }),
+    {
+      limit: max,
+      url,
+    },
+  );
 }
 
 class TimeoutMarker extends Error {
@@ -159,7 +163,7 @@ export class NetClient {
     try {
       host = new URL(url).host;
     } catch {
-      throw new EngineError('NETWORK_ERROR', 'The address is not valid.', { url });
+      throw new EngineError('NETWORK_ERROR', message('engine.invalidAddress'), { url });
     }
 
     for (let attempt = 0; ; attempt++) {
@@ -222,7 +226,7 @@ export class NetClient {
         if (REDIRECTS.has(res.status) && location) {
           await res.body?.cancel().catch(() => undefined);
           if (redirects >= MAX_REDIRECTS) {
-            throw new EngineError('NETWORK_ERROR', 'The address redirected too many times.', {
+            throw new EngineError('NETWORK_ERROR', message('engine.tooManyRedirects'), {
               url,
               code: 'TOO_MANY_REDIRECTS',
             });
@@ -261,19 +265,19 @@ export class NetClient {
     timeoutSignal: AbortSignal,
     timeoutMs: number,
   ): EngineError {
-    if (jobSignal?.aborted) return new EngineError('CANCELLED', 'The job was cancelled.');
+    if (jobSignal?.aborted) return new EngineError('CANCELLED', message('errors.cancelled'));
     if (e instanceof EngineError) return e;
     if (timeoutSignal.aborted) {
       return new EngineError(
         'NETWORK_ERROR',
-        `The request timed out after ${Math.round(timeoutMs / 1000)} s.`,
+        message('engine.timeout', { seconds: Math.round(timeoutMs / 1000) }),
         { url, code: 'ETIMEDOUT' },
       );
     }
     const code = errorCode(e);
     const reason = errorReason(e);
     if (isTlsCode(code)) {
-      return new EngineError('NETWORK_ERROR', `Secure connection failed: ${reason}`, { url, code });
+      return new EngineError('NETWORK_ERROR', message('engine.tls', { reason }), { url, code });
     }
     if (code === 'ENOTFOUND') {
       let host = url;
@@ -282,12 +286,12 @@ export class NetClient {
       } catch {
         /* keep url */
       }
-      return new EngineError('NETWORK_ERROR', `Couldn't find the server ${host}.`, { url, code });
+      return new EngineError('NETWORK_ERROR', message('engine.dns', { host }), { url, code });
     }
     if (code === 'ECONNREFUSED') {
-      return new EngineError('NETWORK_ERROR', 'The server refused the connection.', { url, code });
+      return new EngineError('NETWORK_ERROR', message('engine.refused'), { url, code });
     }
-    return new EngineError('NETWORK_ERROR', `Network error: ${reason}`, {
+    return new EngineError('NETWORK_ERROR', message('engine.network', { reason }), {
       url,
       ...(code ? { code } : {}),
     });

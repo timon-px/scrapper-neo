@@ -15,6 +15,7 @@ import { AfterJob } from './after-job';
 import { CaptureController } from './capture/controller';
 import { createCaptureWindow } from './capture/window';
 import { MigrationError, openDatabase, type DbHandle } from './db';
+import { applyLanguage, onLanguageChanged, t } from './i18n';
 import {
   PathGuard,
   registerCaptureHandlers,
@@ -36,6 +37,7 @@ import {
   removeStalePreviewDirs,
 } from './preview/sites';
 import { createPreviewWindow } from './preview/window';
+import { installAppMenu } from './menu';
 import { isAppUrl } from './security';
 import { FilterService } from './services/filters';
 import { PresetService } from './services/presets';
@@ -111,9 +113,8 @@ function newRouter(
 function fatalCore(file: string, logsDir: string, e: unknown, ipc: IpcMainLike): AppCore {
   const error: StartupError = {
     kind: 'database',
-    title: "Scrapper couldn't open its database",
-    message:
-      'Your history and settings could not be loaded. You can reset the database; the current file is kept as a backup.',
+    title: t('startup.database.title'),
+    message: t('startup.database.message'),
     details:
       e instanceof Error
         ? `${e.name}: ${e.message}${
@@ -145,6 +146,10 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
   mkdirSync(logsDir, { recursive: true });
   setupLogging(logsDir, false);
   log.info(`${app.getName()} ${app.getVersion()} starting`);
+  // The OS language first, so even the database error screen is translated; then the setting.
+  const systemLanguages = () => app.getPreferredSystemLanguages();
+  onLanguageChanged(() => installAppMenu());
+  await applyLanguage('system', systemLanguages());
 
   const dbFile = join(userData, 'scrapper.db');
   let db: DbHandle;
@@ -170,11 +175,13 @@ export async function bootstrap(ipc: IpcMainLike = ipcMain): Promise<AppCore> {
     warn,
     onChange: (s) => {
       setDebugLogging(s.ui.debugLogging);
+      void applyLanguage(s.general.language, systemLanguages());
       nativeTheme.themeSource = s.general.theme;
       broadcast('settings.changed', s);
     },
   });
   setDebugLogging(settings.getStored().ui.debugLogging);
+  await applyLanguage(settings.getStored().general.language, systemLanguages());
   nativeTheme.themeSource = settings.getStored().general.theme;
   redactor.setSecrets(settings.secretValues());
 

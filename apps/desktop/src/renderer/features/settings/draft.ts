@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
+import { i18n } from '../../lib/i18n';
 import { keys, useSettings } from '../../lib/queries';
 
 /** PART 9 §6.6: edits auto-save this long after the last change. */
@@ -76,7 +77,7 @@ export function useSectionDraft<S extends EditableSection>(section: S) {
         errorsRef.current = { ...errorsRef.current, ...add };
         setErrors(errorsRef.current);
       }
-      notify.error(e instanceof ApiError ? e.message : "The setting couldn't be saved.");
+      notify.error(e instanceof ApiError ? e.message : i18n.t('common.settingNotSaved'));
       return false;
     }
   }, [qc, section, markSaved]);

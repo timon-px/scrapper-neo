@@ -32,6 +32,12 @@ export default tseslint.config(
     },
   },
   {
+    // CommonJS files (the electron-builder config and its helpers) load modules with require().
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
     files: ['packages/engine/**/*.ts', 'packages/contracts/**/*.ts'],
     rules: {
       'no-restricted-imports': [

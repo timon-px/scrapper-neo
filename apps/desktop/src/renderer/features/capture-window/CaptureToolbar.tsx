@@ -22,9 +22,11 @@ import { LayerContext, useLayerState, type LayerHost } from '../../components/ui
 import { DropdownMenu, Popover } from '../../components/ui/menu';
 import { Tooltip, TooltipProvider } from '../../components/ui/tooltip';
 import { ApiError } from '../../lib/api';
-import { callCapture, subscribeCapture } from '../../lib/capture-api';
+import { callCapture, subscribeCapture, subscribeCaptureLanguage } from '../../lib/capture-api';
+import { i18n, useToolbarLanguage } from '../../lib/i18n';
 import { useApplyTheme, useResolvedTheme } from '../../lib/theme';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { Trans, useTranslation } from 'react-i18next';
 
 const OVERLAY_RELEASE_MS = 150;
 const NOTICE_MS = { success: 2500, info: 3500, error: 6000 } as const;
@@ -81,6 +83,8 @@ export function CaptureToolbarApp() {
     [],
   );
   useEffect(() => () => host.dispose(), [host]);
+  const ready = useToolbarLanguage(subscribeCaptureLanguage);
+  if (!ready) return null;
   return (
     <LayerContext.Provider value={host}>
       <TooltipProvider>
@@ -93,10 +97,13 @@ export function CaptureToolbarApp() {
 type DialogKind = 'close' | 'finish-empty' | 'discard' | null;
 
 const STATUS: Record<CaptureState['status'], { tone: Tone; label: (n: number) => string }> = {
-  loading: { tone: 'info', label: () => 'Loading…' },
-  ready: { tone: 'neutral', label: () => 'Ready' },
-  captured: { tone: 'success', label: (n) => `Captured · ${n}` },
-  changed: { tone: 'neutral', label: () => 'Page changed since last capture' },
+  loading: { tone: 'info', label: () => i18n.t('captureToolbar.status.loading') },
+  ready: { tone: 'neutral', label: () => i18n.t('captureToolbar.status.ready') },
+  captured: {
+    tone: 'success',
+    label: (n) => i18n.t('captureToolbar.status.captured', { count: n }),
+  },
+  changed: { tone: 'neutral', label: () => i18n.t('captureToolbar.status.changed') },
 };
 
 function message(e: unknown, fallback: string): string {
@@ -104,6 +111,7 @@ function message(e: unknown, fallback: string): string {
 }
 
 export function CaptureToolbar() {
+  const { t } = useTranslation();
   const [state, setState] = useState<CaptureState | null>(null);
   const [notice, setNotice] = useState<(CaptureNotice & { key: number }) | null>(null);
   const [dialog, setDialog] = useState<DialogKind>(null);
@@ -136,8 +144,8 @@ export function CaptureToolbar() {
 
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), NOTICE_MS[notice.tone]);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS[notice.tone]);
+    return () => clearTimeout(timer);
   }, [notice]);
 
   const count = state?.snapshots.length ?? 0;
@@ -159,7 +167,7 @@ export function CaptureToolbar() {
     try {
       await callCapture('capture.finish');
     } catch (e) {
-      showNotice({ tone: 'error', message: message(e, "The capture couldn't be processed.") });
+      showNotice({ tone: 'error', message: message(e, t('captureToolbar.finishFailed')) });
     } finally {
       setBusy(null);
       setDialog(null);
@@ -171,7 +179,7 @@ export function CaptureToolbar() {
     try {
       await callCapture('capture.discard');
     } catch (e) {
-      showNotice({ tone: 'error', message: message(e, "The capture couldn't be discarded.") });
+      showNotice({ tone: 'error', message: message(e, t('job.discardFailed')) });
     } finally {
       setBusy(null);
       setDialog(null);
@@ -187,21 +195,21 @@ export function CaptureToolbar() {
 
   return (
     <main className="relative h-full">
-      <h1 className="sr-only">Capture window</h1>
+      <h1 className="sr-only">{t('captureToolbar.window')}</h1>
       <div
         className="relative flex h-12 items-center gap-1 border-b border-border bg-surface px-2"
         role="toolbar"
-        aria-label="Capture"
+        aria-label={t('nav.capture')}
       >
         <IconButton
-          label="Back"
+          label={t('captureToolbar.back')}
           icon={<ArrowLeft />}
           tooltipSide="bottom"
           disabled={!state?.canGoBack}
           onClick={() => void callCapture('capture.back')}
         />
         <IconButton
-          label="Forward"
+          label={t('captureToolbar.forward')}
           icon={<ArrowRight />}
           tooltipSide="bottom"
           disabled={!state?.canGoForward}
@@ -209,14 +217,14 @@ export function CaptureToolbar() {
         />
         {state?.loading ? (
           <IconButton
-            label="Stop"
+            label={t('captureToolbar.stop')}
             icon={<X />}
             tooltipSide="bottom"
             onClick={() => void callCapture('capture.stop')}
           />
         ) : (
           <IconButton
-            label="Reload"
+            label={t('captureToolbar.reload')}
             icon={<RotateCw />}
             tooltipSide="bottom"
             onClick={() => void callCapture('capture.reload')}
@@ -247,14 +255,14 @@ export function CaptureToolbar() {
         </div>
 
         <Popover
-          label="Snapshots"
+          label={t('job.snapshotsLabel')}
           align="end"
           open={snapshotsOpen}
           onOpenChange={setSnapshotsOpen}
           className="w-[372px]"
           trigger={
             <Button variant="ghost" icon={<Images />}>
-              <span className="max-[1100px]:sr-only">Snapshots</span>
+              <span className="max-[1100px]:sr-only">{t('job.snapshotsLabel')}</span>
               {/* Keeps "Snapshots 3" as the name wherever layout adds no space. */}{' '}
               <span className="tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 text-caption">
                 {count}
@@ -268,7 +276,7 @@ export function CaptureToolbar() {
               void callCapture('capture.removeSnapshot', { index }).catch((e: unknown) =>
                 showNotice({
                   tone: 'error',
-                  message: message(e, "The snapshot couldn't be deleted."),
+                  message: message(e, t('captureToolbar.removeFailed')),
                 }),
               )
             }
@@ -276,7 +284,7 @@ export function CaptureToolbar() {
         </Popover>
 
         {atLimit ? (
-          <Tooltip content={`You've reached the limit of ${MAX_SNAPSHOTS} snapshots`} side="bottom">
+          <Tooltip content={t('captureToolbar.limit', { count: MAX_SNAPSHOTS })} side="bottom">
             {/* aria-disabled keeps the button focusable so the tooltip can explain why. */}
             <Button
               variant="primary"
@@ -285,7 +293,7 @@ export function CaptureToolbar() {
               aria-disabled
               className="cursor-not-allowed opacity-40"
             >
-              Capture
+              {t('captureToolbar.capture')}
             </Button>
           </Tooltip>
         ) : (
@@ -297,7 +305,7 @@ export function CaptureToolbar() {
             disabled={!state || busy === 'finish'}
             onClick={() => void snapshot()}
           >
-            Capture
+            {t('captureToolbar.capture')}
           </Button>
         )}
 
@@ -308,10 +316,10 @@ export function CaptureToolbar() {
           disabled={!state || busy !== null}
           onClick={requestFinish}
         >
-          Finish &amp; process
+          {t('captureToolbar.finish')}
         </Button>
         <IconButton
-          label="Finish & process"
+          label={t('captureToolbar.finish')}
           icon={<CircleCheck />}
           variant="secondary"
           tooltipSide="bottom"
@@ -323,14 +331,18 @@ export function CaptureToolbar() {
         <DropdownMenu
           items={[
             {
-              label: 'Discard capture',
+              label: t('captureToolbar.discard'),
               icon: <Trash2 />,
               danger: true,
               onSelect: () => setDialog('discard'),
             },
           ]}
           trigger={
-            <IconButton label="More actions" icon={<MoreHorizontal />} tooltipSide="bottom" />
+            <IconButton
+              label={t('job.moreActions')}
+              icon={<MoreHorizontal />}
+              tooltipSide="bottom"
+            />
           }
         />
 
@@ -338,9 +350,9 @@ export function CaptureToolbar() {
           <div
             className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden"
             role="progressbar"
-            aria-label="Loading the page"
+            aria-label={t('captureToolbar.loadingPage')}
           >
-            <div className="absolute inset-y-0 left-0 w-[30%] animate-indeterminate bg-accent motion-reduce:w-full motion-reduce:opacity-60" />
+            <div className="absolute inset-y-0 start-0 w-[30%] animate-indeterminate bg-accent motion-reduce:w-full motion-reduce:opacity-60" />
           </div>
         ) : null}
       </div>
@@ -352,23 +364,19 @@ export function CaptureToolbar() {
         onOpenChange={(o) => !o && setDialog(null)}
         initialFocus={keepBrowsing}
         title={
-          count > 0 ? `Process ${count} snapshot${count === 1 ? '' : 's'}?` : 'No snapshots yet.'
+          count > 0 ? t('captureToolbar.processTitle', { count }) : t('captureToolbar.emptyTitle')
         }
-        description={
-          count > 0
-            ? 'The snapshots are saved as pages with their assets.'
-            : 'Capture the current page and process it?'
-        }
+        description={count > 0 ? t('captureToolbar.processHint') : t('captureToolbar.emptyHint')}
         footer={
           <>
             <Button ref={keepBrowsing} onClick={() => setDialog(null)}>
-              Keep browsing
+              {t('captureToolbar.keepBrowsing')}
             </Button>
             <Button loading={busy === 'discard'} onClick={() => void discard()}>
-              Discard
+              {t('job.discard')}
             </Button>
             <Button variant="primary" loading={busy === 'finish'} onClick={() => void finish()}>
-              {count > 0 ? 'Process' : 'Capture & process'}
+              {count > 0 ? t('captureToolbar.process') : t('captureToolbar.captureProcess')}
             </Button>
           </>
         }
@@ -378,15 +386,15 @@ export function CaptureToolbar() {
         open={dialog === 'finish-empty'}
         onOpenChange={(o) => !o && setDialog(null)}
         initialFocus={keepBrowsing}
-        title="No snapshots yet."
-        description="Capture the current page and process it?"
+        title={t('captureToolbar.emptyTitle')}
+        description={t('captureToolbar.emptyHint')}
         footer={
           <>
             <Button ref={keepBrowsing} onClick={() => setDialog(null)}>
-              Keep browsing
+              {t('captureToolbar.keepBrowsing')}
             </Button>
             <Button variant="primary" loading={busy === 'finish'} onClick={() => void finish()}>
-              Capture &amp; process
+              {t('captureToolbar.captureProcess')}
             </Button>
           </>
         }
@@ -396,19 +404,17 @@ export function CaptureToolbar() {
         open={dialog === 'discard'}
         onOpenChange={(o) => !o && setDialog(null)}
         initialFocus={keepBrowsing}
-        title="Discard this capture?"
+        title={t('job.discardTitle')}
         description={
-          count > 0
-            ? `The ${count} snapshot${count === 1 ? '' : 's'} will be deleted and nothing is saved.`
-            : 'The capture window closes and nothing is saved.'
+          count > 0 ? t('job.discardHint', { count }) : t('captureToolbar.discardEmptyHint')
         }
         footer={
           <>
             <Button ref={keepBrowsing} onClick={() => setDialog(null)}>
-              Keep browsing
+              {t('captureToolbar.keepBrowsing')}
             </Button>
             <Button variant="danger" loading={busy === 'discard'} onClick={() => void discard()}>
-              Discard
+              {t('job.discard')}
             </Button>
           </>
         }
@@ -419,6 +425,7 @@ export function CaptureToolbar() {
 
 /** CAP-2: an editable address bar; Enter navigates (SCR-IN-1 normalisation happens in main). */
 function AddressField({ url, onError }: { url: string; onError: (message: string) => void }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const secure = url.startsWith('https://');
   const go = async () => {
@@ -429,7 +436,7 @@ function AddressField({ url, onError }: { url: string; onError: (message: string
       await callCapture('capture.navigate', { url: target });
       setDraft(null);
     } catch (e) {
-      onError(message(e, "This address couldn't be opened."));
+      onError(message(e, t('captureToolbar.navigateFailed')));
     }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -447,13 +454,16 @@ function AddressField({ url, onError }: { url: string; onError: (message: string
         secure ? (
           <Lock aria-hidden className="size-3.5 shrink-0 text-muted" />
         ) : (
-          <Tooltip content="Not secure (no HTTPS)" side="bottom">
-            <TriangleAlert aria-label="Not secure" className="size-3.5 shrink-0 text-warning" />
+          <Tooltip content={t('captureToolbar.notSecureHint')} side="bottom">
+            <TriangleAlert
+              aria-label={t('captureToolbar.notSecure')}
+              className="size-3.5 shrink-0 text-warning"
+            />
           </Tooltip>
         )
       ) : null}
       <input
-        aria-label="Address"
+        aria-label={t('captureToolbar.address')}
         spellCheck={false}
         className="h-full min-w-0 flex-1 bg-transparent font-mono text-code text-fg outline-none"
         value={draft ?? url}
@@ -473,17 +483,23 @@ function SnapshotList({
   state: CaptureState | null;
   onRemove: (index: number) => void;
 }) {
+  const { t } = useTranslation();
   const snapshots = state?.snapshots ?? [];
   if (snapshots.length === 0) {
     return (
       <p className="px-2 py-3 text-small text-muted">
-        No snapshots yet. Press <span className="font-medium text-fg">Capture</span>{' '}
-        <Kbd>Mod+B</Kbd> to add the current page.
+        <Trans
+          i18nKey="captureToolbar.emptyList"
+          components={{ b: <span className="font-medium text-fg" />, kbd: <Kbd>Mod+B</Kbd> }}
+        />
       </p>
     );
   }
   return (
-    <ul className="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto" aria-label="Snapshots">
+    <ul
+      className="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto"
+      aria-label={t('job.snapshotsLabel')}
+    >
       {snapshots.map((s) => (
         <li key={`${s.index}-${s.url}`} className="group relative flex flex-col gap-1">
           <div className="relative h-[100px] w-[160px] overflow-hidden rounded-md border border-border bg-surface-2">
@@ -495,20 +511,20 @@ function SnapshotList({
                 draggable={false}
               />
             ) : null}
-            <span className="tabular absolute top-1 left-1 rounded-sm bg-fg/80 px-1.5 text-caption text-bg">
+            <span className="tabular absolute start-1 top-1 rounded-sm bg-fg/80 px-1.5 text-caption text-bg">
               {s.index + 1}
             </span>
             <IconButton
-              label={`Delete snapshot ${s.index + 1}`}
+              label={t('captureToolbar.removeSnapshot', { number: s.index + 1 })}
               icon={<Trash2 />}
               size="sm"
               variant="secondary"
-              className="absolute top-1 right-1"
+              className="absolute end-1 top-1"
               onClick={() => onRemove(s.index)}
             />
           </div>
           <TruncatedText as="p" className="w-[160px] text-small text-fg">
-            {s.title || 'Untitled'}
+            {s.title || t('job.untitled')}
           </TruncatedText>
           <TruncatedText as="p" className="w-[160px] font-mono text-caption text-muted">
             {s.url}

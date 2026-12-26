@@ -9,7 +9,14 @@ import type {
   LogLevel,
   UniqueizeInput,
 } from '@scrapper/contracts';
-import { EngineError, isCancelled, throwIfAborted } from '../errors';
+import {
+  appErrorOf,
+  cancelledError,
+  EngineError,
+  isCancelled,
+  message,
+  throwIfAborted,
+} from '../errors';
 import { ensureDir, pathExists } from '../fs/atomic';
 import type { NetDeps } from '../net/client';
 import type { EngineNetSettings } from '../net/types';
@@ -194,7 +201,7 @@ export async function runUniqueize(
       try {
         if (planned.error) throw new EngineError('VALIDATION_ERROR', planned.error);
         if (folders.some((f) => isInsidePath(f, resolve(output)))) {
-          throw new EngineError('VALIDATION_ERROR', 'The output folder is inside a site folder');
+          throw new EngineError('VALIDATION_ERROR', message('engine.outputInsideSite'));
         }
         const entries =
           source.kind === 'folder'
@@ -277,7 +284,7 @@ export async function runUniqueize(
   });
 
   if (cancelled) {
-    const error: AppError = { code: 'CANCELLED', message: 'The job was cancelled.' };
+    const error: AppError = cancelledError();
     return { status: 'cancelled', summary, outputDir: input.outputDir, error };
   }
   if (ok === 0) {
@@ -285,10 +292,9 @@ export async function runUniqueize(
       status: 'failed',
       summary,
       outputDir: input.outputDir,
-      error: {
-        code: 'FS_ERROR',
-        message: `No site could be uniqueized: ${firstError ?? 'nothing to do'}`,
-      },
+      error: firstError
+        ? appErrorOf('FS_ERROR', message('engine.noSite', { reason: firstError }))
+        : appErrorOf('FS_ERROR', message('engine.noSiteNothing')),
     };
   }
   return { status: failed === 0 ? 'succeeded' : 'partial', summary, outputDir: input.outputDir };

@@ -1,10 +1,11 @@
+import { message } from '@scrapper/contracts';
 import type { UpdateState } from '@scrapper/contracts';
 import { AppFailure, fail } from './errors';
 
 /** REL-4: checks at start-up and every 6 h. */
 export const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
-export const UPDATES_UNAVAILABLE = 'Updates are only available in installed release builds.';
-export const NOTHING_TO_INSTALL = 'No update has been downloaded yet.';
+export const UPDATES_UNAVAILABLE = message('errors.updatesUnavailable');
+export const NOTHING_TO_INSTALL = message('errors.nothingToInstall');
 
 interface UpdateInfoLike {
   version: string;
@@ -106,8 +107,8 @@ export class UpdateService {
         return available && r ? { available, version: r.updateInfo.version } : { available };
       } catch (e) {
         if (e instanceof AppFailure) throw e;
-        const message = e instanceof Error ? e.message : String(e);
-        fail('NETWORK_ERROR', `Couldn't check for updates: ${message}`);
+        const text = e instanceof Error ? e.message : String(e);
+        fail('NETWORK_ERROR', message('errors.updateCheckFailed', { reason: text }));
       } finally {
         this.inflight = null;
       }

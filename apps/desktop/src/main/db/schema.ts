@@ -53,6 +53,9 @@ export const jobs = sqliteTable(
     summaryJson: text('summary_json'),
     errorCode: text('error_code'),
     errorMessage: text('error_message'),
+    /** The translation of error_message (docs/I18N.md): its catalog key and values (JSON). */
+    errorKey: text('error_key'),
+    errorParamsJson: text('error_params_json'),
     parentJobId: text('parent_job_id').references((): AnySQLiteColumn => jobs.id, {
       onDelete: 'set null',
     }),

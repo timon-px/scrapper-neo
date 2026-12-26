@@ -1,24 +1,38 @@
-import { err, type AppError, type ErrorCode, type Result } from '@scrapper/contracts';
+import {
+  appError,
+  err,
+  message,
+  type AppError,
+  type ErrorCode,
+  type Message,
+  type Result,
+} from '@scrapper/contracts';
 
 /** A failure with a user-facing message; the IPC router turns it into `{ok:false, error}`. */
 export class AppFailure extends Error {
+  private readonly error: AppError;
+
   constructor(
     readonly code: ErrorCode,
-    message: string,
+    message: string | Message,
     readonly details?: Record<string, unknown>,
   ) {
-    super(message);
+    const error = appError(code, message, details);
+    super(error.message);
     this.name = 'AppFailure';
+    this.error = error;
   }
 
   toAppError(): AppError {
-    return this.details
-      ? { code: this.code, message: this.message, details: this.details }
-      : { code: this.code, message: this.message };
+    return this.error;
   }
 }
 
-export function fail(code: ErrorCode, message: string, details?: Record<string, unknown>): never {
+export function fail(
+  code: ErrorCode,
+  message: string | Message,
+  details?: Record<string, unknown>,
+): never {
   throw new AppFailure(code, message, details);
 }
 
@@ -38,5 +52,5 @@ export function zodIssues(
 
 export function toResult<T>(e: unknown): Result<T> {
   if (isAppFailure(e)) return { ok: false, error: e.toAppError() };
-  return err('INTERNAL', 'Something went wrong. Details are in the log.');
+  return err('INTERNAL', message('errors.internal'));
 }

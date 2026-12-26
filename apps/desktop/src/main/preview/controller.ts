@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { message } from '@scrapper/contracts';
 import type { JobDTO, JobOutput, PreviewState } from '@scrapper/contracts';
 import { fail } from '../errors';
 import type { PreviewPage, PreviewWindowHandle, PreviewWindowOptions } from './window';
@@ -40,8 +41,8 @@ export class PreviewController {
       fail(
         'NOT_FOUND',
         job.type === 'scrape'
-          ? 'This capture has no saved pages to preview.'
-          : 'This job has no unique copies to preview.',
+          ? message('errors.noPagesToPreview')
+          : message('errors.noCopiesToPreview'),
       );
     }
     const target = pages.find((p) => p.ordinal === ordinal) ?? pages[0]!;

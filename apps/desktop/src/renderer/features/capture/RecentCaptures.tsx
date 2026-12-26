@@ -6,27 +6,28 @@ import { StatusPill } from '../../components/ui/badge';
 import { IconButton } from '../../components/ui/icon-button';
 import { Skeleton } from '../../components/ui/misc';
 import { formatNumber, formatRelative } from '../../lib/format';
+import { i18n } from '../../lib/i18n';
 import { useRecentScrapes } from '../../lib/queries';
 import { canPreview, openFolder, openPreview } from '../../app/events';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 function counts(job: JobDTO): string | null {
   const s = job.summary;
   if (!s) return null;
   const pages = s.pages ?? 0;
   const assets = s.assetsDownloaded ?? 0;
-  return `${formatNumber(pages)} ${pages === 1 ? 'page' : 'pages'} · ${formatNumber(assets)} ${
-    assets === 1 ? 'asset' : 'assets'
-  }`;
+  return `${i18n.t('capture.pages', { count: pages, value: formatNumber(pages) })} · ${i18n.t('capture.assets', { count: assets, value: formatNumber(assets) })}`;
 }
 
 /** PART 9 §6.1: the last 5 scrape jobs. */
 export function RecentCaptures() {
+  const { t } = useTranslation();
   const recent = useRecentScrapes(5);
   return (
     <section aria-labelledby="recent-captures" className="mt-4">
       <h2 id="recent-captures" className="mb-2 text-title text-fg">
-        Recent captures
+        {t('capture.recent')}
       </h2>
       {recent.isPending ? (
         <div className="flex flex-col gap-1.5">
@@ -36,7 +37,7 @@ export function RecentCaptures() {
         </div>
       ) : !recent.data?.length ? (
         <p className="rounded-lg border border-dashed border-border-strong px-4 py-6 text-center text-body text-muted">
-          Your captures will appear here.
+          {t('capture.recentEmpty')}
         </p>
       ) : (
         // One grid for the whole list (rows are subgrids), so every column is as wide as its
@@ -57,6 +58,7 @@ export function RecentCaptures() {
 const BUTTON_W = 28;
 
 function Row({ job }: { job: JobDTO }) {
+  const { t } = useTranslation();
   const folder = Boolean(job.outputDir);
   const preview = canPreview(job);
   const shift = (Number(folder) + Number(preview) + 1) * BUTTON_W + 8;
@@ -76,22 +78,20 @@ function Row({ job }: { job: JobDTO }) {
         to="/jobs/$jobId"
         params={{ jobId: job.id }}
         // Gives up the room the sliding counts move into, so a long title never runs under them.
-        className="min-w-0 text-body font-medium text-fg transition-[padding] duration-150 ease-out after:absolute after:inset-0 group-focus-within:pr-(--shift) group-hover:pr-(--shift) motion-reduce:transition-none"
+        className="min-w-0 text-body font-medium text-fg transition-[padding] duration-150 ease-out after:absolute after:inset-0 group-focus-within:pe-(--shift) group-hover:pe-(--shift) motion-reduce:transition-none"
       >
         {job.title}
       </TruncatedText>
-      <span
-        className={`tabular hidden text-right text-small text-muted min-[960px]:inline ${slide}`}
-      >
+      <span className={`tabular hidden text-end text-small text-muted min-[960px]:inline ${slide}`}>
         {counts(job)}
       </span>
-      <span className={`tabular text-right text-small text-muted ${slide}`}>
+      <span className={`tabular text-end text-small text-muted ${slide}`}>
         {formatRelative(job.createdAt)}
       </span>
-      <span className="absolute inset-y-0 right-3 z-10 flex items-center opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+      <span className="absolute inset-y-0 end-3 z-10 flex items-center opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
         {folder ? (
           <IconButton
-            label="Open folder"
+            label={t('settings.general.afterJobOpen')}
             icon={<FolderOpen />}
             size="sm"
             onClick={() => void openFolder(job.outputDir)}
@@ -99,13 +99,13 @@ function Row({ job }: { job: JobDTO }) {
         ) : null}
         {preview ? (
           <IconButton
-            label="Preview"
+            label={t('capture.preview')}
             icon={<Eye />}
             size="sm"
             onClick={() => void openPreview(job.id)}
           />
         ) : null}
-        <ChevronRight className="mx-1.5 size-4 text-subtle" aria-hidden />
+        <ChevronRight className="mx-1.5 size-4 text-subtle rtl:-scale-x-100" aria-hidden />
       </span>
     </li>
   );

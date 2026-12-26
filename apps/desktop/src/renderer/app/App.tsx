@@ -5,16 +5,27 @@ import { Toaster } from '../components/ui/toast';
 import { TooltipProvider } from '../components/ui/tooltip';
 import { StartupErrorScreen } from '../features/shell/errors';
 import { call } from '../lib/api';
-import { createQueryClient, keys, useSettings } from '../lib/queries';
+import { useApplyLanguage } from '../lib/i18n';
+import { createQueryClient, keys, useAppInfo, useSettings } from '../lib/queries';
 import { useApplyTheme, useResolvedTheme } from '../lib/theme';
 import { useAppEvents } from './events';
 import { createAppRouter } from './router';
 
-/** Theme, tooltips and toasts around any screen. */
+/** Language, theme, tooltips and toasts around any screen. */
 function Chrome({ children }: { children: ReactNode }) {
   const settings = useSettings();
+  const info = useAppInfo();
   const theme = useResolvedTheme(settings.data?.general.theme);
   useApplyTheme(theme);
+  // Without settings (the start-up error screen) the language follows the OS.
+  const language = settings.data
+    ? (settings.data.general.language ?? 'system')
+    : settings.isError
+      ? 'system'
+      : undefined;
+  const systemLanguages = info.data ? info.data.systemLanguages : info.isError ? [] : undefined;
+  // The first frame waits for the language, so it never flashes English first.
+  if (!useApplyLanguage(language, systemLanguages)) return null;
   return (
     <TooltipProvider>
       {children}

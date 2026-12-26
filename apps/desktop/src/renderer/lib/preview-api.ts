@@ -23,3 +23,12 @@ export function subscribePreview(handler: (state: AppEvents['preview.state']) =>
     handler(payload as AppEvents['preview.state']),
   );
 }
+
+/** The app's language changes, for the toolbar's own copy of the catalogs. */
+export function subscribePreviewLanguage(
+  handler: (payload: AppEvents['app.languageChanged']) => void,
+): () => void {
+  return window.previewApi.on('app.languageChanged', (payload) =>
+    handler(payload as AppEvents['app.languageChanged']),
+  );
+}

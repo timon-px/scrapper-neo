@@ -5,7 +5,7 @@ Cross-platform desktop app (Electron + TypeScript + React) with two tools:
 - **Capture** — save a web page (static or interactive) as a self-contained offline folder.
 - **Uniqueize** — make distinct copies of whole sites: folders or `.zip` archives with an `index.html`.
 
-Everything runs locally. The full specification is in [`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`](project-analysis/MASTER_DEVELOPMENT_PROMPT.md); gap-filling choices are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Everything runs locally. The interface is in 11 languages (English, Ukrainian, Russian, German, French, Spanish, Portuguese, Italian, Polish, Dutch, Turkish), chosen in Settings → General; the non-English text is AI-written and not yet reviewed by native speakers. The full specification is in [`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`](project-analysis/MASTER_DEVELOPMENT_PROMPT.md); gap-filling choices are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 | Document                                       | Contents                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------- |
@@ -13,6 +13,7 @@ Everything runs locally. The full specification is in [`project-analysis/MASTER_
 | [`docs/RELEASING.md`](docs/RELEASING.md)       | Secrets, starting a release, the draft, the update check       |
 | [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | Final verification with evidence: tests, coverage, performance |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md)       | Every gap-filling decision, dated                              |
+| [`docs/I18N.md`](docs/I18N.md)                 | Languages, catalogs, plurals, adding strings and languages     |
 
 ## Requirements
 
@@ -34,6 +35,7 @@ pnpm dev          # start the desktop app with HMR
 | `pnpm build`                                  | Build the app (`apps/desktop/out`)                                                                                                                                                |
 | `pnpm dist`                                   | Unsigned installers for this OS in `apps/desktop/release`                                                                                                                         |
 | `pnpm lint`                                   | ESLint over the whole repo (zero warnings allowed)                                                                                                                                |
+| `pnpm i18n:check`                             | Every language catalog complete and consistent with English (keys, plurals, placeholders, tags), no unused keys                                                                   |
 | `pnpm typecheck`                              | `tsc` in every workspace package                                                                                                                                                  |
 | `pnpm test`                                   | Vitest unit and integration tests (all projects)                                                                                                                                  |
 | `pnpm test:coverage`                          | Tests with V8 coverage and thresholds (85 % lines overall; 90 % lines and branches for the engine's url, names, assets, css, html and uniqueize code); HTML report in `coverage/` |
@@ -47,6 +49,7 @@ pnpm dev          # start the desktop app with HMR
 ```
 packages/contracts   Zod schemas, IPC map, events, error codes (shared)
 packages/engine      UI-free capture and uniqueize engine (no electron/react imports)
+packages/i18n        Language list, catalogs (locales/*.json) and i18next setup (shared)
 apps/desktop         Electron app: main, engine host, preloads, React renderer
                      (renderer entries: app = main window, capture = capture-window toolbar,
                      preview = preview-window toolbar)
@@ -219,6 +222,7 @@ Implementation follows the phases of PART 11 of the specification.
 - [x] Phase 10 — Packaging and release (electron-builder for NSIS / dmg + zip / deb + AppImage with fuses read back after packaging, signing and notarisation from CI secrets, legacy 1.x uninstall prompt on Windows; electron-updater with start-up and 6-hourly checks, background download, sidebar dot and Restart to install; tag-triggered draft release workflow; packaged-app smoke test; update 2.0.0 → 2.0.1 verified locally against a generic feed; "Interrupted" status for jobs cut off by a crash); E2E journeys 11–12
 - [x] Phase 11 — Hardening (performance pass: lazy core behind an IPC gate, deferred engine host, bundled main dependencies, minified renderer — warm start-up ≈ 0.74 s, cold ≈ 0.95 s, kitchen-sink-200 in 5.5 s, uniqueize 0.47 s / 6.3 s, no long tasks, 378 MB peak; coverage thresholds in CI; security checklist verified in E2E (web preferences, bridges, enforced CSP, popups in place, isolated partitions, denied permissions) with the audit clean of high and critical issues; axe sweep of every screen, dialog and tab in both themes, reduced motion, keyboard fixes; docs: ARCHITECTURE, RELEASING, VERIFICATION). Remaining release-gate items need the signing secrets: the signed draft release and the N→N+1 install (see `docs/RELEASING.md`)
 - [x] 2.0.6 — Site uniqueizer (folders and .zip archives with index.html, several per job; markup rules, folder and media renames with link rewriting, index-original.html backup; safe archive and folder reading; Advanced settings in presets; AI text rewrite removed); acceptance checks 1–8 green, E2E journey 6
+- [x] 2.2.0 — Localization (11 languages from one shared catalog in main and every window, live switching, English fallback, CLDR plurals, `Intl` formatting, translated errors by key, logical CSS for right-to-left, Windows installer in the same languages; `pnpm i18n:check` in CI; language switch and restart persistence in E2E)
 
 ## Screenshot baselines
 

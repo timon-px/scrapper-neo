@@ -13,6 +13,7 @@ import {
 import { hardenAppWebContents, isPreviewToolbarUrl, rendererDevUrl } from '../security';
 import { previewRequest } from './policy';
 import { fromMain } from '../paths';
+import { currentLanguage, onLanguageChanged, t } from '../i18n';
 
 export const PREVIEW_TOOLBAR_HEIGHT = 40;
 export const PREVIEW_PARTITION = 'preview'; // no `persist:`: in memory
@@ -94,7 +95,7 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
     height: Math.min(DEFAULT_HEIGHT, area.height),
     minWidth: 560,
     minHeight: 360,
-    title: 'Preview',
+    title: t('previewWindow.title'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0C0C10' : '#F7F7F9',
     show: false,
   });
@@ -141,10 +142,15 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
     path: shownPath(),
     blocked: [...blocked],
   });
+  const title = () =>
+    t('previewWindow.titleWithPage', {
+      title: opts.title,
+      page: current().name ?? basename(current().path),
+    });
   const publish = () => {
     if (!tb.isDestroyed()) tb.send('event', { type: 'preview.state', payload: state() });
     if (!win.isDestroyed()) {
-      win.setTitle(`Preview — ${opts.title} — ${current().name ?? basename(current().path)}`);
+      win.setTitle(title());
     }
   };
 
@@ -208,7 +214,15 @@ export function createPreviewWindow(opts: PreviewWindowOptions): PreviewWindowHa
   });
 
   const entry = toolbarEntry();
-  void (entry.url ? tb.loadURL(entry.url) : tb.loadFile(entry.file!));
+  const query = { lang: currentLanguage() };
+  void (entry.url
+    ? tb.loadURL(`${entry.url}?${new URLSearchParams(query)}`)
+    : tb.loadFile(entry.file!, { query }));
+  const stopLanguage = onLanguageChanged((language) => {
+    if (!tb.isDestroyed()) tb.send('event', { type: 'app.languageChanged', payload: { language } });
+    if (!win.isDestroyed()) win.setTitle(title());
+  });
+  win.on('closed', stopLanguage);
   void show(ordinal).catch(() => undefined);
   win.show();
 

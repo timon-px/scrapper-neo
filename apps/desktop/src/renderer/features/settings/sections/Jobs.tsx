@@ -10,14 +10,16 @@ import { notify } from '../../../components/ui/toast';
 import { ApiError, call } from '../../../lib/api';
 import { folderError } from '../../../lib/folder';
 import { keys, usePresets } from '../../../lib/queries';
-import { PresetList } from '../../presets/PresetList';
+import { PresetList, presetName } from '../../presets/PresetList';
 import { CollisionField } from '../../uniqueize/ChangeFields';
 import { SavedContext, useSectionDraft } from '../draft';
 import { SettingsGroup } from '../fields';
 import { SectionSkeleton } from '../SectionSkeleton';
+import { useTranslation } from 'react-i18next';
 
 /** "Preset": the one new jobs of a type start with (saved at once, like the other fields). */
 function StartPresetField({ type }: { type: JobType }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const markSaved = useContext(SavedContext);
   const presets = usePresets(type);
@@ -25,9 +27,9 @@ function StartPresetField({ type }: { type: JobType }) {
   if (!presets.data || !start) return null;
   return (
     <Field
-      label="Preset"
+      label={t('settings.jobs.preset')}
       className="max-w-72"
-      description="Change it on the screen for one job; the next one starts here again."
+      description={t('settings.jobs.presetHint')}
     >
       <Select
         value={start.id}
@@ -36,11 +38,11 @@ function StartPresetField({ type }: { type: JobType }) {
             await call('presets.update', { id, isStart: true });
             markSaved();
           } catch (e) {
-            notify.error(e instanceof ApiError ? e.message : "The preset couldn't be chosen.");
+            notify.error(e instanceof ApiError ? e.message : t('settings.jobs.presetNotChosen'));
           }
           void qc.invalidateQueries({ queryKey: keys.presets(type) });
         }}
-        options={presets.data.map((p) => ({ value: p.id, label: p.name }))}
+        options={presets.data.map((p) => ({ value: p.id, label: presetName(p) }))}
       />
     </Field>
   );
@@ -48,23 +50,27 @@ function StartPresetField({ type }: { type: JobType }) {
 
 /** Settings → Capture: how new captures start, and the capture presets. */
 export function CaptureSection() {
+  const { t } = useTranslation();
   const { draft, set } = useSectionDraft('scrape');
   if (!draft) return <SectionSkeleton />;
   return (
     <div className="flex flex-col gap-6">
-      <SettingsGroup title="New captures" description="What the Capture screen starts with.">
+      <SettingsGroup
+        title={t('settings.jobs.newCaptures')}
+        description={t('settings.jobs.newCapturesHint')}
+      >
         <div className="flex flex-col gap-1.5">
-          <span className="text-body font-medium text-fg">Mode</span>
+          <span className="text-body font-medium text-fg">{t('settings.jobs.mode')}</span>
           <Segmented
-            aria-label="Mode"
+            aria-label={t('settings.jobs.mode')}
             className="self-start"
             value={draft.defaultMode}
             onValueChange={(v) => set('defaultMode', v)}
             options={[
-              { value: 'static', label: 'Static', icon: <Globe aria-hidden /> },
+              { value: 'static', label: t('capture.static'), icon: <Globe aria-hidden /> },
               {
                 value: 'interactive',
-                label: 'Interactive',
+                label: t('capture.interactive'),
                 icon: <MousePointerClick aria-hidden />,
               },
             ]}
@@ -84,6 +90,7 @@ export function CaptureSection() {
  * result), and the uniqueize presets.
  */
 export function UniqueizeSection() {
+  const { t } = useTranslation();
   const { draft, errors, set, setError } = useSectionDraft('uniqueize');
   if (!draft) return <SectionSkeleton />;
 
@@ -96,14 +103,14 @@ export function UniqueizeSection() {
   return (
     <div className="flex flex-col gap-6">
       <SettingsGroup
-        title="New uniqueize jobs"
-        description="What the Uniqueize screen starts with."
+        title={t('settings.jobs.newUniqueize')}
+        description={t('settings.jobs.newUniqueizeHint')}
       >
         <StartPresetField type="uniqueize" />
         <div className="flex flex-col gap-1.5">
-          <span className="text-body font-medium text-fg">Save unique files to</span>
+          <span className="text-body font-medium text-fg">{t('settings.jobs.saveTo')}</span>
           <Segmented
-            aria-label="Save unique files to"
+            aria-label={t('settings.jobs.saveTo')}
             className="self-start"
             value={draft.outputDirMode}
             onValueChange={(v) => {
@@ -111,13 +118,13 @@ export function UniqueizeSection() {
               if (v === 'sameAsFirstInput') setError('fixedOutputDir', null);
             }}
             options={[
-              { value: 'sameAsFirstInput', label: 'Next to each site' },
-              { value: 'fixed', label: 'A fixed folder' },
+              { value: 'sameAsFirstInput', label: t('settings.jobs.nextToSite') },
+              { value: 'fixed', label: t('settings.jobs.fixed') },
             ]}
           />
         </div>
         {draft.outputDirMode === 'fixed' ? (
-          <Field label="Fixed folder" error={errors.fixedOutputDir}>
+          <Field label={t('settings.jobs.fixedFolder')} error={errors.fixedOutputDir}>
             <Input
               mono
               spellCheck={false}
@@ -130,13 +137,13 @@ export function UniqueizeSection() {
                   icon={<FolderOpen />}
                   onClick={async () => {
                     const picked = await call('dialog.pickDirectory', {
-                      title: 'Choose where to save unique files',
+                      title: t('settings.jobs.chooseFixed'),
                       ...(draft.fixedOutputDir ? { defaultPath: draft.fixedOutputDir } : {}),
                     });
                     if (picked) void setFolder(picked.path);
                   }}
                 >
-                  Browse
+                  {t('common.browse')}
                 </Button>
               }
             />

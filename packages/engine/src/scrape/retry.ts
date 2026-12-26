@@ -17,7 +17,7 @@ import { discoverCss, type CssRef } from '../css/discover';
 import { loadStylesheets } from '../css/loader';
 import { parseCss, stringifyStyleAttr } from '../css/parse';
 import { rewriteCssRefs } from '../css/rewrite';
-import { isCancelled, throwIfAborted, toAppError } from '../errors';
+import { cancelledError, isCancelled, throwIfAborted, toAppError } from '../errors';
 import { removeQuietly, safeJoin, writeFileAtomic } from '../fs/atomic';
 import { NameAllocator } from '../fs/names';
 import { discoverHtml, type HtmlRef } from '../html/discover';
@@ -234,7 +234,7 @@ export async function retryFailedAssets(
     await removeQuietly(tmpDir);
     if (isCancelled(e) || signal?.aborted) {
       log('info', 'Cancelled');
-      return finish('cancelled', { code: 'CANCELLED', message: 'The job was cancelled.' });
+      return finish('cancelled', cancelledError());
     }
     const error = toAppError(e);
     log('error', error.message);

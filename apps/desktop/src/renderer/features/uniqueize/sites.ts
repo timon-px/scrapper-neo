@@ -5,6 +5,7 @@ import {
   type SiteProblem,
 } from '@scrapper/contracts';
 import type { Tone } from '../../components/ui/badge';
+import { i18n, issueText } from '../../lib/i18n';
 
 /** Sites per job. */
 export const MAX_SITES = MAX_SITE_SOURCES;
@@ -106,11 +107,11 @@ export function planNames(
     if (r.customName !== undefined) {
       const name = r.customName + ext;
       const error =
-        outputNameError(r.customName) ??
+        nameError(r.customName) ??
         (sites.has(key(r, name))
-          ? 'A site in the list has this name'
+          ? i18n.t('sites.nameIsSite')
           : (chosenCount.get(key(r, name)) ?? 0) > 1
-            ? 'Another site is saved under this name'
+            ? i18n.t('sites.nameRepeated')
             : undefined);
       const path = join(r, name);
       out.set(r.id, error ? { name, path, error } : { name, path });
@@ -133,22 +134,26 @@ export function pathKey(path: string, platform: string): string {
   return platform === 'win32' || platform === 'darwin' ? path.toLowerCase() : path;
 }
 
-/** Short status labels; the row's second line carries the full sentence. */
-const REASON_LABEL: Record<SiteProblem, string> = {
-  missing: 'Missing',
-  unreadable: 'Unreadable',
-  unsupported: 'Not a site',
-  'not-zip': 'Not a .zip',
-  'no-index': 'No index.html',
-  'too-large': 'Too large',
-  'too-many-files': 'Too many files',
-  damaged: 'Damaged',
-  encrypted: 'Password',
-  'unsafe-path': 'Unsafe',
-  link: 'Has links',
-  duplicate: 'Duplicate',
-  nested: 'Nested',
-};
+/** Why a chosen result name can't be used, in the interface language. */
+function nameError(name: string): string | null {
+  const error = outputNameError(name);
+  return error ? issueText(error) : null;
+}
+
+/** Short status labels (`sites.reasons.*`); the row's second line carries the full sentence. */
+const reasonLabel = (reason: SiteProblem) => i18n.t(`sites.reasons.${reason}`);
+
+/**
+ * A site problem from the engine in the interface language: its English sentence (`sites.problems`)
+ * swapped for the translation, keeping any detail after it (a file name).
+ */
+export function siteErrorText(reason: SiteProblem | undefined, error: string): string {
+  if (!reason) return issueText(error);
+  const english = i18n.getFixedT('en')(`sites.problems.${reason}`);
+  return error.startsWith(english)
+    ? i18n.t(`sites.problems.${reason}`) + error.slice(english.length)
+    : error;
+}
 
 const DANGER: ReadonlySet<SiteProblem> = new Set([
   'missing',
@@ -163,12 +168,12 @@ export function rowStatus(row: SiteRow): { label: string; tone: Tone } | null {
     case 'checking':
       return null;
     case 'ok':
-      return { label: 'Ready', tone: 'success' };
+      return { label: i18n.t('sites.ready'), tone: 'success' };
     case 'duplicate':
-      return { label: 'Duplicate', tone: 'neutral' };
+      return { label: reasonLabel('duplicate'), tone: 'neutral' };
     default:
       return {
-        label: row.reason ? REASON_LABEL[row.reason] : 'Invalid',
+        label: row.reason ? reasonLabel(row.reason) : i18n.t('sites.invalid'),
         tone: row.reason && DANGER.has(row.reason) ? 'danger' : 'warning',
       };
   }
@@ -179,7 +184,7 @@ export function contentsText(row: Pick<SiteRow, 'files' | 'pages'>): string {
   if (row.files === undefined) return '';
   const pages = row.pages ?? 0;
   const files = row.files;
-  return `${pages} ${pages === 1 ? 'page' : 'pages'} · ${files} ${files === 1 ? 'file' : 'files'}`;
+  return `${i18n.t('sites.pages', { count: pages })} · ${i18n.t('sites.files', { count: files })}`;
 }
 
 /** Applies a check result to its row. */
@@ -196,7 +201,7 @@ export function applyCheck(row: SiteRow, r: SiteCheck): SiteRow {
     ...info,
     state: r.reason === 'duplicate' ? 'duplicate' : 'invalid',
     ...(r.reason ? { reason: r.reason } : {}),
-    ...(r.error ? { error: r.error } : {}),
+    ...(r.error ? { error: siteErrorText(r.reason, r.error) } : {}),
   };
 }
 

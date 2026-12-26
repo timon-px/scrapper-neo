@@ -13,7 +13,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@scrapper/i18n": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^5.1.2"

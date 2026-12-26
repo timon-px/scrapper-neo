@@ -35,7 +35,7 @@ describe('migrations', () => {
   });
 
   it('bundles the drizzle-kit migrations in order', () => {
-    expect(MIGRATIONS.map((m) => m.id)).toEqual(['0000_init']);
+    expect(MIGRATIONS.map((m) => m.id)).toEqual(['0000_init', '0001_job_error_key']);
     expect(MIGRATIONS[0]!.sql).toContain('CREATE TABLE `jobs`');
   });
 

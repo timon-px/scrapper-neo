@@ -11,7 +11,7 @@ import {
   Shuffle,
 } from 'lucide-react';
 import { useMemo } from 'react';
-import { STATUS_META } from '../../components/ui/badge';
+import { useTranslation } from 'react-i18next';
 import { CommandDialog, type CommandEntry } from '../../components/ui/command';
 import { SETTINGS_SECTIONS } from '../../lib/nav';
 import { useRecentJobs } from '../../lib/queries';
@@ -20,10 +20,11 @@ import { useUi } from '../../lib/store';
 import { useAppActions } from '../../app/actions';
 import { installUpdate } from '../../app/events';
 
-const GROUPS = ['Actions', 'Recent jobs', 'Navigation', 'Settings'] as const;
+const GROUPS = ['actions', 'recent', 'navigation', 'settings'] as const;
 
 /** CMD-1: Ctrl/Cmd+K command palette. */
 export function CommandPalette() {
+  const { t } = useTranslation();
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
   const setShortcutsOpen = useUi((s) => s.setShortcutsOpen);
@@ -36,16 +37,16 @@ export function CommandPalette() {
     list.push(
       {
         id: 'new-capture',
-        group: 'Actions',
-        label: 'New capture',
+        group: 'actions',
+        label: t('shortcuts.newCapture'),
         icon: <Globe />,
         shortcut: SHORTCUTS.newCapture,
         onSelect: () => a.goCapture(),
       },
       {
         id: 'new-interactive',
-        group: 'Actions',
-        label: 'New interactive capture',
+        group: 'actions',
+        label: t('palette.newInteractive'),
         icon: <MousePointerClick />,
         onSelect: () => a.goCapture('interactive'),
       },
@@ -53,48 +54,55 @@ export function CommandPalette() {
     list.push(
       {
         id: 'uniqueize',
-        group: 'Actions',
-        label: 'Uniqueize sites',
+        group: 'actions',
+        label: t('palette.uniqueizeSites'),
         icon: <Shuffle />,
         shortcut: SHORTCUTS.newUniqueize,
         onSelect: a.goUniqueize,
       },
       {
         id: 'open-last',
-        group: 'Actions',
-        label: 'Open last output folder',
+        group: 'actions',
+        label: t('shortcuts.openLastFolder'),
         icon: <FolderOpen />,
         shortcut: SHORTCUTS.openLastFolder,
         onSelect: () => void a.openLastOutputFolder(),
       },
       {
         id: 'toggle-theme',
-        group: 'Actions',
-        label: 'Toggle theme',
+        group: 'actions',
+        label: t('palette.toggleTheme'),
         icon: <Contrast />,
-        keywords: ['dark', 'light'],
+        keywords: [
+          'dark',
+          'light',
+          t('settings.general.themeDark'),
+          t('settings.general.themeLight'),
+        ],
         onSelect: a.toggleTheme,
       },
       updateReady === null
         ? {
             id: 'check-updates',
-            group: 'Actions',
-            label: 'Check for updates',
+            group: 'actions',
+            label: t('palette.checkUpdates'),
             icon: <RefreshCw />,
             onSelect: () => void a.checkForUpdates(),
           }
         : {
             id: 'install-update',
-            group: 'Actions',
-            label: `Restart to install ${updateReady}`.trim(),
+            group: 'actions',
+            label: updateReady
+              ? t('update.restartVersion', { version: updateReady })
+              : t('update.restartNew'),
             icon: <CircleArrowUp />,
             keywords: ['update', 'install', 'check for updates'],
             onSelect: () => void installUpdate(),
           },
       {
         id: 'shortcuts',
-        group: 'Actions',
-        label: 'Keyboard shortcuts',
+        group: 'actions',
+        label: t('shortcuts.title'),
         icon: <Keyboard />,
         shortcut: SHORTCUTS.shortcuts,
         onSelect: () => setShortcutsOpen(true),
@@ -103,17 +111,17 @@ export function CommandPalette() {
     for (const job of recent.data ?? []) {
       list.push({
         id: `job-${job.id}`,
-        group: 'Recent jobs',
+        group: 'recent',
         label: job.title,
-        keywords: [STATUS_META[job.status].label, job.type],
+        keywords: [t(`status.${job.status}`), job.type],
         icon: job.type === 'scrape' ? <Globe /> : <Shuffle />,
         onSelect: () => a.goJob(job.id),
       });
     }
     list.push({
       id: 'nav-capture',
-      group: 'Navigation',
-      label: 'Capture',
+      group: 'navigation',
+      label: t('nav.capture'),
       icon: <Globe />,
       shortcut: SHORTCUTS.capture,
       onSelect: () => a.goCapture(),
@@ -121,16 +129,16 @@ export function CommandPalette() {
     list.push(
       {
         id: 'nav-uniqueize',
-        group: 'Navigation',
-        label: 'Uniqueize',
+        group: 'navigation',
+        label: t('nav.uniqueize'),
         icon: <Shuffle />,
         shortcut: SHORTCUTS.uniqueize,
         onSelect: a.goUniqueize,
       },
       {
         id: 'nav-history',
-        group: 'Navigation',
-        label: 'History',
+        group: 'navigation',
+        label: t('nav.history'),
         icon: <History />,
         shortcut: SHORTCUTS.history,
         onSelect: a.goHistory,
@@ -139,15 +147,16 @@ export function CommandPalette() {
     for (const s of SETTINGS_SECTIONS) {
       list.push({
         id: `settings-${s.id}`,
-        group: 'Settings',
-        label: `Settings: ${s.label}`,
+        group: 'settings',
+        label: t('palette.settingsSection', { section: t(s.label) }),
         icon: <Settings />,
         ...(s.id === 'general' ? { shortcut: SHORTCUTS.settings } : {}),
         onSelect: () => a.goSettings(s.id),
       });
     }
     return list;
-  }, [a, recent.data, setShortcutsOpen, updateReady]);
+  }, [a, recent.data, setShortcutsOpen, t, updateReady]);
+  const groups = GROUPS.map((id) => ({ id, heading: t(`palette.groups.${id}`) }));
 
-  return <CommandDialog open={open} onOpenChange={setOpen} entries={entries} groups={GROUPS} />;
+  return <CommandDialog open={open} onOpenChange={setOpen} entries={entries} groups={groups} />;
 }

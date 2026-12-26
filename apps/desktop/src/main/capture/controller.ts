@@ -1,3 +1,4 @@
+import { message } from '@scrapper/contracts';
 import type { CaptureState, DocInput, JobDTO } from '@scrapper/contracts';
 import { fail } from '../errors';
 import type { CaptureOpener } from '../jobs/service';
@@ -78,7 +79,7 @@ export class CaptureController implements CaptureOpener {
   /** `jobs.focusCapture`. */
   focus(jobId: string): void {
     const handle = this.windows.get(jobId);
-    if (!handle) fail('NOT_FOUND', 'The capture window is no longer open.');
+    if (!handle) fail('NOT_FOUND', message('errors.captureWindowClosed'));
     handle.focus();
   }
 
@@ -96,7 +97,7 @@ export class CaptureController implements CaptureOpener {
   forToolbar(webContentsId: number): CaptureWindowHandle {
     for (const handle of this.windows.values())
       if (handle.toolbarId === webContentsId) return handle;
-    return fail('PERMISSION_DENIED', 'This request is not allowed from this window.');
+    return fail('PERMISSION_DENIED', message('errors.notAllowed'));
   }
 
   /**
@@ -105,7 +106,7 @@ export class CaptureController implements CaptureOpener {
    */
   async finish(jobId: string): Promise<void> {
     const handle = this.windows.get(jobId);
-    if (!handle) fail('NOT_FOUND', 'The capture window is no longer open.');
+    if (!handle) fail('NOT_FOUND', message('errors.captureWindowClosed'));
     if (this.finishing.has(jobId)) return;
     this.finishing.add(jobId);
     try {

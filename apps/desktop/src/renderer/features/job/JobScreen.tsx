@@ -39,45 +39,60 @@ import { notify } from '../../components/ui/toast';
 import { canPreview, openJobFolder, usePreviewOpener } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
 import { whatYouCanTry } from '../../lib/error-help';
-import { formatBytes, formatDuration, formatNumber, formatRelative } from '../../lib/format';
+import {
+  formatBytes,
+  formatDuration,
+  formatNumber,
+  formatPercent,
+  formatRelative,
+} from '../../lib/format';
+import { errorText, i18n, warningText } from '../../lib/i18n';
 import { keys, useCaptureState, useJob } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { cn } from '../../lib/utils';
-import { UsedProxyTag, useJobProxy, usedProxyText } from '../proxies/UsedProxy';
+import { UsedProxyTag, useJobProxy, usedProxyDetails } from '../proxies/UsedProxy';
 import { JobTabs } from './JobTabs';
 import { TruncatedText } from '../../components/ui/truncated-text';
+import { useTranslation } from 'react-i18next';
 
 const ACTIVE = new Set(['queued', 'running', 'awaiting_capture']);
 const UNIQUEIZE_STAGES = [
-  { id: 'rewriting', label: 'Rewrite' },
-  { id: 'saving', label: 'Save' },
+  { id: 'rewriting', label: 'stages.rewrite' },
+  { id: 'saving', label: 'stages.save' },
 ] as const;
-const STAGE_LABEL: Record<string, string> = {
-  queued: 'Queued',
-  capturing: 'Capturing',
-  fetching: 'Fetching the page',
-  discovering: 'Finding assets',
-  downloading: 'Downloading assets',
-  rewriting: 'Rewriting links',
-  saving: 'Saving files',
-  done: 'Done',
-};
+const STAGES = new Set([
+  'queued',
+  'capturing',
+  'fetching',
+  'discovering',
+  'downloading',
+  'rewriting',
+  'saving',
+  'done',
+]);
+/** The stage being announced to screen readers (`job.stage.*`). */
+const stageLabel = (stage: string) =>
+  STAGES.has(stage) ? (i18n.t as unknown as (k: string) => string)(`job.stage.${stage}`) : stage;
 
-async function copyText(text: string, what: string) {
+/** `message` is the toast after copying, such as "Summary copied". */
+async function copyText(text: string, message: string) {
   try {
     await navigator.clipboard.writeText(text);
-    notify.success(`${what} copied`);
+    notify.success(message);
   } catch {
-    notify.error("The clipboard couldn't be written.");
+    notify.error(i18n.t('common.clipboardWriteFailed'));
   }
 }
 
 export function jobMeta(job: JobDTO): string {
   const kind =
     job.type === 'scrape'
-      ? `Capture · ${job.mode === 'interactive' ? 'Interactive' : 'Static'}`
-      : 'Uniqueize';
-  const parts = [kind, `Started ${formatRelative(job.startedAt ?? job.createdAt)}`];
+      ? `${i18n.t('nav.capture')} · ${job.mode === 'interactive' ? i18n.t('capture.interactive') : i18n.t('capture.static')}`
+      : i18n.t('nav.uniqueize');
+  const parts = [
+    kind,
+    i18n.t('job.started', { when: formatRelative(job.startedAt ?? job.createdAt) }),
+  ];
   if (job.summary) parts.push(formatDuration(job.summary.durationMs));
   else if (job.startedAt && job.finishedAt)
     parts.push(formatDuration(job.finishedAt - job.startedAt));
@@ -86,36 +101,50 @@ export function jobMeta(job: JobDTO): string {
 
 export function summaryText(job: JobDTO, outputs: JobOutput[]): string {
   const s = job.summary;
-  const lines = [`${job.title} — ${job.status}`, jobMeta(job)];
+  const t = i18n.t;
+  const line = (label: string, value: string | number) => t('job.summary.line', { label, value });
+  const lines = [`${job.title} — ${t(`status.${job.status}`)}`, jobMeta(job)];
   if (job.type === 'scrape') {
     lines.push(
-      job.proxy
-        ? `Proxy: ${usedProxyText(job.proxy).replace(/^Through /, '')}`
-        : (job.input as ScrapeInput).proxyId
-          ? 'Proxy: a saved proxy (not recorded)'
-          : 'Proxy: none',
+      line(
+        t('job.summary.proxy'),
+        job.proxy
+          ? usedProxyDetails(job.proxy)
+          : (job.input as ScrapeInput).proxyId
+            ? t('job.summary.proxyUnrecorded')
+            : t('job.summary.proxyNone'),
+      ),
     );
   }
-  if (job.outputDir) lines.push(`Output: ${job.outputDir}`);
+  if (job.outputDir) lines.push(line(t('job.summary.output'), job.outputDir));
   if (s) {
     if (job.type === 'scrape') {
       lines.push(
-        `Pages: ${s.pages ?? outputs.length}`,
-        `Assets downloaded: ${s.assetsDownloaded ?? 0} of ${s.assetsTotal ?? 0}`,
-        `Failed: ${s.assetsFailed ?? 0}`,
+        line(t('job.tiles.pages'), s.pages ?? outputs.length),
+        line(
+          t('job.tiles.assets'),
+          t('job.summary.ofTotal', { done: s.assetsDownloaded ?? 0, total: s.assetsTotal ?? 0 }),
+        ),
+        line(t('job.tiles.failed'), s.assetsFailed ?? 0),
       );
     } else {
-      lines.push(`Sites: ${s.files ?? outputs.length}`, `Failed: ${s.filesFailed ?? 0}`);
+      lines.push(
+        line(t('uniqueize.sites'), s.files ?? outputs.length),
+        line(t('job.tiles.failed'), s.filesFailed ?? 0),
+      );
     }
-    if (s.bytes !== undefined) lines.push(`Size: ${formatBytes(s.bytes)}`);
-    for (const w of s.warnings) lines.push(`Warning: ${w}`);
+    if (s.bytes !== undefined) lines.push(line(t('job.tiles.size'), formatBytes(s.bytes)));
+    for (const w of s.warnings) lines.push(line(t('job.summary.warning'), warningText(w)));
   }
-  if (job.error) lines.push(`Error (${job.error.code}): ${job.error.message}`);
+  // The code stays as it is: support and the docs know errors by it.
+  if (job.error)
+    lines.push(line(t('job.summary.error', { code: job.error.code }), errorText(job.error)));
   return lines.join('\n');
 }
 
 /** PART 9 §6.3 Job detail. */
 export function JobScreen({ jobId }: { jobId: string }) {
+  const { t } = useTranslation();
   const q = useJob(jobId);
   const router = useRouter();
   const back = () =>
@@ -137,11 +166,11 @@ export function JobScreen({ jobId }: { jobId: string }) {
       <Page>
         <EmptyState
           icon={<FileSearch />}
-          title={missing ? 'This job no longer exists' : "This job couldn't be loaded"}
-          description={missing ? 'It was deleted from the history.' : q.error.message}
+          title={missing ? t('job.missing') : t('job.loadFailed')}
+          description={missing ? t('job.missingHint') : q.error.message}
           action={
             <Button asChild variant="primary">
-              <Link to="/history">Back to History</Link>
+              <Link to="/history">{t('job.backToHistory')}</Link>
             </Button>
           }
         />
@@ -173,6 +202,7 @@ function Header({
   outputs: JobOutput[];
   onBack: () => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const previews = usePreviewOpener();
   const qc = useQueryClient();
@@ -187,7 +217,7 @@ function Header({
     try {
       await call('jobs.cancel', { id: job.id });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The job couldn't be cancelled.");
+      notify.error(e instanceof ApiError ? e.message : t('job.cancelFailed'));
     } finally {
       setBusy(null);
       setConfirmCancel(false);
@@ -218,7 +248,7 @@ function Header({
         );
         return;
       }
-      notify.error(e instanceof ApiError ? e.message : "The job couldn't be started again.");
+      notify.error(e instanceof ApiError ? e.message : t('history.rerunFailed'));
     } finally {
       setBusy(null);
     }
@@ -229,7 +259,7 @@ function Header({
       await call('jobs.retryFailedAssets', { id: job.id });
       void qc.invalidateQueries({ queryKey: keys.job(job.id) });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The failed assets couldn't be retried.");
+      notify.error(e instanceof ApiError ? e.message : t('job.retryFailed'));
     } finally {
       setBusy(null);
     }
@@ -241,7 +271,7 @@ function Header({
     ...(canRetry
       ? [
           {
-            label: 'Retry failed assets',
+            label: t('job.retry'),
             icon: <RefreshCw />,
             disabled: busy === 'retry',
             onSelect: () => void retry(),
@@ -249,12 +279,17 @@ function Header({
         ]
       : []),
     {
-      label: 'Copy summary',
+      label: t('job.copySummary'),
       icon: <Copy />,
-      onSelect: () => void copyText(summaryText(job, outputs), 'Summary'),
+      onSelect: () => void copyText(summaryText(job, outputs), t('job.summaryCopied')),
     },
     'separator',
-    { label: 'Delete', icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
+    {
+      label: t('common.delete'),
+      icon: <Trash2 />,
+      danger: true,
+      onSelect: () => setConfirmDelete(true),
+    },
   ];
 
   return (
@@ -264,8 +299,8 @@ function Header({
         onClick={onBack}
         className="inline-flex items-center gap-1 self-start rounded-sm text-small text-muted hover:text-fg"
       >
-        <ArrowLeft className="size-3.5" aria-hidden />
-        Back
+        <ArrowLeft className="size-3.5 rtl:-scale-x-100" aria-hidden />
+        {t('job.back')}
       </button>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -287,7 +322,8 @@ function Header({
             ) : null}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Wraps when longer labels (German, say) don't fit beside a narrow window's sidebar. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {job.status === 'awaiting_capture' ? null : active ? (
             <Button
               icon={<Square />}
@@ -295,7 +331,7 @@ function Header({
               loading={busy === 'cancel'}
               onClick={requestCancel}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
           ) : (
             <>
@@ -304,7 +340,7 @@ function Header({
                   icon={<Shuffle />}
                   onClick={() => void navigate({ to: '/uniqueize', search: { from: job.id } })}
                 >
-                  Uniqueize output
+                  {t('job.uniqueizeOutput')}
                 </Button>
               ) : null}
               {canPreview(job) ? (
@@ -313,11 +349,11 @@ function Header({
                   loading={previews.isOpening(job.id)}
                   onClick={() => void previews.open(job.id)}
                 >
-                  Preview
+                  {t('capture.preview')}
                 </Button>
               ) : null}
               <Button icon={<RotateCcw />} loading={busy === 'rerun'} onClick={() => void rerun()}>
-                Re-run
+                {t('job.rerun')}
               </Button>
               {hasJobFolder(job) && job.status !== 'failed' ? (
                 <Button
@@ -325,13 +361,17 @@ function Header({
                   icon={<FolderOpen />}
                   onClick={() => void openJobFolder(job, outputs)}
                 >
-                  Open folder
+                  {t('settings.general.afterJobOpen')}
                 </Button>
               ) : null}
               <DropdownMenu
                 items={overflow}
                 trigger={
-                  <IconButton label="More actions" icon={<MoreHorizontal />} variant="secondary" />
+                  <IconButton
+                    label={t('job.moreActions')}
+                    icon={<MoreHorizontal />}
+                    variant="secondary"
+                  />
                 }
               />
             </>
@@ -342,17 +382,15 @@ function Header({
       <Dialog
         open={confirmCancel}
         onOpenChange={setConfirmCancel}
-        title="Cancel this job?"
+        title={t('job.cancelTitle')}
         description={
-          job.type === 'scrape'
-            ? 'The files downloaded so far will be deleted.'
-            : 'Files that are already finished are kept.'
+          job.type === 'scrape' ? t('job.cancelScrapeHint') : t('job.cancelUniqueizeHint')
         }
         footer={
           <>
-            <Button onClick={() => setConfirmCancel(false)}>Keep running</Button>
+            <Button onClick={() => setConfirmCancel(false)}>{t('job.keepRunning')}</Button>
             <Button variant="danger" loading={busy === 'cancel'} onClick={() => void cancel()}>
-              Cancel job
+              {t('job.cancelJob')}
             </Button>
           </>
         }
@@ -371,6 +409,7 @@ function DeleteDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [withFiles, setWithFiles] = useState(false);
@@ -383,15 +422,15 @@ function DeleteDialog({
       void qc.invalidateQueries({ queryKey: keys.jobs });
       onOpenChange(false);
       if (r.skipped.length) {
-        notify.warning('Job deleted; some files were kept', {
-          description: `${r.skipped.length} could not be moved to the trash.`,
+        notify.warning(t('job.deletedKept'), {
+          description: t('job.notTrashed', { count: r.skipped.length }),
         });
       } else {
-        notify.success('Job deleted');
+        notify.success(t('history.deleted', { count: 1 }));
       }
       void navigate({ to: '/history' });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The job couldn't be deleted.");
+      notify.error(e instanceof ApiError ? e.message : t('job.deleteFailed'));
       setBusy(false);
     }
   };
@@ -399,39 +438,38 @@ function DeleteDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Delete this job?"
-      description="It is removed from the history."
+      title={t('job.deleteTitle')}
+      description={t('job.deleteHint')}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>Keep job</Button>
+          <Button onClick={() => onOpenChange(false)}>{t('job.keepJob')}</Button>
           <Button variant="danger" loading={busy} onClick={() => void remove()}>
-            Delete
+            {t('common.delete')}
           </Button>
         </>
       }
     >
       {job.outputDir ? (
-        <Switch
-          checked={withFiles}
-          onCheckedChange={setWithFiles}
-          label="Also move the output files to the trash"
-        />
+        <Switch checked={withFiles} onCheckedChange={setWithFiles} label={t('job.withFiles')} />
       ) : null}
     </Dialog>
   );
 }
 
 function FailedCallout({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const { t } = useTranslation();
   const tips = whatYouCanTry(job.error?.code);
   return (
     <div role="alert" className="flex gap-3 rounded-lg border border-danger/40 bg-danger-soft p-4">
       <CircleX className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="text-body font-medium text-fg">{job.error?.message ?? 'The job failed.'}</p>
-        <p className="mt-2 text-small font-medium text-fg">What you can try</p>
-        <ul className="mt-1 list-disc pl-5 text-small text-fg">
-          {tips.map((t) => (
-            <li key={t}>{t}</li>
+        <p className="text-body font-medium text-fg">
+          {job.error ? errorText(job.error) : t('job.failed')}
+        </p>
+        <p className="mt-2 text-small font-medium text-fg">{t('job.whatToTry')}</p>
+        <ul className="mt-1 list-disc ps-5 text-small text-fg">
+          {tips.map((tip) => (
+            <li key={tip}>{tip}</li>
           ))}
         </ul>
       </div>
@@ -439,9 +477,9 @@ function FailedCallout({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) 
         size="sm"
         icon={<Copy />}
         className="shrink-0 self-start"
-        onClick={() => void copyText(summaryText(job, outputs), 'Details')}
+        onClick={() => void copyText(summaryText(job, outputs), t('job.detailsCopied'))}
       >
-        Copy details
+        {t('common.copyDetails')}
       </Button>
     </div>
   );
@@ -452,15 +490,21 @@ function counterText(job: JobDTO, p: JobProgress | undefined): string | null {
   const c = p.counters;
   if (job.type === 'uniqueize') {
     return c.filesTotal
-      ? `Files ${formatNumber(c.filesDone)} / ${formatNumber(c.filesTotal)}`
+      ? i18n.t('job.counters.files', {
+          done: formatNumber(c.filesDone),
+          total: formatNumber(c.filesTotal),
+        })
       : null;
   }
   if (!c.assetsTotal) return null;
-  const failed = c.assetsFailed ? ` · ${formatNumber(c.assetsFailed)} failed` : '';
-  return `Assets ${formatNumber(c.assetsDone)} / ${formatNumber(c.assetsTotal)}${failed}`;
+  const failed = c.assetsFailed
+    ? ` · ${i18n.t('history.failed', { count: c.assetsFailed, value: formatNumber(c.assetsFailed) })}`
+    : '';
+  return `${i18n.t('job.counters.assets', { done: formatNumber(c.assetsDone), total: formatNumber(c.assetsTotal) })}${failed}`;
 }
 
 function ProgressCard({ job }: { job: JobDTO }) {
+  const { t } = useTranslation();
   const progress = useUi((s) => s.progress[job.id]);
   if (job.status === 'awaiting_capture') return <AwaitingCard job={job} />;
   const stage = progress?.stage ?? 'queued';
@@ -471,18 +515,21 @@ function ProgressCard({ job }: { job: JobDTO }) {
     <Card padding="lg" className="flex flex-col gap-3">
       {/* Stage changes are announced; percentages are not. */}
       <p className="sr-only" aria-live="polite">
-        {STAGE_LABEL[stage] ?? stage}
+        {stageLabel(stage)}
       </p>
       <div className="flex items-center justify-between gap-4">
         <StageStepper stage={job.status === 'queued' ? '' : stage} stages={stages} />
         <span className="tabular text-body font-medium text-fg">
-          {job.status === 'queued' ? 'Queued' : `${Math.round((ratio ?? 0) * 100)}%`}
+          {job.status === 'queued' ? t('status.queued') : formatPercent(ratio ?? 0)}
         </span>
       </div>
-      <Progress value={job.status === 'queued' ? undefined : (ratio ?? 0)} label="Job progress" />
+      <Progress
+        value={job.status === 'queued' ? undefined : (ratio ?? 0)}
+        label={t('job.progress')}
+      />
       <div className="flex items-center justify-between gap-4 text-small text-muted">
         <TruncatedText className="min-w-0 font-mono text-code" data-selectable>
-          {progress?.message ?? (job.status === 'queued' ? 'Waiting for a free slot' : '')}
+          {progress?.message ?? (job.status === 'queued' ? t('job.waitingSlot') : '')}
         </TruncatedText>
         {counters ? <span className="tabular shrink-0">{counters}</span> : null}
       </div>
@@ -492,6 +539,7 @@ function ProgressCard({ job }: { job: JobDTO }) {
 
 /** PART 9 §6.3.7: awaiting capture, with the capture window's snapshots mirrored live. */
 function AwaitingCard({ job }: { job: JobDTO }) {
+  const { t } = useTranslation();
   const { data: capture } = useCaptureState(job.id, true);
   const snapshots = capture?.snapshots ?? [];
   const [confirm, setConfirm] = useState(false);
@@ -503,7 +551,7 @@ function AwaitingCard({ job }: { job: JobDTO }) {
     try {
       await call('jobs.cancel', { id: job.id });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The capture couldn't be discarded.");
+      notify.error(e instanceof ApiError ? e.message : t('job.discardFailed'));
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -511,18 +559,16 @@ function AwaitingCard({ job }: { job: JobDTO }) {
   };
   const focus = () =>
     void call('jobs.focusCapture', { id: job.id }).catch((e: unknown) =>
-      notify.error(e instanceof ApiError ? e.message : "The capture window couldn't be shown."),
+      notify.error(e instanceof ApiError ? e.message : t('job.focusFailed')),
     );
 
   return (
     <Card padding="lg" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-body text-fg">
-            Waiting for you to capture pages in the capture window
-          </p>
+          <p className="text-body text-fg">{t('job.awaiting')}</p>
           <p className="tabular mt-0.5 text-small text-muted" aria-live="polite">
-            {n === 0 ? 'No snapshots yet' : `${n} snapshot${n === 1 ? '' : 's'} captured`}
+            {n === 0 ? t('job.noSnapshots') : t('job.snapshots', { count: n })}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -532,15 +578,15 @@ function AwaitingCard({ job }: { job: JobDTO }) {
             loading={busy}
             onClick={() => (n > 0 ? setConfirm(true) : void discard())}
           >
-            Discard
+            {t('job.discard')}
           </Button>
           <Button variant="primary" icon={<ExternalLink />} onClick={focus}>
-            Focus capture window
+            {t('job.focusWindow')}
           </Button>
         </div>
       </div>
       {n > 0 ? (
-        <ul className="flex gap-3 overflow-x-auto pb-1" aria-label="Snapshots">
+        <ul className="flex gap-3 overflow-x-auto pb-1" aria-label={t('job.snapshotsLabel')}>
           {snapshots.map((s) => (
             <li key={`${s.index}-${s.url}`} className="flex w-[160px] shrink-0 flex-col gap-1">
               <div className="relative h-[100px] w-[160px] overflow-hidden rounded-md border border-border bg-surface-2">
@@ -552,12 +598,12 @@ function AwaitingCard({ job }: { job: JobDTO }) {
                     draggable={false}
                   />
                 ) : null}
-                <span className="tabular absolute top-1 left-1 rounded-sm bg-fg/80 px-1.5 text-caption text-bg">
+                <span className="tabular absolute start-1 top-1 rounded-sm bg-fg/80 px-1.5 text-caption text-bg">
                   {s.index + 1}
                 </span>
               </div>
               <TruncatedText as="p" className="text-small text-fg">
-                {s.title || 'Untitled'}
+                {s.title || t('job.untitled')}
               </TruncatedText>
               <TruncatedText as="p" className="font-mono text-caption text-muted">
                 {s.url}
@@ -569,13 +615,13 @@ function AwaitingCard({ job }: { job: JobDTO }) {
       <Dialog
         open={confirm}
         onOpenChange={setConfirm}
-        title="Discard this capture?"
-        description={`The ${n} snapshot${n === 1 ? '' : 's'} will be deleted and nothing is saved.`}
+        title={t('job.discardTitle')}
+        description={t('job.discardHint', { count: n })}
         footer={
           <>
-            <Button onClick={() => setConfirm(false)}>Keep capturing</Button>
+            <Button onClick={() => setConfirm(false)}>{t('job.keepCapturing')}</Button>
             <Button variant="danger" loading={busy} onClick={() => void discard()}>
-              Discard
+              {t('job.discard')}
             </Button>
           </>
         }
@@ -600,67 +646,68 @@ function sumBytes(outputs: JobOutput[]): number {
 }
 
 function ResultCard({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
+  const { t } = useTranslation();
   const s = job.summary!;
   // A one-site uniqueize job points at its copy; other jobs at their output folder.
   const where = jobFolderTarget(job, outputs)?.path;
   const tiles =
     job.type === 'scrape'
       ? [
-          { label: 'Pages', value: formatNumber(s.pages ?? outputs.length) },
-          { label: 'Assets downloaded', value: formatNumber(s.assetsDownloaded ?? 0) },
+          { label: t('job.tiles.pages'), value: formatNumber(s.pages ?? outputs.length) },
+          { label: t('job.tiles.assets'), value: formatNumber(s.assetsDownloaded ?? 0) },
           {
-            label: 'Failed',
+            label: t('job.tiles.failed'),
             value: formatNumber(s.assetsFailed ?? 0),
             danger: (s.assetsFailed ?? 0) > 0,
           },
-          { label: 'Size', value: s.bytes !== undefined ? formatBytes(s.bytes) : '—' },
+          { label: t('job.tiles.size'), value: s.bytes !== undefined ? formatBytes(s.bytes) : '—' },
         ]
       : [
-          { label: 'Copies made', value: formatNumber(s.files ?? outputs.length) },
+          { label: t('job.tiles.copies'), value: formatNumber(s.files ?? outputs.length) },
           {
-            label: 'Failed',
+            label: t('job.tiles.failed'),
             value: formatNumber(s.filesFailed ?? 0),
             danger: (s.filesFailed ?? 0) > 0,
           },
           // Jobs from before 2.0.6 stored no total: the copies' sizes add up to it.
-          { label: 'Size', value: formatBytes(s.bytes ?? sumBytes(outputs)) },
+          { label: t('job.tiles.size'), value: formatBytes(s.bytes ?? sumBytes(outputs)) },
         ];
   return (
     <Card padding="lg" className="flex flex-col gap-4">
-      <h2 className="sr-only">Result</h2>
+      <h2 className="sr-only">{t('job.result')}</h2>
       <dl
         className={cn(
           'grid grid-cols-2 gap-3',
           tiles.length === 4 ? 'min-[1100px]:grid-cols-4' : 'min-[1100px]:grid-cols-3',
         )}
       >
-        {tiles.map((t) => (
+        {tiles.map((tile) => (
           <StatTile
-            key={t.label}
-            label={t.label}
-            value={t.value}
-            {...(t.danger ? { tone: 'danger' as const } : {})}
+            key={tile.label}
+            label={tile.label}
+            value={tile.value}
+            {...(tile.danger ? { tone: 'danger' as const } : {})}
           />
         ))}
       </dl>
       {s.warnings.length ? (
-        <ul className="flex flex-col gap-1.5" aria-label="Warnings">
+        <ul className="flex flex-col gap-1.5" aria-label={t('job.warnings')}>
           {s.warnings.map((w) => (
             <li key={w} className="flex items-start gap-2 text-body text-fg">
               <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-              {w}
+              {warningText(w)}
             </li>
           ))}
         </ul>
       ) : null}
       {where ? (
-        <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 py-1 pr-1 pl-3">
+        <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 py-1 ps-3 pe-1">
           <PathText path={where} max={72} className="min-w-0 flex-1 truncate" />
           <IconButton
-            label="Copy path"
+            label={t('job.copyPath')}
             icon={<Copy />}
             size="sm"
-            onClick={() => void copyText(where, 'Path')}
+            onClick={() => void copyText(where, t('job.pathCopied'))}
           />
           <Button
             size="sm"
@@ -668,11 +715,11 @@ function ResultCard({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
             icon={<FolderOpen />}
             onClick={() =>
               void call('app.showItemInFolder', { path: where }).catch((e: unknown) =>
-                notify.error(e instanceof ApiError ? e.message : "The folder couldn't be shown."),
+                notify.error(e instanceof ApiError ? e.message : t('job.revealFailed')),
               )
             }
           >
-            Reveal
+            {t('job.reveal')}
           </Button>
         </div>
       ) : null}

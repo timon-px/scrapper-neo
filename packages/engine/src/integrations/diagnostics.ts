@@ -1,4 +1,4 @@
-import { EngineError } from '../errors';
+import { EngineError, message } from '../errors';
 import { NetClient, type NetDeps } from '../net/client';
 import type { EngineNetSettings } from '../net/types';
 
@@ -15,7 +15,7 @@ export async function testProxy(
   opts: { url?: string; timeoutMs?: number; netDeps?: NetDeps } = {},
 ): Promise<{ latencyMs: number; status: number }> {
   if (!settings.proxy.host.trim()) {
-    throw new EngineError('VALIDATION_ERROR', 'Enter the proxy host first.');
+    throw new EngineError('VALIDATION_ERROR', message('engine.proxyHostFirst'));
   }
   const net = new NetClient(
     { ...settings, proxy: { ...settings.proxy, enabled: true } },
@@ -30,13 +30,13 @@ export async function testProxy(
       maxBytes: 5 * 1024 * 1024,
     });
     if (res.status === 407) {
-      throw new EngineError('NETWORK_ERROR', 'The proxy rejected the username or password.');
+      throw new EngineError('NETWORK_ERROR', message('engine.proxyAuth'));
     }
     return { latencyMs: Date.now() - started, status: res.status };
   } catch (e) {
     // A 407 on CONNECT surfaces as a thrown error.
     if (e instanceof Error && /Proxy Authentication Required|\b407\b/i.test(e.message)) {
-      throw new EngineError('NETWORK_ERROR', 'The proxy rejected the username or password.');
+      throw new EngineError('NETWORK_ERROR', message('engine.proxyAuth'));
     }
     throw e;
   } finally {

@@ -1,5 +1,7 @@
 // REL-2/REL-3: electron-builder configuration.
 // A JS config (not YAML) so the update feed and signing come from the build environment.
+const { installerLanguages, writeInstallerInclude } = require('./scripts/installer-nsis.cjs');
+
 const productName = 'Scrapper';
 const slug = 'scrapper';
 const icon = 'build/icon.png';
@@ -88,8 +90,10 @@ module.exports = {
     shortcutName: productName,
     uninstallDisplayName: productName,
     deleteAppDataOnUninstall: false,
-    // R5: offer to remove Scrapper 1.x (Inno Setup) first.
-    include: 'build/installer.nsh',
+    // I18N: the installer in the app's languages, picked from the Windows display language.
+    installerLanguages: installerLanguages(),
+    // R5: offer to remove Scrapper 1.x (Inno Setup) first, in the same languages.
+    include: writeInstallerInclude(),
   },
 
   mac: {

@@ -7,6 +7,8 @@ import { DropdownMenu, type MenuItem } from '../../components/ui/menu';
 import { notify } from '../../components/ui/toast';
 import { ApiError, call } from '../../lib/api';
 import { keys } from '../../lib/queries';
+import { presetName } from './PresetList';
+import { useTranslation } from 'react-i18next';
 
 /**
  * What a preset decides. "If the result already exists" is a setting (Settings → Uniqueize), so
@@ -54,6 +56,7 @@ export function PresetPicker({
   onApply: (p: Preset) => void;
   onSaveAs: () => void;
 }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { preset, edited } = currentPreset(presets, presetId, options);
@@ -64,15 +67,15 @@ export function PresetPicker({
       const saved = await call('presets.update', { id: p.id, options });
       void qc.invalidateQueries({ queryKey: keys.presets(type) });
       onApply(saved);
-      notify.success('Preset updated', { description: saved.name });
+      notify.success(t('presets.updated'), { description: saved.name });
     } catch (e) {
-      notify.error(e instanceof ApiError ? e.message : "The preset couldn't be updated.");
+      notify.error(e instanceof ApiError ? e.message : t('presets.updateFailed'));
     }
   };
 
   const items: Array<MenuItem | 'separator'> = [
     ...(presets ?? []).map((p) => ({
-      label: p.name,
+      label: presetName(p),
       icon: p.id === preset?.id ? <Check /> : p.builtIn ? <Lock /> : <span className="size-4" />,
       onSelect: () => onApply(p),
     })),
@@ -80,7 +83,7 @@ export function PresetPicker({
     ...(preset && edited
       ? [
           {
-            label: `Revert to “${preset.name}”`,
+            label: t('presets.revert', { name: presetName(preset) }),
             icon: <RotateCcw />,
             onSelect: () => onApply(preset),
           },
@@ -88,16 +91,16 @@ export function PresetPicker({
             ? []
             : [
                 {
-                  label: `Update “${preset.name}”`,
+                  label: t('presets.update', { name: preset.name }),
                   icon: <Save />,
                   onSelect: () => void update(preset),
                 },
               ]),
         ]
       : []),
-    { label: 'Save as preset…', icon: <span className="size-4" />, onSelect: onSaveAs },
+    { label: t('presets.saveAsMenu'), icon: <span className="size-4" />, onSelect: onSaveAs },
     {
-      label: 'Manage presets…',
+      label: t('presets.manage'),
       icon: <Settings2 />,
       onSelect: () =>
         void navigate({
@@ -114,10 +117,16 @@ export function PresetPicker({
         <Button
           size="sm"
           variant="ghost"
-          aria-label={`Preset: ${preset?.name ?? 'Custom'}${edited ? ', edited' : ''}`}
+          aria-label={
+            edited
+              ? t('presets.pickerEdited', {
+                  name: preset ? presetName(preset) : t('presets.custom'),
+                })
+              : t('presets.picker', { name: preset ? presetName(preset) : t('presets.custom') })
+          }
         >
-          Preset: {preset?.name ?? 'Custom'}
-          {edited ? <span className="font-normal text-muted"> · edited</span> : null}
+          {t('presets.picker', { name: preset ? presetName(preset) : t('presets.custom') })}
+          {edited ? <span className="font-normal text-muted"> · {t('presets.edited')}</span> : null}
           <ChevronDown aria-hidden />
         </Button>
       }

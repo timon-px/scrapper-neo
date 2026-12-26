@@ -15,6 +15,7 @@ import {
 import { hardenAppWebContents, isCaptureToolbarUrl, rendererDevUrl } from '../security';
 import { CaptureSession } from './session';
 import { fromMain } from '../paths';
+import { currentLanguage, languageInfo, onLanguageChanged, t } from '../i18n';
 
 /** Tags the capture window's log lines. */
 export const CAPTURE_WINDOW_MARKER = 'scrapper.capture-window';
@@ -93,15 +94,18 @@ const escapeHtml = (s: string) =>
 
 /** The minimal built-in error page shown in the page view when navigation fails (CAP UI §6). */
 export function errorPage(url: string, description: string, dark: boolean): string {
-  const retry = /^https?:\/\//i.test(url) ? `<a href="${escapeHtml(url)}">Retry</a>` : '';
+  const retry = /^https?:\/\//i.test(url)
+    ? `<a href="${escapeHtml(url)}">${escapeHtml(t('captureWindow.errorPage.retry'))}</a>`
+    : '';
+  const language = currentLanguage();
   const [bg, fg, muted, accent] = dark
     ? ['#0C0C10', '#EDEDF2', '#9A9AA8', '#8B8BFF']
     : ['#F7F7F9', '#16161D', '#5E5E6E', '#4F46E5'];
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page not loaded</title>
+  const html = `<!doctype html><html lang="${language}" dir="${languageInfo(language).dir}"><head><meta charset="utf-8"><title>${escapeHtml(t('captureWindow.errorPage.title'))}</title>
 <style>body{margin:0;display:grid;place-items:center;min-height:100vh;background:${bg};color:${fg};font:14px/1.5 system-ui,sans-serif}
 main{max-width:520px;padding:24px}h1{font-size:18px;margin:0 0 8px}p{margin:0 0 4px;color:${muted};word-break:break-all}
 code{font-family:ui-monospace,monospace}a{display:inline-block;margin-top:16px;color:${accent};font-weight:600}</style></head>
-<body><main><h1>This page couldn't be loaded</h1><p><code>${escapeHtml(url)}</code></p><p>${escapeHtml(description)}</p>${retry}</main></body></html>`;
+<body><main><h1>${escapeHtml(t('captureWindow.errorPage.heading'))}</h1><p><code>${escapeHtml(url)}</code></p><p>${escapeHtml(description)}</p>${retry}</main></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
@@ -136,7 +140,7 @@ export async function createCaptureWindow(
     height: Math.min(DEFAULT_HEIGHT, area.height),
     minWidth: 640,
     minHeight: 420,
-    title: `Capture — ${job.title}`,
+    title: t('captureWindow.title', { title: job.title }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0C0C10' : '#F7F7F9',
     show: false,
   });
@@ -273,9 +277,14 @@ export async function createCaptureWindow(
     const n = capture.count;
     const { response } = await dialog.showMessageBox(win, {
       type: 'question',
-      message: n > 0 ? `Process ${n} snapshot${n === 1 ? '' : 's'}?` : 'No snapshots yet.',
-      detail: n > 0 ? undefined : 'Capture the current page and process it?',
-      buttons: [n > 0 ? 'Process' : 'Capture & process', 'Discard', 'Keep browsing'],
+      message:
+        n > 0 ? t('captureWindow.close.process', { count: n }) : t('captureWindow.close.none'),
+      detail: n > 0 ? undefined : t('captureWindow.close.noneDetail'),
+      buttons: [
+        n > 0 ? t('captureWindow.close.processButton') : t('captureWindow.close.captureAndProcess'),
+        t('captureWindow.close.discard'),
+        t('captureWindow.close.keepBrowsing'),
+      ],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
@@ -302,7 +311,15 @@ export async function createCaptureWindow(
   });
 
   const entry = toolbarEntry();
-  void (entry.url ? tb.loadURL(entry.url) : tb.loadFile(entry.file!));
+  const query = { lang: currentLanguage() };
+  void (entry.url
+    ? tb.loadURL(`${entry.url}?${new URLSearchParams(query)}`)
+    : tb.loadFile(entry.file!, { query }));
+  const stopLanguage = onLanguageChanged((language) => {
+    sendToolbar('app.languageChanged', { language });
+    if (!win.isDestroyed()) win.setTitle(t('captureWindow.title', { title: job.title }));
+  });
+  win.on('closed', stopLanguage);
   // CAP-2: the initial URL is the job URL, fragment included.
   void wc.loadURL((job.input as { url: string }).url).catch(() => undefined);
 

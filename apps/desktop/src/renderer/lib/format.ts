@@ -1,28 +1,46 @@
+// Numbers, sizes, durations and dates in the interface language: digits and separators from
+// `Intl`, unit labels and relative phrases from the catalogs (docs/I18N.md).
+import { currentLanguage, i18n } from './i18n';
+
+const UNITS = ['bytes', 'kilobytes', 'megabytes', 'gigabytes', 'terabytes'] as const;
+
+const number = (value: number, locale: string, digits = 0) =>
+  value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
 /** PART 9 §7: binary units with one decimal place (bytes stay whole). */
-export function formatBytes(bytes: number, locale?: string): string {
+export function formatBytes(bytes: number, locale: string = currentLanguage()): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
+  while (value >= 1024 && unit < UNITS.length - 1) {
     value /= 1024;
     unit++;
   }
-  const digits = unit === 0 ? 0 : 1;
-  return `${value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[unit]}`;
+  return i18n.t(`format.${UNITS[unit]!}`, { value: number(value, locale, unit === 0 ? 0 : 1) });
 }
 
-export function formatNumber(n: number, locale?: string): string {
+export function formatNumber(n: number, locale: string = currentLanguage()): string {
   return n.toLocaleString(locale);
 }
 
+/** 0.42 → "42%" (the language's percent style). */
+export function formatPercent(ratio: number, locale: string = currentLanguage()): string {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(
+    ratio,
+  );
+}
+
 /** "1.2 s", "2 min 5 s". */
-export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+export function formatDuration(ms: number, locale: string = currentLanguage()): string {
+  if (ms < 1000)
+    return i18n.t('format.milliseconds', { value: number(Math.max(0, Math.round(ms)), locale) });
   const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(1)} s`;
+  if (s < 60) return i18n.t('format.seconds', { value: number(s, locale, 1) });
   const m = Math.floor(s / 60);
-  return `${m} min ${Math.round(s - m * 60)} s`;
+  return i18n.t('format.minutesSeconds', {
+    minutes: number(m, locale),
+    seconds: number(Math.round(s - m * 60), locale),
+  });
 }
 
 /** Middle truncation for paths: `C:\Users\…\index.html`. Keeps the last segment whole. */
@@ -42,15 +60,28 @@ export function truncateMiddle(path: string, max = 48): string {
 }
 
 /** Relative time for lists ("just now", "5 min ago", "Yesterday", date). */
-export function formatRelative(ts: number, now = Date.now(), locale?: string): string {
+export function formatRelative(
+  ts: number,
+  now = Date.now(),
+  locale: string = currentLanguage(),
+): string {
   const diff = now - ts;
-  if (diff < 45_000) return 'just now';
-  if (diff < 3_600_000) return `${Math.round(diff / 60_000)} min ago`;
-  if (diff < 86_400_000) return `${Math.round(diff / 3_600_000)} h ago`;
-  if (diff < 2 * 86_400_000) return 'Yesterday';
+  if (diff < 45_000) return i18n.t('format.justNow');
+  if (diff < 3_600_000) return i18n.t('format.minutesAgo', { count: Math.round(diff / 60_000) });
+  if (diff < 86_400_000) return i18n.t('format.hoursAgo', { count: Math.round(diff / 3_600_000) });
+  if (diff < 2 * 86_400_000) return i18n.t('format.yesterday');
   return new Date(ts).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
+}
+
+/** Date and time, or the time alone, in the interface language. */
+export function formatDateTime(ts: number, locale: string = currentLanguage()): string {
+  return new Date(ts).toLocaleString(locale);
+}
+
+export function formatTime(ts: number, locale: string = currentLanguage()): string {
+  return new Date(ts).toLocaleTimeString(locale);
 }

@@ -448,7 +448,7 @@ describe('helpers', () => {
 
   it('builds a plain-text summary', () => {
     const text = summaryText(job(), []);
-    expect(text).toContain('shop.example — succeeded');
+    expect(text).toContain('shop.example — Succeeded');
     expect(text).toContain('Assets downloaded: 42 of 44');
     expect(text).toContain('Size: 1.5 MB');
     expect(text).toContain('Warning: 2 assets were kept as remote links');

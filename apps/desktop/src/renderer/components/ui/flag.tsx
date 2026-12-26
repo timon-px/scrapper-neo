@@ -1,4 +1,5 @@
 import { CircleOff, Globe } from 'lucide-react';
+import { currentLanguage } from '../../lib/i18n';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
@@ -16,12 +17,15 @@ const BY_CODE = new Map(
   ]),
 );
 
-const names = new Intl.DisplayNames(['en'], { type: 'region' });
+const names = new Map<string, Intl.DisplayNames>();
 
-/** "Germany" for "DE"; the code itself when the runtime has no name for it. */
-export function countryName(code: string): string {
+/** "Germany" for "DE" (in the interface language); the code when the runtime has no name. */
+export function countryName(code: string, locale: string = currentLanguage()): string {
   try {
-    return names.of(code) ?? code;
+    let display = names.get(locale);
+    if (!display)
+      names.set(locale, (display = new Intl.DisplayNames([locale], { type: 'region' })));
+    return display.of(code) ?? code;
   } catch {
     return code;
   }

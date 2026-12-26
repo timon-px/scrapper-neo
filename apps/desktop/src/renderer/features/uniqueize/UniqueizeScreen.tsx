@@ -1,4 +1,5 @@
 import { outputNameError, type UniqueizeInput, type UniqueizeOptions } from '@scrapper/contracts';
+import { issueText } from '../../lib/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -55,12 +56,11 @@ import {
   type PlannedName,
   type SiteRow,
 } from './sites';
+import { Trans, useTranslation } from 'react-i18next';
 
 function isFileDrag(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** PART 9 §6.4 Uniqueize screen. `fromJobId` pre-fills it from a capture (HIS-5). */
 export function UniqueizeScreen({
@@ -71,6 +71,7 @@ export function UniqueizeScreen({
   /** HIS-3: a job whose output folder is gone; its sites and options pre-fill the form. */
   rerunJobId?: string;
 }) {
+  const { t } = useTranslation();
   const settings = useSettings();
   const presets = usePresets('uniqueize');
   const navigate = useNavigate();
@@ -142,7 +143,7 @@ export function UniqueizeScreen({
       setRows((rs) =>
         rs.map((row) =>
           row.state === 'checking'
-            ? { ...row, state: 'invalid', error: "This site couldn't be checked" }
+            ? { ...row, state: 'invalid', error: t('uniqueize.checkFailed') }
             : row,
         ),
       );
@@ -157,8 +158,8 @@ export function UniqueizeScreen({
     const room = Math.max(0, MAX_SITES - listed.length);
     const fresh = all.slice(0, room);
     if (all.length > room) {
-      notify.error(`A job can have at most ${MAX_SITES} sites`, {
-        description: `${plural(all.length - room, 'site was', 'sites were')} not added.`,
+      notify.error(t('uniqueize.tooMany', { count: MAX_SITES }), {
+        description: t('uniqueize.notAdded', { count: all.length - room }),
       });
     }
     const dupRows: SiteRow[] = duplicates.map((p) => ({
@@ -167,7 +168,7 @@ export function UniqueizeScreen({
       ...splitPath(p),
       kind: guessKind(p),
       state: 'duplicate',
-      error: 'Already in the list',
+      error: t('sites.problems.duplicate'),
     }));
     const newRows: SiteRow[] = fresh.map((p) => ({
       id: p,
@@ -205,7 +206,7 @@ export function UniqueizeScreen({
         void addPaths(r.sources);
       })
       .catch((e: unknown) =>
-        notify.error(e instanceof ApiError ? e.message : "The capture couldn't be loaded."),
+        notify.error(e instanceof ApiError ? e.message : t('uniqueize.captureNotLoaded')),
       );
     return () => {
       alive = false;
@@ -229,11 +230,11 @@ export function UniqueizeScreen({
         if (!input.nextToSources) {
           setOutputDir(input.outputDir);
           setDirTouched(true);
-          setDirError('The original output folder no longer exists — choose a new one');
+          setDirError(t('errors.outputFolderGone'));
         }
         void addPaths(input.sources);
       })
-      .catch(() => notify.error("The job couldn't be loaded."));
+      .catch(() => notify.error(t('uniqueize.jobNotLoaded')));
     return () => {
       alive = false;
     };
@@ -297,7 +298,7 @@ export function UniqueizeScreen({
 
   const browseDir = async () => {
     const picked = await call('dialog.pickDirectory', {
-      title: 'Choose where to save the unique copies',
+      title: t('uniqueize.chooseFolder'),
       ...(jobDir ? { defaultPath: jobDir } : {}),
     });
     if (picked) {
@@ -387,17 +388,17 @@ export function UniqueizeScreen({
         setDirError(err.message);
         return dirRef.current?.focus();
       }
-      notify.error(err instanceof ApiError ? err.message : "The job couldn't be started.");
+      notify.error(err instanceof ApiError ? err.message : t('common.jobNotStarted'));
     }
   };
 
-  useShortcuts([{ keys: 'Mod+Enter', label: 'Uniqueize', run: () => void submit() }]);
+  useShortcuts([{ keys: 'Mod+Enter', label: t('nav.uniqueize'), run: () => void submit() }]);
 
   const n = ready.length;
 
   return (
     <Page>
-      <PageHeader title="Uniqueize" subtitle="Make distinct copies of whole sites" />
+      <PageHeader title={t('nav.uniqueize')} subtitle={t('uniqueize.subtitle')} />
       <div className="flex flex-col gap-4">
         {source ? (
           <div
@@ -406,7 +407,11 @@ export function UniqueizeScreen({
           >
             <Info aria-hidden className="size-4 shrink-0 text-info" />
             <span>
-              Site from capture <span className="font-medium">{source}</span>
+              <Trans
+                i18nKey="uniqueize.fromCapture"
+                values={{ name: source }}
+                components={{ b: <span className="font-medium" /> }}
+              />
             </span>
           </div>
         ) : null}
@@ -417,16 +422,12 @@ export function UniqueizeScreen({
             className="flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-body text-fg"
           >
             <Info aria-hidden className="size-4 shrink-0 text-warning" />
-            <span>
-              {missingSites === 1
-                ? 'A site of this job was moved or deleted. Remove it, or add it again from its new place.'
-                : `${missingSites} sites of this job were moved or deleted. Remove them, or add them again from their new place.`}
-            </span>
+            <span>{t('uniqueize.missingSites', { count: missingSites })}</span>
           </div>
         ) : null}
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <Card padding="lg" className="flex flex-col gap-4">
-            <CardHeader title="Sites" className="mb-0" />
+            <CardHeader title={t('uniqueize.sites')} className="mb-0" />
             <DropZone
               compact={rows.length > 0}
               active={dragging}
@@ -445,10 +446,10 @@ export function UniqueizeScreen({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-small text-muted">
                   <span className="tabular" aria-live="polite">
                     {checking
-                      ? 'Checking sites…'
+                      ? t('uniqueize.checking')
                       : nameErrors
-                        ? `${plural(nameErrors, 'name')} to fix under Save as`
-                        : `${n} of ${plural(listed.length, 'site')} ready`}
+                        ? t('uniqueize.namesToFix', { count: nameErrors })
+                        : t('uniqueize.readyCount', { count: listed.length, ready: n })}
                   </span>
                   <div className="flex items-center gap-1">
                     {invalid.length ? (
@@ -457,11 +458,11 @@ export function UniqueizeScreen({
                         variant="ghost"
                         onClick={() => removeRows((r) => r.state !== 'invalid')}
                       >
-                        Remove invalid ({invalid.length})
+                        {t('uniqueize.removeInvalid', { count: invalid.length })}
                       </Button>
                     ) : null}
                     <Button size="sm" variant="ghost" onClick={() => setRows([])}>
-                      Clear all
+                      {t('uniqueize.clearAll')}
                     </Button>
                   </div>
                 </div>
@@ -470,24 +471,27 @@ export function UniqueizeScreen({
           </Card>
 
           <Card padding="lg" className="flex flex-col gap-5">
-            <CardHeader title="Output" className="mb-0" />
+            <CardHeader title={t('uniqueize.output')} className="mb-0" />
             {initialised ? (
               <Field
-                label="Save to"
+                label={t('uniqueize.saveTo')}
                 error={dirError}
                 description={
                   chosenDir ? (
-                    'Every copy goes here. Clear the field to save each copy next to its site.'
+                    t('uniqueize.saveToChosen')
                   ) : siteFolders > 1 ? (
-                    `The sites are in ${siteFolders} folders: each copy is saved next to its own site.`
+                    t('uniqueize.saveToFolders', { count: siteFolders })
                   ) : siteFolders === 1 ? (
                     // The field stays empty (nothing was chosen); the folder is named here.
-                    <>
-                      Each copy is saved next to its site, in{' '}
-                      <span className="font-mono text-code break-all text-fg">{firstFolder}</span>
-                    </>
+                    <Trans
+                      i18nKey="uniqueize.saveToFolder"
+                      values={{ folder: firstFolder }}
+                      components={{
+                        path: <span className="font-mono text-code break-all text-fg" />,
+                      }}
+                    />
                   ) : (
-                    'Each copy is saved next to its site, unless you choose a folder.'
+                    t('uniqueize.saveToNone')
                   )
                 }
               >
@@ -495,7 +499,7 @@ export function UniqueizeScreen({
                   ref={dirRef}
                   mono
                   spellCheck={false}
-                  placeholder="Next to each site"
+                  placeholder={t('settings.jobs.nextToSite')}
                   value={dirTouched ? outputDir : ''}
                   onChange={(e) => {
                     setOutputDir(e.target.value);
@@ -509,7 +513,7 @@ export function UniqueizeScreen({
                       icon={<FolderOpen />}
                       onClick={() => void browseDir()}
                     >
-                      Browse
+                      {t('common.browse')}
                     </Button>
                   }
                 />
@@ -527,17 +531,19 @@ export function UniqueizeScreen({
               {ready.length ? (
                 <p className="flex items-center gap-1.5">
                   <Pencil aria-hidden className="size-3.5 shrink-0" />
-                  Each site is saved under the name in its Save as column; click a name to change
-                  it.
+                  {t('uniqueize.saveAsHint')}
                 </p>
               ) : (
                 <p className="flex flex-wrap items-center gap-2">
-                  Folders stay folders and archives stay archives:
+                  {t('uniqueize.examples')}
                   {EXAMPLES.map((s, i) => (
                     <span key={s.name} className="inline-flex items-center gap-2">
                       {i > 0 ? <span aria-hidden>·</span> : null}
                       <code className="font-mono text-code text-fg">{s.name}</code>
-                      <ArrowRight aria-label="becomes" className="size-3.5" />
+                      <ArrowRight
+                        aria-label={t('uniqueize.becomes')}
+                        className="size-3.5 rtl:-scale-x-100"
+                      />
                       <code className="font-mono text-code text-fg">
                         {uniqueName(s.name, s.kind)}
                       </code>
@@ -547,14 +553,14 @@ export function UniqueizeScreen({
               )}
               <p className="flex items-center gap-1.5">
                 <ShieldCheck aria-hidden className="size-3.5 shrink-0 text-success" />
-                The original folders and archives are never changed.
+                {t('uniqueize.originalsSafe')}
               </p>
             </div>
           </Card>
 
           <Card padding="lg">
             <CardHeader
-              title="Changes"
+              title={t('uniqueize.changes')}
               actions={
                 <PresetPicker
                   type="uniqueize"
@@ -593,7 +599,7 @@ export function UniqueizeScreen({
               loading={submitting}
               disabled={n === 0 || !options || checking || Boolean(optionsError) || nameErrors > 0}
             >
-              {n === 0 ? 'Uniqueize sites' : `Uniqueize ${plural(n, 'site')}`}
+              {n === 0 ? t('palette.uniqueizeSites') : t('uniqueize.submit', { count: n })}
             </Button>
           </div>
         </form>
@@ -601,25 +607,21 @@ export function UniqueizeScreen({
           open={confirmReplace !== null}
           onOpenChange={(o) => !o && setConfirmReplace(null)}
           initialFocus={keepRef}
-          title={
-            confirmReplace?.length === 1
-              ? 'Replace an existing item?'
-              : `Replace ${confirmReplace?.length ?? 0} existing items?`
-          }
-          description="These already exist where the copies go. They are deleted, not moved to the Recycle Bin or Trash."
+          title={t('uniqueize.replaceTitle', { count: confirmReplace?.length ?? 0 })}
+          description={t('uniqueize.replaceHint')}
           footer={
             <>
               <Button ref={keepRef} onClick={() => setConfirmReplace(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button variant="danger" onClick={() => void start()}>
-                Replace
+                {t('uniqueize.replace')}
               </Button>
             </>
           }
         >
           <ul
-            aria-label="Items to replace"
+            aria-label={t('uniqueize.toReplace')}
             className="flex max-h-48 flex-col gap-1 overflow-y-auto"
           >
             {(confirmReplace ?? []).map((path) => (
@@ -661,13 +663,14 @@ function DropZone({
   active: boolean;
   onBrowse: (kind: 'folders' | 'archives') => void;
 }) {
+  const { t } = useTranslation();
   const buttons = (
     <div className="flex flex-wrap items-center justify-center gap-2">
       <Button size="sm" icon={<FolderPlus />} onClick={() => onBrowse('folders')}>
-        Add folders
+        {t('dialogs.addFolders')}
       </Button>
       <Button size="sm" icon={<FileArchive />} onClick={() => onBrowse('archives')}>
-        Add archives
+        {t('dialogs.addArchives')}
       </Button>
     </div>
   );
@@ -686,7 +689,7 @@ function DropZone({
         <>
           <p className="flex items-center gap-2 text-body text-muted">
             <Upload aria-hidden className="size-4" />
-            Drop more folders or .zip archives here
+            {t('uniqueize.dropMore')}
           </p>
           {buttons}
         </>
@@ -694,10 +697,12 @@ function DropZone({
         <>
           <Upload aria-hidden className="size-8 text-muted" />
           <div className="flex flex-col gap-1">
-            <p className="text-body font-medium text-fg">Drop site folders or .zip archives here</p>
+            <p className="text-body font-medium text-fg">{t('uniqueize.drop')}</p>
             <p className="text-small text-muted">
-              Each one needs an <code className="font-mono text-code">index.html</code> inside. You
-              can add several at once.
+              <Trans
+                i18nKey="uniqueize.dropHint"
+                components={{ code: <code className="font-mono text-code" /> }}
+              />
             </p>
           </div>
           {buttons}
@@ -723,6 +728,7 @@ function SaveAsCell({
   replacing: boolean;
   onRename: (customName: string | undefined) => void;
 }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -749,14 +755,15 @@ function SaveAsCell({
     onRename(value === '' || value === defaultBase(row.name, row.kind) ? undefined : value);
   };
   if (draft !== null) {
-    const error = draft.trim() === '' ? undefined : (outputNameError(draft.trim()) ?? undefined);
+    const nameError = draft.trim() === '' ? null : outputNameError(draft.trim());
+    const error = nameError ? issueText(nameError) : undefined;
     return (
       <div className="flex flex-col gap-0.5 py-1">
         <Input
           ref={inputRef}
           mono
           spellCheck={false}
-          aria-label={`Name of the copy of ${row.name}`}
+          aria-label={t('uniqueize.copyName', { name: row.name })}
           aria-invalid={error ? true : undefined}
           className="h-7"
           value={draft}
@@ -776,7 +783,7 @@ function SaveAsCell({
               setDraft(null);
             }
           }}
-          trailing={ext ? <span className="pr-2 font-mono text-code text-muted">{ext}</span> : null}
+          trailing={ext ? <span className="pe-2 font-mono text-code text-muted">{ext}</span> : null}
         />
         {error ? (
           <TruncatedText className="block text-small text-danger">{error}</TruncatedText>
@@ -791,8 +798,8 @@ function SaveAsCell({
           ref={buttonRef}
           type="button"
           onClick={() => setDraft(base)}
-          aria-label={`Rename the copy of ${row.name}, now ${planned.name}`}
-          className="group -mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+          aria-label={t('uniqueize.rename', { name: row.name, current: planned.name })}
+          className="group -mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-start hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <TruncatedText
             className={cn('font-mono text-code', planned.error ? 'text-danger' : 'text-fg')}
@@ -803,7 +810,7 @@ function SaveAsCell({
         </button>
         {row.customName !== undefined ? (
           <IconButton
-            label={`Use the default name, ${uniqueName(row.name, row.kind)}`}
+            label={t('uniqueize.useDefault', { name: uniqueName(row.name, row.kind) })}
             icon={<RotateCcw />}
             size="sm"
             className="size-6 shrink-0"
@@ -817,7 +824,7 @@ function SaveAsCell({
         <TruncatedText
           className={cn('block text-small', replacing ? 'text-warning' : 'text-muted')}
         >
-          {replacing ? 'Exists — will be replaced' : 'Exists — a number is added'}
+          {replacing ? t('uniqueize.existsReplace') : t('uniqueize.existsNumber')}
         </TruncatedText>
       ) : null}
     </div>
@@ -839,21 +846,22 @@ function SiteTable({
   onRemove: (id: string) => void;
   onRename: (id: string, customName: string | undefined) => void;
 }) {
+  const { t } = useTranslation();
   return (
     // Columns go by the table's own width (the sidebar can fold): Status and Remove always fit
     // whole; Name and Save as share what is left; Size, Contents and then Location give way.
     <div className="@container max-h-[400px] overflow-y-auto rounded-md border border-border">
-      <Table aria-label="Sites" className="table-fixed">
+      <Table aria-label={t('uniqueize.sites')} className="table-fixed">
         <THead>
           <Tr>
-            <Th>Name</Th>
-            <Th>Save as</Th>
-            <Th className="w-[18%] @max-[1099px]:hidden">Location</Th>
-            <Th className="w-40 @max-[859px]:hidden">Contents</Th>
-            <Th className="w-24 text-right @max-[699px]:hidden">Size</Th>
-            <Th className="w-36">Status</Th>
+            <Th>{t('uniqueize.columns.name')}</Th>
+            <Th>{t('uniqueize.columns.saveAs')}</Th>
+            <Th className="w-[18%] @max-[1099px]:hidden">{t('uniqueize.columns.location')}</Th>
+            <Th className="w-40 @max-[859px]:hidden">{t('uniqueize.columns.contents')}</Th>
+            <Th className="w-24 text-end @max-[699px]:hidden">{t('uniqueize.columns.size')}</Th>
+            <Th className="w-36">{t('uniqueize.columns.status')}</Th>
             <Th className="w-12 px-2">
-              <span className="sr-only">Remove</span>
+              <span className="sr-only">{t('uniqueize.columns.remove')}</span>
             </Th>
           </Tr>
         </THead>
@@ -870,7 +878,11 @@ function SiteTable({
                     <Icon aria-hidden className="size-4 shrink-0 text-muted" />
                     <TruncatedText tooltip={row.path}>{row.name}</TruncatedText>
                     <span className="sr-only">
-                      {notSite ? ', file' : row.kind === 'zip' ? ', archive' : ', folder'}
+                      {notSite
+                        ? t('uniqueize.kindFile')
+                        : row.kind === 'zip'
+                          ? t('uniqueize.kindArchive')
+                          : t('uniqueize.kindFolder')}
                     </span>
                   </div>
                   {/* The badge says it briefly and shows the whole reason on hover. */}
@@ -892,7 +904,7 @@ function SiteTable({
                   {/* One line each, so a row keeps its 36 px. */}
                   {contentsText(row) || '—'}
                 </Td>
-                <Td className="tabular text-right text-muted @max-[699px]:hidden">
+                <Td className="tabular text-end text-muted @max-[699px]:hidden">
                   {row.size !== undefined ? formatBytes(row.size) : '—'}
                 </Td>
                 <Td className="overflow-visible">
@@ -910,13 +922,13 @@ function SiteTable({
                   ) : status ? (
                     <Badge tone={status.tone}>{status.label}</Badge>
                   ) : (
-                    <Spinner className="size-3" label="Checking" />
+                    <Spinner className="size-3" label={t('uniqueize.checkingOne')} />
                   )}
                 </Td>
                 {/* px-2 leaves room for the 28 px button (cells truncate). */}
                 <Td className="px-2">
                   <IconButton
-                    label={`Remove ${row.name}`}
+                    label={t('uniqueize.remove', { name: row.name })}
                     icon={<X />}
                     size="sm"
                     onClick={() => onRemove(row.id)}

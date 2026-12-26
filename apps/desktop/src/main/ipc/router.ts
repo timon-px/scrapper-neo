@@ -1,15 +1,16 @@
 import {
-  CaptureIpcInputs,
-  err,
-  IpcInputs,
-  ok,
-  PreviewIpcInputs,
-  type PreviewChannel,
-  type PreviewIpcOutputs,
   type CaptureChannel,
+  CaptureIpcInputs,
   type CaptureIpcOutputs,
   type Channel,
+  err,
+  IpcInputs,
   type IpcOutputs,
+  message,
+  ok,
+  type PreviewChannel,
+  PreviewIpcInputs,
+  type PreviewIpcOutputs,
   type Result,
 } from '@scrapper/contracts';
 import type { z } from 'zod';
@@ -63,7 +64,7 @@ import { APP_INVOKE_CHANNEL, CAPTURE_INVOKE_CHANNEL, PREVIEW_INVOKE_CHANNEL } fr
 
 export { APP_INVOKE_CHANNEL, CAPTURE_INVOKE_CHANNEL, PREVIEW_INVOKE_CHANNEL };
 
-const SENDER_REJECTED = 'This request is not allowed from this window.';
+const SENDER_REJECTED = message('errors.notAllowed');
 
 /** IPC router: allow-list, Zod validation, sender checks and `Result` mapping (PART 8 §2.1). */
 export class IpcRouter {
@@ -109,10 +110,12 @@ export class IpcRouter {
       return err('PERMISSION_DENIED', SENDER_REJECTED);
     }
     if (typeof channel !== 'string' || !Object.hasOwn(IpcInputs, channel)) {
-      return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
+      return err('VALIDATION_ERROR', message('errors.unknownRequest'), {
+        channel: String(channel),
+      });
     }
     const handler = this.app.get(channel);
-    if (!handler) return err('UNSUPPORTED', 'This feature is not available.');
+    if (!handler) return err('UNSUPPORTED', message('errors.unavailable'));
     return this.run(channel, IpcInputs[channel as Channel], handler, input, event);
   }
 
@@ -126,10 +129,12 @@ export class IpcRouter {
       return err('PERMISSION_DENIED', SENDER_REJECTED);
     }
     if (typeof channel !== 'string' || !Object.hasOwn(CaptureIpcInputs, channel)) {
-      return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
+      return err('VALIDATION_ERROR', message('errors.unknownRequest'), {
+        channel: String(channel),
+      });
     }
     const handler = this.capture.get(channel);
-    if (!handler) return err('UNSUPPORTED', 'This feature is not available.');
+    if (!handler) return err('UNSUPPORTED', message('errors.unavailable'));
     return this.run(channel, CaptureIpcInputs[channel as CaptureChannel], handler, input, event);
   }
 
@@ -143,10 +148,12 @@ export class IpcRouter {
       return err('PERMISSION_DENIED', SENDER_REJECTED);
     }
     if (typeof channel !== 'string' || !Object.hasOwn(PreviewIpcInputs, channel)) {
-      return err('VALIDATION_ERROR', 'Unknown request.', { channel: String(channel) });
+      return err('VALIDATION_ERROR', message('errors.unknownRequest'), {
+        channel: String(channel),
+      });
     }
     const handler = this.preview.get(channel);
-    if (!handler) return err('UNSUPPORTED', 'This feature is not available.');
+    if (!handler) return err('UNSUPPORTED', message('errors.unavailable'));
     return this.run(channel, PreviewIpcInputs[channel as PreviewChannel], handler, input, event);
   }
 
@@ -159,7 +166,7 @@ export class IpcRouter {
   ): Promise<Result<unknown>> {
     const parsed = schema.safeParse(input);
     if (!parsed.success) {
-      return err('VALIDATION_ERROR', 'Some fields are not valid.', {
+      return err('VALIDATION_ERROR', message('errors.invalidFields'), {
         issues: zodIssues(parsed.error.issues),
       });
     }
@@ -169,7 +176,7 @@ export class IpcRouter {
     } catch (e) {
       if (isAppFailure(e)) return { ok: false, error: e.toAppError() };
       this.opts.onError?.(channel, e);
-      return err('INTERNAL', 'Something went wrong. Details are in the log.');
+      return err('INTERNAL', message('errors.internal'));
     }
   }
 

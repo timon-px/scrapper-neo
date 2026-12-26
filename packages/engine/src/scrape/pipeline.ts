@@ -15,7 +15,15 @@ import { finalizeAssets, downloadAssets } from '../assets/download';
 import { AssetRegistry, type AssetEntry } from '../assets/registry';
 import { loadStylesheets } from '../css/loader';
 import { rewriteCssRefs } from '../css/rewrite';
-import { EngineError, isCancelled, throwIfAborted, toAppError } from '../errors';
+import {
+  appErrorOf,
+  cancelledError,
+  EngineError,
+  isCancelled,
+  message,
+  throwIfAborted,
+  toAppError,
+} from '../errors';
 import { removeQuietly, safeJoin, writeFileAtomic } from '../fs/atomic';
 import { NameAllocator } from '../fs/names';
 import { decodeHtml } from '../html/charset';
@@ -86,7 +94,7 @@ export async function createJobFolder(outputDir: string, host: string, now: Date
       return path;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') {
-        throw new EngineError('FS_ERROR', "Scrapper can't write to this folder", {
+        throw new EngineError('FS_ERROR', message('errors.cantWriteFolder'), {
           path: outputDir,
           cause: (e as Error).message,
         });
@@ -167,7 +175,7 @@ export async function runScrape(job: ScrapeJob, ctx: ScrapeContext = {}): Promis
       });
       const kind = isHtmlLike(res.contentType, res.body);
       if (!kind.ok) {
-        throw new EngineError('UNSUPPORTED', `The address returned ${kind.type}, not a web page.`, {
+        throw new EngineError('UNSUPPORTED', message('engine.notWebPage', { type: kind.type }), {
           contentType: res.contentType,
         });
       }
@@ -182,7 +190,7 @@ export async function runScrape(job: ScrapeJob, ctx: ScrapeContext = {}): Promis
       docs = [{ ordinal: 0, html: decoded.text, url: res.finalUrl, httpStatus: res.status }];
     } else {
       if (job.documents.length === 0)
-        throw new EngineError('VALIDATION_ERROR', 'Nothing was captured.');
+        throw new EngineError('VALIDATION_ERROR', message('engine.nothingCaptured'));
       docs = [...job.documents]
         .sort((a, b) => a.ordinal - b.ordinal)
         .map((d, i) => ({ ordinal: i, html: d.html, url: d.url, doc: d }));
@@ -391,7 +399,7 @@ export async function runScrape(job: ScrapeJob, ctx: ScrapeContext = {}): Promis
     }
 
     if (pagesSaved === 0) {
-      return finish('failed', { code: 'FS_ERROR', message: "Couldn't save any page." });
+      return finish('failed', appErrorOf('FS_ERROR', message('engine.noPageSaved')));
     }
     const httpError = pages.some((p) => (p.httpStatus ?? 0) >= 400);
     const partial = failed.length > 0 || httpError || pagesFailed > 0;
@@ -405,7 +413,7 @@ export async function runScrape(job: ScrapeJob, ctx: ScrapeContext = {}): Promis
       if (jobDir) await removeQuietly(jobDir);
       jobDir = undefined;
       log('info', 'Cancelled');
-      return finish('cancelled', { code: 'CANCELLED', message: 'The job was cancelled.' });
+      return finish('cancelled', cancelledError());
     }
     const error = toAppError(e);
     log('error', error.message);

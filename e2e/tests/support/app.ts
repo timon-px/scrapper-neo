@@ -92,7 +92,8 @@ export async function launch(
   };
   await invoke(l.page, 'settings.update', {
     section: 'general',
-    patch: { confirmResponsibleUse: true, defaultOutputDir: work },
+    // English whatever the OS language: the specs read the English interface.
+    patch: { confirmResponsibleUse: true, defaultOutputDir: work, language: 'en' },
   });
   await l.page.reload();
   await expect(l.page.getByRole('heading', { level: 1 })).toBeVisible();
