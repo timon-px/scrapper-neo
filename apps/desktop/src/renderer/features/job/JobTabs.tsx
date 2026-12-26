@@ -8,6 +8,7 @@ import { EmptyState, Skeleton } from '../../components/ui/misc';
 import { Select } from '../../components/ui/select';
 import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/table';
 import { Tabs } from '../../components/ui/tabs';
+import { Tooltip } from '../../components/ui/tooltip';
 import { notify } from '../../components/ui/toast';
 import { canPreview, openFolder, usePreviewOpener } from '../../app/events';
 import { ApiError, call } from '../../lib/api';
@@ -57,6 +58,9 @@ const OUTPUT_TONE: Record<JobOutput['status'], Tone> = {
 };
 const outputLabel = (status: JobOutput['status']) => i18n.t(`jobTabs.output.${status}`);
 
+/** The Assets table shows its Error column from 1000 px; below that the status badge carries the reason. */
+const errorColumnHidden = () => !window.matchMedia?.('(min-width: 1000px)').matches;
+
 const isZip = (p: string) => /\.zip$/i.test(p);
 
 function baseName(p: string): string {
@@ -91,12 +95,13 @@ function PagesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
           {outputs.map((o) => (
             <Tr key={o.id}>
               <Td className="tabular text-muted">{o.ordinal + 1}</Td>
-              <Td className="font-mono text-code" title={o.path}>
-                {baseName(o.path)}
+              <Td className="font-mono text-code">
+                {/* The file name, with where it was saved on hover. */}
+                <TruncatedText className="block" always tooltip={o.path} data-selectable>
+                  {baseName(o.path)}
+                </TruncatedText>
               </Td>
-              <Td className="font-mono text-code text-muted" title={o.source}>
-                {o.source}
-              </Td>
+              <Td className="font-mono text-code text-muted">{o.source}</Td>
               <Td>
                 <Badge tone={OUTPUT_TONE[o.status]}>{outputLabel(o.status)}</Badge>
               </Td>
@@ -165,7 +170,7 @@ function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                 <Td>
                   <div className="flex min-w-0 items-center gap-2">
                     <Icon aria-hidden className="size-4 shrink-0 text-muted" />
-                    <TruncatedText tooltip={input} data-selectable>
+                    <TruncatedText always tooltip={input} data-selectable>
                       {baseName(input)}
                     </TruncatedText>
                   </div>
@@ -174,6 +179,7 @@ function SitesTable({ job, outputs }: { job: JobDTO; outputs: JobOutput[] }) {
                   {o?.status === 'ok' ? (
                     <TruncatedText
                       className="block font-mono text-code text-fg"
+                      always
                       tooltip={o.path}
                       data-selectable
                     >
@@ -362,17 +368,22 @@ function AssetsTab({ job }: { job: JobDTO }) {
             <TBody>
               {rows.map((a) => {
                 const row = (
-                  <Tr key={a.id} title={a.error}>
+                  <Tr key={a.id}>
                     <Td>
-                      <Badge tone={ASSET_TONE[a.status]}>{assetLabel(a.status)}</Badge>
+                      {a.error ? (
+                        // The reason, while the Error column is hidden (narrow windows).
+                        <Tooltip content={a.error} shouldOpen={errorColumnHidden}>
+                          <span className="inline-flex">
+                            <Badge tone={ASSET_TONE[a.status]}>{assetLabel(a.status)}</Badge>
+                          </span>
+                        </Tooltip>
+                      ) : (
+                        <Badge tone={ASSET_TONE[a.status]}>{assetLabel(a.status)}</Badge>
+                      )}
                     </Td>
                     <Td className="text-muted">{typeLabel(a.type)}</Td>
-                    <Td className="font-mono text-code" title={a.url}>
-                      {a.url}
-                    </Td>
-                    <Td className="font-mono text-code text-muted" title={a.localPath}>
-                      {a.localPath ?? '—'}
-                    </Td>
+                    <Td className="font-mono text-code">{a.url}</Td>
+                    <Td className="font-mono text-code text-muted">{a.localPath ?? '—'}</Td>
                     <Td
                       className={cn(
                         'tabular text-end',
@@ -384,9 +395,7 @@ function AssetsTab({ job }: { job: JobDTO }) {
                     <Td className="tabular hidden text-end text-muted min-[1000px]:table-cell">
                       {a.bytes !== undefined ? formatBytes(a.bytes) : '—'}
                     </Td>
-                    <Td className="hidden text-danger min-[1000px]:table-cell" title={a.error}>
-                      {a.error ?? ''}
-                    </Td>
+                    <Td className="hidden text-danger min-[1000px]:table-cell">{a.error ?? ''}</Td>
                   </Tr>
                 );
                 return row;

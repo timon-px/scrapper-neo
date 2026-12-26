@@ -33,7 +33,6 @@ import { EmptyState, Page, PageHeader, Skeleton } from '../../components/ui/misc
 import { Switch } from '../../components/ui/switch';
 import { TBody, Td, Th, THead, Table, Tr } from '../../components/ui/table';
 import { notify } from '../../components/ui/toast';
-import { Tooltip } from '../../components/ui/tooltip';
 import { ApiError, call } from '../../lib/api';
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from '../../lib/format';
 import { i18n } from '../../lib/i18n';
@@ -90,25 +89,28 @@ export function typeLabel(job: Pick<JobDTO, 'type' | 'mode'>): string {
 }
 
 /** "3 pages · 142 assets · 2 failed" or "12 sites" (PART 9 §6.5). */
-export function resultText(job: JobDTO): string {
+/** The Result column: what the job made, and below it what failed (if anything). */
+export function resultText(job: JobDTO): { made: string; failed?: string } {
   const s = job.summary;
-  if (!s) return '—';
+  if (!s) return { made: '—' };
+  const failed = (n: number) =>
+    n ? { failed: i18n.t('history.failed', { count: n, value: formatNumber(n) }) } : {};
   if (job.type === 'uniqueize') {
     const n = s.files ?? 0;
-    const failed = s.filesFailed ?? 0;
-    return [
-      i18n.t('history.sites', { count: n, value: formatNumber(n) }),
-      ...(failed ? [i18n.t('history.failed', { count: failed, value: formatNumber(failed) })] : []),
-    ].join(' · ');
+    return {
+      made: i18n.t('history.sites', { count: n, value: formatNumber(n) }),
+      ...failed(s.filesFailed ?? 0),
+    };
   }
   const pages = s.pages ?? 0;
   const assets = s.assetsDownloaded ?? 0;
-  const failed = s.assetsFailed ?? 0;
-  return [
-    i18n.t('capture.pages', { count: pages, value: formatNumber(pages) }),
-    i18n.t('capture.assets', { count: assets, value: formatNumber(assets) }),
-    ...(failed ? [i18n.t('history.failed', { count: failed, value: formatNumber(failed) })] : []),
-  ].join(' · ');
+  return {
+    made: [
+      i18n.t('capture.pages', { count: pages, value: formatNumber(pages) }),
+      i18n.t('capture.assets', { count: assets, value: formatNumber(assets) }),
+    ].join(' · '),
+    ...failed(s.assetsFailed ?? 0),
+  };
 }
 
 /** The muted second line: the URL for captures, the folder for uniqueize jobs. */
@@ -376,9 +378,10 @@ export function HistoryScreen() {
           />
         )
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-          {/* min-width keeps the Title column readable beside an expanded sidebar; the wrapper scrolls. */}
-          <Table aria-label={t('history.table')} className="min-w-[46rem] table-fixed">
+        <div className="@container overflow-x-auto rounded-lg border border-border bg-surface">
+          {/* Fixed columns take 600 px, the Type column 160 more: it shows only when the table has room
+              for it and 160 px of Title. Narrower, the table keeps 760 px and the wrapper scrolls. */}
+          <Table aria-label={t('history.table')} className="min-w-[47.5rem] table-fixed">
             <THead>
               <Tr>
                 <Th className="w-10">
@@ -392,7 +395,7 @@ export function HistoryScreen() {
                 </Th>
                 <Th className="w-32">{t('history.columns.status')}</Th>
                 <Th>{t('history.columns.title')}</Th>
-                <Th className="w-40 max-[1000px]:hidden">{t('history.columns.type')}</Th>
+                <Th className="w-40 @max-[919px]:hidden">{t('history.columns.type')}</Th>
                 <Th className="w-52">{t('history.columns.result')}</Th>
                 <Th className="w-28">{t('history.columns.started')}</Th>
                 <Th className="w-28">
@@ -500,6 +503,7 @@ function HistoryRow({
     },
   ];
   const started = job.startedAt ?? job.createdAt;
+  const result = resultText(job);
   const proxy = useJobProxy(job);
   return (
     <Tr
@@ -539,29 +543,36 @@ function HistoryRow({
         <TruncatedText className="block font-medium text-fg">{job.title}</TruncatedText>
         <span className="flex min-w-0 items-center gap-2 text-muted">
           <TruncatedText className="min-w-0 font-mono text-code" tooltip={secondLine(job)}>
-            <span className="min-[1000px]:hidden">{typeLabel(job)} · </span>
+            <span className="@min-[920px]:hidden">{typeLabel(job)} · </span>
             {secondLine(job)}
           </TruncatedText>
           {/* While the Type column is hidden, the proxy (if any) follows the address. */}
-          <UsedProxyTag proxy={proxy} compact className="shrink-0 min-[1000px]:hidden" />
+          <UsedProxyTag proxy={proxy} compact className="shrink-0 @min-[920px]:hidden" />
         </span>
       </Td>
-      <Td className="text-muted max-[1000px]:hidden">
+      <Td className="text-muted @max-[919px]:hidden">
         <TruncatedText className="block">{typeLabel(job)}</TruncatedText>
         {/* The proxy a capture went through; nothing for a direct one. */}
         <UsedProxyTag proxy={proxy} className="flex max-w-full text-small" />
       </Td>
-      <Td className="tabular text-muted">{resultText(job)}</Td>
+      {/* What the job made, with what failed on a second line, like Started and its duration. */}
+      <Td className="tabular text-muted">
+        <TruncatedText className="block">{result.made}</TruncatedText>
+        {result.failed ? (
+          <TruncatedText className="block text-small text-danger">{result.failed}</TruncatedText>
+        ) : null}
+      </Td>
       {/* Started, with how long the job took below it (the Title column gets the room). */}
       <Td className="tabular text-muted">
-        <Tooltip content={formatDateTime(started)}>
-          <span className="block truncate">{formatRelative(started)}</span>
-        </Tooltip>
+        {/* The date with its time on hover: the tooltip adds to the text, so it always opens. */}
+        <TruncatedText className="block" always tooltip={formatDateTime(started)}>
+          {formatRelative(started)}
+        </TruncatedText>
         {job.summary ? (
-          <span className="block truncate text-small text-muted">
+          <TruncatedText className="block text-small text-muted">
             <span className="sr-only">{t('history.took')} </span>
             {formatDuration(job.summary.durationMs)}
-          </span>
+          </TruncatedText>
         ) : null}
       </Td>
       <Td onClick={(e) => e.stopPropagation()}>

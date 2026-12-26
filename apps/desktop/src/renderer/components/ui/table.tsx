@@ -9,6 +9,7 @@ import {
 import { truncateMiddle } from '../../lib/format';
 import { cn } from '../../lib/utils';
 import { Tooltip } from './tooltip';
+import { TruncatedText } from './truncated-text';
 
 /** Compact table: 36 px rows, 32 px sticky header on surface-2 (PART 9 §4 Table). */
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
@@ -76,8 +77,17 @@ export function Th({
   );
 }
 
-export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('max-w-0 truncate px-3 text-fg', className)} {...props} />;
+/**
+ * One line per cell, cut off with "…" when it doesn't fit. Plain text (a string or a number) gets the
+ * full text in a tooltip while it is cut off; richer content brings its own (`TruncatedText`, `PathText`).
+ */
+export function Td({ className, children, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
+  const text = typeof children === 'string' || typeof children === 'number';
+  return (
+    <td className={cn('max-w-0 truncate px-3 text-fg', className)} {...props}>
+      {text ? <TruncatedText className="block">{children}</TruncatedText> : children}
+    </td>
+  );
 }
 
 /**

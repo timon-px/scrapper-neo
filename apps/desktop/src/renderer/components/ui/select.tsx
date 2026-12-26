@@ -38,15 +38,12 @@ function item<V extends string>(o: SelectOption<V>) {
         'data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40',
       )}
     >
+      {/* The trigger shows this same content, so a cut-off value gets its tooltip there too. */}
       <S.ItemText>
-        {o.icon ? (
-          <span className="flex min-w-0 items-center gap-2">
-            {o.icon}
-            <TruncatedText>{o.label}</TruncatedText>
-          </span>
-        ) : (
-          o.label
-        )}
+        <span className="flex min-w-0 items-center gap-2">
+          {o.icon}
+          <TruncatedText>{o.label}</TruncatedText>
+        </span>
       </S.ItemText>
       <S.ItemIndicator className="absolute right-2 flex text-accent">
         <Check className="size-4" aria-hidden />

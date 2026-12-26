@@ -876,7 +876,9 @@ function SiteTable({
                 <Td className="overflow-visible">
                   <div className="flex min-w-0 items-center gap-2">
                     <Icon aria-hidden className="size-4 shrink-0 text-muted" />
-                    <TruncatedText tooltip={row.path}>{row.name}</TruncatedText>
+                    <TruncatedText always tooltip={row.path}>
+                      {row.name}
+                    </TruncatedText>
                     <span className="sr-only">
                       {notSite
                         ? t('uniqueize.kindFile')

@@ -70,10 +70,12 @@ export function formatRelative(
   if (diff < 3_600_000) return i18n.t('format.minutesAgo', { count: Math.round(diff / 60_000) });
   if (diff < 86_400_000) return i18n.t('format.hoursAgo', { count: Math.round(diff / 3_600_000) });
   if (diff < 2 * 86_400_000) return i18n.t('format.yesterday');
-  return new Date(ts).toLocaleDateString(locale, {
+  // The year only when it isn't this year: "Dec 24", "Dec 24, 2025" (the full date is in a tooltip).
+  const date = new Date(ts);
+  return date.toLocaleDateString(locale, {
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
+    ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }),
   });
 }
 

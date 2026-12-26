@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Badge, StatusPill } from '../../src/renderer/components/ui/badge';
 import { Button } from '../../src/renderer/components/ui/button';
 import { Card, CardHeader } from '../../src/renderer/components/ui/card';
@@ -15,11 +15,16 @@ import { Progress, StageStepper } from '../../src/renderer/components/ui/progres
 import { Segmented } from '../../src/renderer/components/ui/segmented';
 import { Switch } from '../../src/renderer/components/ui/switch';
 import { pageCount, pageItems, pageOf } from '../../src/renderer/components/ui/pagination';
-import { PathText } from '../../src/renderer/components/ui/table';
+import { PathText, Td } from '../../src/renderer/components/ui/table';
 import { proxyMatches } from '../../src/renderer/features/proxies/ProxySelect';
 import { TooltipProvider } from '../../src/renderer/components/ui/tooltip';
 import { TruncatedText } from '../../src/renderer/components/ui/truncated-text';
-import { formatBytes, formatDuration, truncateMiddle } from '../../src/renderer/lib/format';
+import {
+  formatBytes,
+  formatDuration,
+  formatRelative,
+  truncateMiddle,
+} from '../../src/renderer/lib/format';
 import { matches } from '../../src/renderer/lib/shortcuts';
 
 /** axe-core in jsdom; colour contrast needs real layout and is covered by tokens.test and E2E. */
@@ -263,6 +268,13 @@ describe('format', () => {
     expect(formatDuration(125_000)).toBe('2 min 5 s');
   });
 
+  it('gives older dates a short form: the year only when it is not this year', () => {
+    const now = new Date(2026, 11, 26, 12).getTime();
+    expect(formatRelative(new Date(2026, 11, 24, 9).getTime(), now, 'en-US')).toBe('Dec 24');
+    expect(formatRelative(new Date(2025, 11, 24, 9).getTime(), now, 'en-US')).toBe('Dec 24, 2025');
+    expect(formatRelative(new Date(2026, 11, 24, 9).getTime(), now, 'de')).toBe('24. Dez.');
+  });
+
   it('truncates paths in the middle and keeps the file name', () => {
     const p = 'C:\\Users\\someone\\Documents\\Scrapper\\example.com-2026-12-21\\index.html';
     const short = truncateMiddle(p, 40);
@@ -391,7 +403,28 @@ describe('TruncatedText', () => {
     Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth });
   }
 
+  /** Every box 100 px wide and its text 8 px a character, so mounting measures as a browser would. */
+  function textWidths() {
+    const proto = HTMLElement.prototype;
+    const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollWidth');
+    const client = Object.getOwnPropertyDescriptor(proto, 'clientWidth');
+    Object.defineProperty(proto, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return (this.textContent ?? '').length * 8;
+      },
+    });
+    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 100 });
+    onTestFinished(() => {
+      if (scroll) Object.defineProperty(proto, 'scrollWidth', scroll);
+      else delete (proto as unknown as Record<string, unknown>).scrollWidth;
+      if (client) Object.defineProperty(proto, 'clientWidth', client);
+      else delete (proto as unknown as Record<string, unknown>).clientWidth;
+    });
+  }
+
   it('shows the full text in a tooltip only when it is cut off', async () => {
+    textWidths();
     const user = userEvent.setup();
     render(
       <TooltipProvider>
@@ -399,13 +432,13 @@ describe('TruncatedText', () => {
       </TooltipProvider>,
     );
     const long = screen.getByText('a-very-long-site-folder-name');
-    expect(long).toHaveClass('truncate');
-    sized(long, 400, 120);
+    expect(long.closest('.truncate')).not.toBeNull();
     await user.hover(long);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-site-folder-name');
   });
 
-  it('stays quiet when the text fits', async () => {
+  it('stays quiet when the text fits, and has no tooltip at all', async () => {
+    textWidths();
     const user = userEvent.setup();
     render(
       <TooltipProvider>
@@ -413,13 +446,29 @@ describe('TruncatedText', () => {
       </TooltipProvider>,
     );
     const short = screen.getByText('short');
-    sized(short, 40, 120);
+    // Text that fits renders as plain text: no trigger, nothing to repeat it.
+    expect(short.querySelector('span')).toBeNull();
     await user.hover(short);
     await new Promise((r) => setTimeout(r, 600));
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('with always, shows a tooltip that adds to the text even when the text fits', async () => {
+    textWidths();
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <TruncatedText always tooltip="/home/me/Sites/quizbp-unique">
+          quizbp
+        </TruncatedText>
+      </TooltipProvider>,
+    );
+    await user.hover(screen.getByText('quizbp'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/home/me/Sites/quizbp-unique');
+  });
+
   it('lets the keyboard reach cut-off text, alone or inside a button', async () => {
+    textWidths();
     const user = userEvent.setup();
     const ui = (name: string) => (
       <TooltipProvider>
@@ -429,14 +478,12 @@ describe('TruncatedText', () => {
         </button>
       </TooltipProvider>
     );
+    // 11 characters fit in 100 px.
     const { rerender } = render(ui('a-long-name'));
     const plain = screen.getByText('a-long-name');
-    const inButton = screen.getByText('a-long-name in a button');
     // Fits: no extra tab stop.
     expect(plain).not.toHaveAttribute('tabindex');
-    sized(plain, 400, 120);
-    sized(inButton, 400, 120);
-    // A change of text measures again.
+    // A change of text measures again: 13 characters don't fit.
     rerender(ui('a-longer-name'));
     await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(plain).toHaveAttribute('tabindex', '0');
@@ -444,10 +491,32 @@ describe('TruncatedText', () => {
     expect(plain).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-longer-name');
     // Text inside a control never becomes a tab stop of its own; the control's focus opens it.
+    const inButton = screen.getByRole('button').firstElementChild!;
     expect(inButton).not.toHaveAttribute('tabindex');
     await user.tab();
     expect(screen.getByRole('button')).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-longer-name in a button');
+  });
+
+  it('gives a table cell with plain text the same tooltip when it is cut off', async () => {
+    textWidths();
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <table>
+          <tbody>
+            <tr>
+              <Td>2 pages · 143 assets · 1 failed</Td>
+              <Td>9 KB</Td>
+            </tr>
+          </tbody>
+        </table>
+      </TooltipProvider>,
+    );
+    await user.hover(screen.getByText('2 pages · 143 assets · 1 failed'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('2 pages · 143 assets · 1 failed');
+    // The short cell has no trigger inside it.
+    expect(screen.getByText('9 KB').querySelector('span')).toBeNull();
   });
 
   it('gives a path its tooltip when the box is narrower than the shortened path', async () => {

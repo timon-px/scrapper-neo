@@ -184,7 +184,13 @@ describe('History (HIS)', () => {
           },
         }),
       ),
-    ).toBe('2 pages · 8 assets · 2 failed');
+    ).toEqual({ made: '2 pages · 8 assets', failed: '2 failed' });
+    expect(
+      resultText(
+        job('Y', 'uniqueize', 'succeeded', { summary: { durationMs: 1, files: 3, warnings: [] } }),
+      ),
+    ).toEqual({ made: '3 sites' });
+    expect(resultText(job('Z', 'scrape', 'running'))).toEqual({ made: '—' });
     const now = new Date(2026, 11, 21, 15, 30);
     expect(dateFrom('any', now)).toBeUndefined();
     expect(dateFrom('today', now)).toBe(new Date(2026, 11, 21).getTime());

@@ -119,7 +119,7 @@ export function PreviewToolbar() {
               aria-label={t('preview.page', { name: current?.name ?? '' })}
               className="max-w-56 min-w-0 justify-between"
             >
-              <span className="truncate font-mono text-code">{current?.name}</span>
+              <TruncatedText className="font-mono text-code">{current?.name}</TruncatedText>
               <ChevronDown aria-hidden className="size-4 shrink-0 text-muted" />
             </Button>
           }

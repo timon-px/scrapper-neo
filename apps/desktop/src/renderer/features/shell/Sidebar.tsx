@@ -54,7 +54,7 @@ function NavItem({ to, icon, label, shortcut, collapsed, active }: NavItemProps)
       )}
     >
       {icon}
-      {collapsed ? null : <span className="flex-1 truncate">{label}</span>}
+      {collapsed ? null : <TruncatedText className="flex-1">{label}</TruncatedText>}
       {collapsed ? null : (
         <Kbd className="opacity-0 transition-opacity group-hover/nav:opacity-100">{shortcut}</Kbd>
       )}
@@ -174,10 +174,12 @@ function UpdateReady({ collapsed, version }: { collapsed: boolean; version?: str
       <CircleArrowUp aria-hidden className="size-5 shrink-0 stroke-[1.75] text-warning" />
       {collapsed ? null : (
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-body font-medium text-fg">{t('update.restart')}</span>{' '}
-          <span className="truncate text-caption text-muted">
+          <TruncatedText className="text-body font-medium text-fg">
+            {t('update.restart')}
+          </TruncatedText>{' '}
+          <TruncatedText className="text-caption text-muted">
             {version ? t('update.versionReady', { version }) : t('update.newVersionReady')}
-          </span>
+          </TruncatedText>
         </span>
       )}
     </button>
