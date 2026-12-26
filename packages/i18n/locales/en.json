@@ -1020,6 +1020,7 @@
     "trackersRemoved_other": "Removed {{count}} tracker elements",
     "assetsFailed_one": "{{count}} asset couldn't be downloaded and still points to the web",
     "assetsFailed_other": "{{count}} assets couldn't be downloaded and still point to the web",
+    "importDepth": "Stylesheet import depth over {{depth}}; kept remote: {{url}}",
     "invalidSelector": "Invalid filter selector: {{selector}}",
     "unknownEncoding": "Unknown encoding {{encoding}}; decoded as UTF-8",
     "notOpened": "Couldn't open {{path}}; its references were not updated",

@@ -1069,6 +1069,7 @@
     "assetsFailed_one": "{{count}} recurso no se pudo descargar y sigue apuntando a la web",
     "assetsFailed_many": "{{count}} recursos no se pudieron descargar y siguen apuntando a la web",
     "assetsFailed_other": "{{count}} recursos no se pudieron descargar y siguen apuntando a la web",
+    "importDepth": "Importaciones de hojas de estilo con más de {{depth}} niveles; sigue apuntando a la web: {{url}}",
     "invalidSelector": "Selector de filtro no válido: {{selector}}",
     "unknownEncoding": "Codificación desconocida {{encoding}}; se decodificó como UTF-8",
     "notOpened": "No se pudo abrir {{path}}; sus referencias no se actualizaron",

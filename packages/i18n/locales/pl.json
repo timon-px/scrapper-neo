@@ -1118,6 +1118,7 @@
     "assetsFailed_few": "{{count}} zasobów nie udało się pobrać i nadal wskazują na sieć",
     "assetsFailed_many": "{{count}} zasobów nie udało się pobrać i nadal wskazują na sieć",
     "assetsFailed_other": "{{count}} zasobu nie udało się pobrać i nadal wskazuje na sieć",
+    "importDepth": "Import arkuszy stylów głębszy niż {{depth}}; nadal wskazuje na sieć: {{url}}",
     "invalidSelector": "Nieprawidłowy selektor filtra: {{selector}}",
     "unknownEncoding": "Nieznane kodowanie {{encoding}}; zdekodowano jako UTF-8",
     "notOpened": "Nie udało się otworzyć {{path}}; odwołania w nim nie zostały zaktualizowane",

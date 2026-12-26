@@ -1020,6 +1020,7 @@
     "trackersRemoved_other": "{{count}} trackingelementen verwijderd",
     "assetsFailed_one": "{{count}} bron kon niet worden gedownload en verwijst nog naar het web",
     "assetsFailed_other": "{{count}} bronnen konden niet worden gedownload en verwijzen nog naar het web",
+    "importDepth": "Import van stijlbladen dieper dan {{depth}} niveaus; verwijst nog naar het web: {{url}}",
     "invalidSelector": "Ongeldige filterselector: {{selector}}",
     "unknownEncoding": "Onbekende codering {{encoding}}; gedecodeerd als UTF-8",
     "notOpened": "Kon {{path}} niet openen; de verwijzingen erin zijn niet bijgewerkt",

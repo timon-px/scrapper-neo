@@ -117,6 +117,11 @@ const WARNINGS: ReadonlyArray<[RegExp, string, (m: RegExpMatchArray) => Record<s
       'warnings.assetsFailed',
       (m) => ({ count: Number(m[1]) }),
     ],
+    [
+      /^Stylesheet import depth over (\d+); kept remote: (.*)$/,
+      'warnings.importDepth',
+      (m) => ({ depth: m[1], url: m[2] }),
+    ],
     [/^Invalid filter selector: (.*)$/, 'warnings.invalidSelector', (m) => ({ selector: m[1] })],
     [
       /^Unknown encoding (.*); decoded as UTF-8$/,

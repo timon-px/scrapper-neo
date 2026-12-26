@@ -1020,6 +1020,7 @@
     "trackersRemoved_other": "{{count}} izleme öğesi kaldırıldı",
     "assetsFailed_one": "{{count}} kaynak indirilemedi ve hâlâ web'i gösteriyor",
     "assetsFailed_other": "{{count}} kaynak indirilemedi ve hâlâ web'i gösteriyor",
+    "importDepth": "Stil sayfası içe aktarma derinliği {{depth}} düzeyi aşıyor; hâlâ web'i gösteriyor: {{url}}",
     "invalidSelector": "Geçersiz filtre seçicisi: {{selector}}",
     "unknownEncoding": "Bilinmeyen kodlama {{encoding}}; UTF-8 olarak çözüldü",
     "notOpened": "{{path}} açılamadı; içindeki başvurular güncellenmedi",

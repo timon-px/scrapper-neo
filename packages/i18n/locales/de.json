@@ -1020,6 +1020,7 @@
     "trackersRemoved_other": "{{count}} Tracker-Elemente entfernt",
     "assetsFailed_one": "{{count}} Datei konnte nicht heruntergeladen werden und verweist weiterhin ins Web",
     "assetsFailed_other": "{{count}} Dateien konnten nicht heruntergeladen werden und verweisen weiterhin ins Web",
+    "importDepth": "Stylesheet-Importe tiefer als {{depth}} Ebenen; verweist weiterhin ins Web: {{url}}",
     "invalidSelector": "Ungültiger Filter-Selektor: {{selector}}",
     "unknownEncoding": "Unbekannte Kodierung {{encoding}}; als UTF-8 dekodiert",
     "notOpened": "{{path}} konnte nicht geöffnet werden; seine Verweise wurden nicht aktualisiert",
