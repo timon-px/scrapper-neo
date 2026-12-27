@@ -5,7 +5,7 @@ Cross-platform desktop app (Electron + TypeScript + React) with two tools:
 - **Capture** — save a web page (static or interactive) as a self-contained offline folder.
 - **Uniqueize** — make distinct copies of whole sites: folders or `.zip` archives with an `index.html`.
 
-Everything runs locally. The interface is in 11 languages (English, Ukrainian, Russian, German, French, Spanish, Portuguese, Italian, Polish, Dutch, Turkish), chosen in Settings → General; the non-English text is AI-written and not yet reviewed by native speakers. The original 2.0 specification is in [`project-analysis/`](project-analysis/README.md), with a note on which parts still apply; every later choice is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Everything runs locally. The interface is in 11 languages (English, Ukrainian, Russian, German, French, Spanish, Portuguese, Italian, Polish, Dutch, Turkish), chosen in Settings → General; the non-English text is AI-written and not yet reviewed by native speakers. The original 2.0 specification is in [`docs/spec/`](docs/spec/README.md), with a note on which parts still apply; every later choice is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 | Document                                       | Contents                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------- |

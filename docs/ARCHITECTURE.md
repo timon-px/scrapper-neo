@@ -3,7 +3,7 @@
 Scrapper 2.0 is an Electron app in a pnpm monorepo. This page describes the process model, the
 modules and how data flows through a job. It describes the current code. The original design is
 PART 6 of the specification, which later work has changed in places
-([what still applies](../project-analysis/README.md)); the reasons are in
+([what still applies](spec/README.md)); the reasons are in
 [`DECISIONS.md`](DECISIONS.md).
 
 ## Packages

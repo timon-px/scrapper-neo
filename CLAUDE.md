@@ -1,6 +1,6 @@
 # Scrapper 2.0
 
-Electron + TypeScript + React pnpm monorepo. Overview and scripts: `README.md`; architecture: `docs/ARCHITECTURE.md`; dated decisions: `docs/DECISIONS.md`. The original specification in `project-analysis/` is history: see its `README.md` for what still applies.
+Electron + TypeScript + React pnpm monorepo. Overview and scripts: `README.md`; architecture: `docs/ARCHITECTURE.md`; dated decisions: `docs/DECISIONS.md`. The original specification in `docs/spec/` is history: see its `README.md` for what still applies.
 
 `docs/DECISIONS.md` is very large. Search it by topic instead of reading it whole; when rows disagree, the newest wins.
 

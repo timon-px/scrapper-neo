@@ -12,7 +12,7 @@ You are the architect of Scrapper, an Electron app with a long record of deliber
 
 1. Read `docs/ARCHITECTURE.md`. Read the files in `.claude/rules/` whose `paths` cover the change: they do not load by themselves until a matching file is opened.
 2. Search `docs/DECISIONS.md` for the topic with several terms, including old names. Its rows are very long: use Grep to find them, then Read a single line with `offset` and `limit`. Rows run oldest to newest and replaced ones are not marked, so for each match look for a later row on the same subject. The newest wins.
-3. Treat `project-analysis/` as history; its `README.md` lists what was replaced.
+3. Treat `docs/spec/` as history; its `README.md` lists what was replaced.
 4. Follow the real code path the change touches, from the renderer to the engine if it goes that far. Find the closest existing feature and reuse its pattern unless you can say why it does not fit.
 5. Check documents against the code. If they disagree, the code is current; report the mismatch.
 

@@ -1,18 +1,18 @@
 # About these documents
 
 These files are the starting point of Scrapper 2.0, written before its first line of code. They are
-kept unchanged as history. **They do not describe the current product.** For that, read
-[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), the root [`README.md`](../README.md) and the code.
+kept unchanged as history (in `project-analysis/` until 2026-12-27). **They do not describe the current product.** For that, read
+[`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), the root [`README.md`](../../README.md) and the code.
 
-When a document here disagrees with a row in [`docs/DECISIONS.md`](../docs/DECISIONS.md) or with the
+When a document here disagrees with a row in [`docs/DECISIONS.md`](../DECISIONS.md) or with the
 code, the document here is out of date.
 
 | File | What it is |
 | --- | --- |
-| `01` to `04` | Analysis of the old Java app (1.4.3). Useful for why 2.0 behaves as it does. |
-| `05` to `11` | The proposal for 2.0, by topic. |
 | `MASTER_DEVELOPMENT_PROMPT.md` | The complete 2.0 specification. Requirement IDs in code and tests (`SCR-IN-1`, `HIS-5`, `JOB-5`, …) refer to it. |
-| `UNIQUEIZER_INTEGRATION_PROMPT.md` | The specification of the site uniqueizer (2.1.0). It replaces the uniqueize parts of the files above. |
+| `UNIQUEIZER_INTEGRATION_PROMPT.md` | The specification of the site uniqueizer (2.1.0). It replaces the uniqueize parts of the other files. |
+| `archive/01` to `04` | Analysis of the old Java app (1.4.3). Useful for why 2.0 behaves as it does. |
+| `archive/05` to `11` | The proposal for 2.0, by topic. |
 
 ## Superseded parts of the 2.0 specification
 

@@ -4,7 +4,7 @@ out
 release
 coverage
 pnpm-lock.yaml
-project-analysis
+docs/spec
 packages/engine/test/fixtures
 packages/engine/test/golden
 .idea

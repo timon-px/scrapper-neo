@@ -1,6 +1,6 @@
 # Decisions
 
-Decisions where the original specification (`project-analysis/MASTER_DEVELOPMENT_PROMPT.md`) is silent, could not be followed literally or was later changed.
+Decisions where the original specification (`docs/spec/MASTER_DEVELOPMENT_PROMPT.md`) is silent, could not be followed literally or was later changed.
 
 **How to read it.** Oldest first. When rows disagree, the newest one is current: older rows are kept as history and are not marked, so search the whole file for a topic before relying on a row. "2.0.6" in rows from 2026-12-23 and 2026-12-24 was released as 2.1.0-beta.1.
 

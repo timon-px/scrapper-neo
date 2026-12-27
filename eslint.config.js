@@ -13,7 +13,7 @@ export default tseslint.config(
       '**/out/**',
       '**/release/**',
       '**/coverage/**',
-      'project-analysis/**',
+      'docs/spec/**',
       'packages/engine/test/fixtures/**',
       'packages/engine/test/golden/**',
       '.idea/**',
